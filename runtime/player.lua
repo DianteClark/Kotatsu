@@ -54,7 +54,7 @@ function Player.new(project)
   self.dirty = true
 
   -- sprite sheet, sprite flags and map (all optional)
-  self.sheet = love.graphics.newImage(assets.load_sheet_data(project.dir))
+  self.sheet = love.graphics.newImage(assets.load_sheet_data(project.dir, assets.sheet_size_for(self.sprite_size)))
   self.sheet:setFilter("nearest", "nearest")
   self.flags, self.anims = assets.load_sprite_info(project.dir)
   self.map = assets.load_map(project.dir)

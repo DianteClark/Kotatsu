@@ -34,6 +34,21 @@
 - **Speed meter:** how much of each frame your game uses (under 100% = full speed).
 - Gamepads already work: d-pad / left stick, A and B.
 
+### Sprites (step 4)
+- **Layers** (under the sheet): add, delete, move up/down, show/hide, merge. Draw an outline on one layer
+  and colours on another. The game still gets one flattened picture.
+- **Select tool (S):** drag a box, then drag inside it to move those pixels. H / V flip, T turns a quarter,
+  Del clears, Enter (or another tool) puts it down. Ctrl+C / X / V copy, cut and paste selections.
+- **Brush size** 1 / 2 / 3 (keys 1 2 3), **Mirror** (draw one side, the other copies it) and **Dither**
+  (checkerboard painting for shading) for the pencil, eraser, shapes and fill.
+- **Timeline:** every frame of an animation in a row; click to edit one, **+ Frame** adds the next
+  (starting as a copy, so you only draw what changes).
+- **Sprite size per project:** 8x8 (tiny, like PICO-8), 16x16 or 32x32, picked in New Project.
+  New in the API: `tile_size`. Code-free games and recipes follow the size.
+- Flags explain themselves on hover; the key list lives in a tooltip ("ℹ keys").
+- Bug hunt: a symbol check (tests/check_glyphs.py, also in CI) makes sure every symbol on a button
+  exists in the font (two didn't, and showed as empty boxes).
+
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 
 - **Updates inside Kotatsu:** the home screen tells you when a new version is out. **Update now** downloads

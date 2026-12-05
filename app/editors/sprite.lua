@@ -20,13 +20,15 @@ local TOOLS = {
   { id = "rect", key = "r", label = "Rect", tip = "Drag to draw a box (R)" },
   { id = "circle", key = "o", label = "Circle", tip = "Drag to draw a circle (O)" },
   { id = "picker", key = "i", label = "Picker", tip = "Click a pixel to use its colour (I)" },
+  { id = "select", key = "s", label = "Select", tip = "Drag a box, then drag it to move those pixels (S). H/V flip, T turns, Del clears, Enter drops it." },
 }
 local FLAG_COLORS = { 8, 9, 10, 11, 12, 13, 14, 15 }
 
 function Sprite.new(project)
   local self = setmetatable({ project = project }, Sprite)
   self.size = project.data.sprite_size or 16
-  self.data = assets.load_sheet_data(project.dir)
+  self.data = assets.load_sheet_data(project.dir, assets.sheet_size_for(self.size))
+  self:load_layers()
   self.image = love.graphics.newImage(self.data)
   self.image:setFilter("nearest", "nearest")
   self.flags, self.anims = assets.load_sprite_info(project.dir)
@@ -36,6 +38,9 @@ function Sprite.new(project)
   self.current = 1                -- sprite 0 is the "empty" tile in maps, so start at 1
   self.color = 7
   self.tool = "pencil"
+  self.brush = 1           -- pencil / eraser size: 1, 2 or 3 pixels
+  self.mirror = false      -- draw on the left, the right copies it
+  self.dither = false      -- only every other pixel (a checkerboard), for shading
   self.undo, self.redo = {}, {}
   self.dirty = false
   self.checker = self:make_checker()
@@ -53,6 +58,111 @@ function Sprite:make_checker()
   return img
 end
 
+-- layers ------------------------------------------------------------------------------
+-- Like Aseprite, a sprite sheet can have layers (outline on one, colours on another). The game only ever
+-- sees one flattened picture (sprites.png); the layers are kept in sprite-layers/ for the editor.
+-- With one layer, that layer IS the sheet. Drawing goes to the picked layer (self.layer).
+local json = require("lib.json")
+
+function Sprite:load_layers()
+  local raw = love.filesystem.read(self.project.dir .. "/sprites.json")
+  local meta = raw and json.decode(raw) or {}
+  self.layers = {}
+  for i, l in ipairs(meta.layers or {}) do
+    local path = self.project.dir .. "/sprite-layers/" .. i .. ".png"
+    local ok, data = pcall(love.image.newImageData, path)
+    if ok and data:getWidth() == self.data:getWidth() and data:getHeight() == self.data:getHeight() then
+      self.layers[#self.layers + 1] = { name = l.name or ("Layer " .. i), visible = l.visible ~= false, data = data }
+    end
+  end
+  if #self.layers < 2 then
+    self.layers = { { name = "Layer 1", visible = true, data = self.data } }
+  else
+    self.data = love.image.newImageData(self.data:getWidth(), self.data:getHeight())
+    self:compose()
+  end
+  self.layer = 1
+end
+
+-- the picture the drawing tools change
+function Sprite:ldata() return self.layers[self.layer].data end
+
+-- flatten the visible layers into self.data (all of it, or just one sprite's square)
+function Sprite:compose(cell)
+  if #self.layers == 1 then
+    self.data = self.layers[1].data
+    return
+  end
+  local x0, y0, w, h = 0, 0, self.data:getWidth(), self.data:getHeight()
+  if cell then x0, y0 = self:origin(cell); w, h = self.size, self.size end
+  for y = y0, y0 + h - 1 do
+    for x = x0, x0 + w - 1 do
+      local r, g, b, a = 0, 0, 0, 0
+      for i = #self.layers, 1, -1 do       -- the top layer wins
+        local l = self.layers[i]
+        if l.visible then
+          local lr, lg, lb, la = l.data:getPixel(x, y)
+          if la > 0.5 then r, g, b, a = lr, lg, lb, 1; break end
+        end
+      end
+      self.data:setPixel(x, y, r, g, b, a)
+    end
+  end
+end
+
+function Sprite:add_layer()
+  if #self.layers >= 8 then return end
+  local W, H = self.data:getWidth(), self.data:getHeight()
+  if #self.layers == 1 then
+    -- from now on the sheet is made by flattening, so it needs its own picture
+    self.data = love.image.newImageData(W, H)
+  end
+  table.insert(self.layers, self.layer + 1, { name = "Layer " .. (#self.layers + 1), visible = true,
+                                              data = love.image.newImageData(W, H) })
+  self.layer = self.layer + 1
+  self.undo, self.redo = {}, {}     -- (undo steps belong to layers; start fresh)
+  self:compose()
+  self:refresh_image()
+  self.dirty = true
+end
+
+function Sprite:delete_layer()
+  if #self.layers < 2 then return end
+  table.remove(self.layers, self.layer)
+  self.layer = math.max(1, self.layer - 1)
+  self.undo, self.redo = {}, {}
+  if #self.layers == 1 then
+    self.layers[1].visible = true
+    self.data = self.layers[1].data
+  else
+    self:compose()
+  end
+  self:refresh_image()
+  self.dirty = true
+end
+
+function Sprite:move_layer(dir)
+  local j = self.layer + dir
+  if j < 1 or j > #self.layers then return end
+  self.layers[self.layer], self.layers[j] = self.layers[j], self.layers[self.layer]
+  self.layer = j
+  self:compose()
+  self:refresh_image()
+  self.dirty = true
+end
+
+-- put all the layers into one (the sheet stays the same)
+function Sprite:merge_layers()
+  if #self.layers < 2 then return end
+  self:compose()
+  self.layers = { { name = "Layer 1", visible = true, data = self.data:clone() } }
+  self.data = self.layers[1].data
+  self.layer = 1
+  self.undo, self.redo = {}, {}
+  self:refresh_image()
+  self.dirty = true
+end
+
 function Sprite:cols() return math.floor(self.data:getWidth() / self.size) end
 function Sprite:count() return self:cols() * math.floor(self.data:getHeight() / self.size) end
 function Sprite:origin(n)
@@ -62,15 +172,29 @@ end
 
 function Sprite:save()
   if not self.dirty then return false end
+  self:compose()
   assets.save_sheet_data(self.project.dir, self.data)
-  assets.save_sprite_info(self.project.dir, self.flags, self.anims)
+  local layers_meta
+  if #self.layers > 1 then
+    layers_meta = {}
+    love.filesystem.createDirectory(self.project.dir .. "/sprite-layers")
+    for i, l in ipairs(self.layers) do
+      layers_meta[i] = { name = l.name, visible = l.visible }
+      love.filesystem.write(self.project.dir .. "/sprite-layers/" .. i .. ".png", l.data:encode("png"):getString())
+    end
+  end
+  -- tidy away layer files that aren't used any more
+  for i = (#self.layers > 1 and #self.layers or 0) + 1, 16 do
+    love.filesystem.remove(self.project.dir .. "/sprite-layers/" .. i .. ".png")
+  end
+  assets.save_sprite_info(self.project.dir, self.flags, self.anims, { layers = layers_meta })
   self.dirty = false
   return true
 end
 
 -- undo ------------------------------------------------------------------------------
 function Sprite:push_undo()
-  self.undo[#self.undo + 1] = { data = self.data:clone(), flags = self:copy_flags() }
+  self.undo[#self.undo + 1] = { layer = self.layer, data = self:ldata():clone(), flags = self:copy_flags() }
   if #self.undo > 60 then table.remove(self.undo, 1) end
   self.redo = {}
 end
@@ -84,13 +208,22 @@ end
 function Sprite:restore(from, to)
   local s = table.remove(from)
   if not s then return end
-  to[#to + 1] = { data = self.data:clone(), flags = self:copy_flags() }
-  self.data, self.flags = s.data, s.flags
+  local li = math.min(s.layer or 1, #self.layers)
+  to[#to + 1] = { layer = li, data = self.layers[li].data:clone(), flags = self:copy_flags() }
+  self.layers[li].data, self.flags = s.data, s.flags
+  self.layer = li
+  self:compose()
+  self:refresh_image()
   self:refresh()
   self.dirty = true
 end
 
-function Sprite:refresh() self.image:replacePixels(self.data) end
+-- after drawing: re-flatten the sprite being edited (or everything) and show it
+function Sprite:refresh(all)
+  if #self.layers > 1 then self:compose(not all and self.current or nil) end
+  self:refresh_image()
+end
+function Sprite:refresh_image() self.image:replacePixels(self.data) end
 
 -- importing art ----------------------------------------------------------------------
 -- Drop an .aseprite / .ase / .png file on the window. Each frame goes into the sheet starting at the
@@ -199,10 +332,10 @@ function Sprite:import_art(bytes, filename, opts)
         local r, g, b, a = 0, 0, 0, 0
         if x < art.width and y < art.height then r, g, b, a = fr.image:getPixel(x, y) end
         if a < 0.5 then
-          self.data:setPixel(ox + x, oy + y, 0, 0, 0, 0)
+          self:ldata():setPixel(ox + x, oy + y, 0, 0, 0, 0)
         else
           local c = palette.rgb[nearest_colour(r, g, b)]
-          self.data:setPixel(ox + x, oy + y, c[1], c[2], c[3], 1)
+          self:ldata():setPixel(ox + x, oy + y, c[1], c[2], c[3], 1)
         end
       end
     end
@@ -228,7 +361,7 @@ function Sprite:import_art(bytes, filename, opts)
     end
   end
 
-  self:refresh()
+  self:refresh(true)
   self.dirty = true
   self.current = at
   local msg = ("Imported %d frame(s) into sprite %d"):format(#art.frames, at)
@@ -240,17 +373,17 @@ end
 -- pixel helpers (x, y inside the current sprite) ----------------------------------
 function Sprite:get(x, y)
   local ox, oy = self:origin()
-  return self.data:getPixel(ox + x, oy + y)
+  return self:ldata():getPixel(ox + x, oy + y)
 end
 
 function Sprite:set(x, y, c)
   if x < 0 or y < 0 or x >= self.size or y >= self.size then return end
   local ox, oy = self:origin()
   if c == nil then
-    self.data:setPixel(ox + x, oy + y, 0, 0, 0, 0)
+    self:ldata():setPixel(ox + x, oy + y, 0, 0, 0, 0)
   else
     local rgb = palette.color(c)
-    self.data:setPixel(ox + x, oy + y, rgb[1], rgb[2], rgb[3], 1)
+    self:ldata():setPixel(ox + x, oy + y, rgb[1], rgb[2], rgb[3], 1)
   end
 end
 
@@ -318,7 +451,10 @@ function Sprite:flood(x, y, c)
     if px >= 0 and py >= 0 and px < self.size and py < self.size and not seen[key]
         and self:index_at(px, py) == target then
       seen[key] = true
-      self:set(px, py, c)
+      if not self.dither or (px + py) % 2 == 0 then
+        -- (with dither on, the skipped pixels still count as filled, so the fill doesn't leak into them)
+        self:set(px, py, c)
+      end
       stack[#stack + 1] = { px + 1, py }; stack[#stack + 1] = { px - 1, py }
       stack[#stack + 1] = { px, py + 1 }; stack[#stack + 1] = { px, py - 1 }
     end
@@ -329,20 +465,61 @@ end
 function Sprite:keypressed(key)
   local ctrl = ui.ctrl()
   if ctrl then
-    if key == "z" then self:restore(self.undo, self.redo)
-    elseif key == "y" then self:restore(self.redo, self.undo)
-    elseif key == "c" then
-      local ox, oy = self:origin()
-      self.clip = love.image.newImageData(self.size, self.size)
-      self.clip:paste(self.data, 0, 0, ox, oy, self.size, self.size)
+    if key == "z" then self.float, self.sel = nil, nil; self:restore(self.undo, self.redo)
+    elseif key == "y" then self.float, self.sel = nil, nil; self:restore(self.redo, self.undo)
+    elseif key == "c" or key == "x" then
+      -- copy the selection (or the whole sprite)
+      if self.float then
+        self.clip = { w = self.float.w, h = self.float.h, px = self.float.px, x = self.float.x, y = self.float.y }
+      else
+        local bx, by, bw, bh = self:sel_box()
+        if not bx then bx, by, bw, bh = 0, 0, self.size, self.size end
+        self.clip = self:grab(bx, by, bw, bh)
+        self.clip.x, self.clip.y = bx, by
+        if key == "x" then
+          self:push_undo()
+          for j = 0, bh - 1 do for i = 0, bw - 1 do self:set(bx + i, by + j, nil) end end
+          self:refresh(); self.dirty = true
+        end
+      end
     elseif key == "v" and self.clip then
+      -- paste as hovering pixels you can move into place
+      self:drop()
       self:push_undo()
-      local ox, oy = self:origin()
-      self.data:paste(self.clip, ox, oy, 0, 0, self.size, self.size)
-      self:refresh(); self.dirty = true
+      local c = self.clip
+      self.float = { w = c.w, h = c.h, px = c.px, x = c.x or 0, y = c.y or 0 }
+      self.float_sprite = self.current
+      self.sel = { x0 = self.float.x, y0 = self.float.y, x1 = self.float.x + c.w - 1, y1 = self.float.y + c.h - 1 }
+      self.tool = "select"
+      self.dirty = true
     end
     return
   end
+  -- with a selection: flip / turn / clear just that part
+  if self.sel and self.tool == "select" then
+    if key == "return" or key == "kpenter" or key == "escape" then self:drop(); self.sel = nil; return end
+    if key == "h" or key == "v" or key == "t" then
+      self:lift()
+      self.float_sprite = self.current
+      if key == "t" then self:turn_float() else self:flip_float(key == "h") end
+      local f = self.float
+      self.sel = { x0 = f.x, y0 = f.y, x1 = f.x + f.w - 1, y1 = f.y + f.h - 1 }
+      return
+    end
+    if key == "delete" or key == "backspace" then
+      if self.float then self.float = nil
+      else
+        local bx, by, bw, bh = self:sel_box()
+        self:push_undo()
+        for j = 0, bh - 1 do for i = 0, bw - 1 do self:set(bx + i, by + j, nil) end end
+        self:refresh()
+      end
+      self.sel = nil
+      self.dirty = true
+      return
+    end
+  end
+  if key == "1" or key == "2" or key == "3" then self.brush = tonumber(key); return end
   for _, t in ipairs(TOOLS) do if key == t.key then self.tool = t.id end end
   if key == "[" then self.current = math.max(0, self.current - 1) end
   if key == "]" then self.current = math.min(self:count() - 1, self.current + 1) end
@@ -358,7 +535,7 @@ function Sprite:keypressed(key)
       for x = 0, self.size - 1 do
         local sx, sy = x, y
         if key == "h" then sx = self.size - 1 - x else sy = self.size - 1 - y end
-        self.data:setPixel(ox + x, oy + y, unpack(copy[sy][sx]))
+        self:ldata():setPixel(ox + x, oy + y, unpack(copy[sy][sx]))
       end
     end
     self:refresh(); self.dirty = true
@@ -389,15 +566,39 @@ function Sprite:draw(x, y, w, h)
 
   -- tool buttons
   for i, t in ipairs(TOOLS) do
-    local by = y + 20 + (i - 1) * 40
+    local by = y + 16 + (i - 1) * 34
     local active = self.tool == t.id
-    if ui.button(t.label .. "  " .. t.key:upper(), tools_x, by, tools_w, 32,
+    if ui.button(t.label .. "  " .. t.key:upper(), tools_x, by, tools_w, 30,
         { style = active and "accent" or "normal", font = theme.font(active and "bold" or "sans", 13), tip = t.tip }) then
       self.tool = t.id
     end
   end
-  ui.text("H / V flip\nDel clear\n[ ] sprite\nCtrl+C/V copy", tools_x, y + 20 + #TOOLS * 40 + 10, "faint",
-          theme.font("sans", 12))
+  -- brush options
+  local opt_y = y + 16 + #TOOLS * 34 + 8
+  local f12 = theme.font("sans", 12)
+  ui.text("size", tools_x, opt_y + 6, "faint", f12)
+  for n = 1, 3 do
+    if ui.button(tostring(n), tools_x + 26 + (n - 1) * 24, opt_y, 22, 24,
+        { font = f12, style = self.brush == n and "accent" or "normal", tip = ("Brush %d pixel%s wide (%d)"):format(n, n > 1 and "s" or "", n) }) then
+      self.brush = n
+    end
+  end
+  if ui.button("Mirror", tools_x, opt_y + 30, tools_w, 24, { font = f12, style = self.mirror and "accent" or "normal",
+      tip = "Draw on one side and the other side copies it (great for faces and characters)" }) then
+    self.mirror = not self.mirror
+  end
+  if self.mirror then
+    -- a faint line down the middle of the canvas shows the mirror
+    theme.set(theme.a("accent", 0.5))
+    love.graphics.rectangle("fill", cx + canvas_px / 2 - 1, cy, 2, canvas_px)
+  end
+  if ui.button("Dither", tools_x, opt_y + 58, tools_w, 24, { font = f12, style = self.dither and "accent" or "normal",
+      tip = "Only paint every other pixel, in a checkerboard: good for shading and see-through looks" }) then
+    self.dither = not self.dither
+  end
+  ui.text("ℹ keys", tools_x, opt_y + 92, "faint", f12)
+  ui.tip("H / V: flip  ·  T: turn (with a selection)\nDel: clear\n[ ]: previous / next sprite\n1 2 3: brush size\n" ..
+         "Ctrl+C / X / V: copy, cut, paste\nCtrl+Z / Y: undo, redo\nRight-click: pick a colour", tools_x, opt_y + 88, 80, 22)
 
   -- the big canvas
   love.graphics.setColor(1, 1, 1)
@@ -420,13 +621,49 @@ function Sprite:draw(x, y, w, h)
     love.graphics.rectangle("fill", cx, cy + i * zoom, canvas_px, 1)
   end
   ui.border("line", cx - 1, cy - 1, canvas_px + 2, canvas_px + 2)
+  -- hovering pixels (being moved) and the selection box (marching dashes)
+  if self.float then
+    local f = self.float
+    for j = 0, f.h - 1 do
+      for i = 0, f.w - 1 do
+        local c = f.px[j * f.w + i + 1]
+        local fx2, fy2 = f.x + i, f.y + j
+        if c and fx2 >= 0 and fy2 >= 0 and fx2 < self.size and fy2 < self.size then
+          love.graphics.setColor(c[1], c[2], c[3], 1)
+          love.graphics.rectangle("fill", cx + fx2 * zoom, cy + fy2 * zoom, zoom, zoom)
+        end
+      end
+    end
+  end
+  local bx, by, bw, bh = self:sel_box()
+  if bx then
+    local x0, y0, x1, y1 = cx + bx * zoom, cy + by * zoom, cx + (bx + bw) * zoom, cy + (by + bh) * zoom
+    local t = math.floor(love.timer.getTime() * 12) % 8
+    for _, seg in ipairs({ { x0, y0, x1, y0 }, { x1, y0, x1, y1 }, { x1, y1, x0, y1 }, { x0, y1, x0, y0 } }) do
+      local len = math.max(math.abs(seg[3] - seg[1]), math.abs(seg[4] - seg[2]))
+      for d = -t, len, 8 do
+        local a, b = math.max(0, d), math.min(len, d + 4)
+        if b > a then
+          local k1, k2 = a / math.max(1, len), b / math.max(1, len)
+          theme.set("text")
+          love.graphics.line(seg[1] + (seg[3] - seg[1]) * k1, seg[2] + (seg[4] - seg[2]) * k1,
+                             seg[1] + (seg[3] - seg[1]) * k2, seg[2] + (seg[4] - seg[2]) * k2)
+        end
+      end
+    end
+  end
 
   -- mouse on the canvas
   local over = ui.inside(cx, cy, canvas_px, canvas_px)
   local mx = math.floor((ui.mx - cx) / zoom)
   local my = math.floor((ui.my - cy) / zoom)
   local rdown = love.mouse.isDown(2)
-  if over and ui.clicked(cx, cy, canvas_px, canvas_px) then
+  -- hovering pixels are put down when you change tool or sprite
+  if self.float and (self.tool ~= "select" or self.float_sprite ~= self.current) then self:drop() end
+  if self.sel and self.tool ~= "select" then self.sel = nil end
+  if self.tool == "select" then
+    self:select_mouse(over, mx, my, cx, cy, canvas_px)
+  elseif over and ui.clicked(cx, cy, canvas_px, canvas_px) then
     self.stroke = { x0 = mx, y0 = my, lx = mx, ly = my }
     if self.tool ~= "picker" then self:push_undo() end
     self:apply_point(mx, my, true)
@@ -489,10 +726,11 @@ function Sprite:draw(x, y, w, h)
   local bits = self.flags[self.current] or 0
   for f = 0, 7 do
     local on = math.floor(bits / 2 ^ f) % 2 == 1
-    local bx = fx + f * 20
+    local fbx = fx + f * 20
     if on then theme.set(palette.color(FLAG_COLORS[f + 1])) else theme.set("panel2") end
-    love.graphics.circle("fill", bx + 8, fy + 8, 7)
-    if ui.clicked(bx, fy, 16, 16) then
+    love.graphics.circle("fill", fbx + 8, fy + 8, 7)
+    ui.tip("Flag " .. f .. (f == 0 and ": often means 'solid' (walls)" or "") .. ". Your code reads it with fget(n, " .. f .. ").", fbx, fy, 16, 16)
+    if ui.clicked(fbx, fy, 16, 16) then
       self:push_undo()
       self.flags[self.current] = on and bits - 2 ^ f or bits + 2 ^ f
       self.dirty = true
@@ -520,8 +758,52 @@ function Sprite:draw(x, y, w, h)
     local row = math.floor((ui.my - sy) / cell)
     self.current = row * self:cols() + col
   end
-  ui.text("sprite sheet: click to pick. Sprite 0 is the empty map tile. Drop .aseprite or .png files on the window to import them.",
-          sheet_x, sy + self.data:getHeight() * sheet_scale + 8, "faint", theme.font("sans", 12), "left", sheet_w)
+  f12 = theme.font("sans", 12)
+  local cap_y = sy + self.data:getHeight() * sheet_scale + 6
+  ui.text(("sprite %d of %d  ·  ℹ"):format(self.current, self:count() - 1), sheet_x, cap_y, "faint", f12)
+  ui.tip("The sprite sheet: click a sprite to edit it. Sprite 0 is the empty map tile.\n" ..
+         "Drop .aseprite or .png files on the window to import them.", sheet_x, cap_y - 2, 160, 18)
+  self:draw_layers(sheet_x, cap_y + 24, sheet_w, y + h - cap_y - 30)
+end
+
+-- the layers list, under the sheet: eye = show/hide, click a name to draw on it
+function Sprite:draw_layers(x, y, w, h)
+  if h < 60 then return end
+  local f, fb = theme.font("sans", 12), theme.font("bold", 12)
+  ui.text("Layers", x, y, "accent2", fb)
+  local bx = x + w
+  local function small(label, tip, enabled)
+    bx = bx - 26
+    local hit = ui.button(label, bx, y - 4, 24, 22, { font = f, tip = tip })
+    return hit and enabled ~= false
+  end
+  if small("⇊", "Merge all layers into one", #self.layers > 1) then self:merge_layers() end
+  if small("▼", "Move this layer down", self.layer > 1) then self:move_layer(-1) end
+  if small("▲", "Move this layer up", self.layer < #self.layers) then self:move_layer(1) end
+  if small("-", "Delete this layer", #self.layers > 1) then self:delete_layer() end
+  if small("+", "Add a layer above this one") then self:add_layer() end
+  local ry = y + 22
+  local rows = math.max(1, math.floor((h - 26) / 24))
+  -- top layer first, like Aseprite
+  local shown = 0
+  for i = #self.layers, 1, -1 do
+    if shown >= rows then break end
+    shown = shown + 1
+    local l = self.layers[i]
+    local active = i == self.layer
+    if active then ui.rect("hover", x, ry, w, 22, 4) end
+    if ui.button(l.visible and "◉" or "○", x + 2, ry + 1, 22, 20, { style = "ghost", font = f,
+        tip = l.visible and "Hide this layer" or "Show this layer" }) then
+      l.visible = not l.visible
+      self:compose(); self:refresh_image(); self.dirty = true
+    end
+    ui.text(l.name, x + 30, ry + 4, active and "text" or "dim", f)
+    if ui.clicked(x + 26, ry, w - 26, 22) then self.layer = i end
+    ry = ry + 24
+  end
+  if #self.layers == 1 then
+    ui.text("+ adds a layer (outline on one, colours on another)", x, ry + 2, "faint", f, "left", w)
+  end
 end
 
 -- animations: a run of sprites in a row, played at a speed (game frames per picture)
@@ -625,13 +907,191 @@ function Sprite:draw_anims(x, y, w, h)
     self.data:getHeight()), pxs, y - 2, 0, pv, pv)
   local call = (cw > 1 or chh > 1) and ('spr(anim("%s"), x, y, %d, %d)'):format(self.anim_sel, cw, chh)
     or ('spr(anim("%s"), x, y)'):format(self.anim_sel)
-  ui.text(call, x + 10, ry + 34, "faint", theme.font("mono", 12))
+
+  -- the timeline: every frame in a row. Click one to edit it; + Frame adds the next one
+  local ty = ry + 36
+  local step = a.step or 1
+  local th = math.min(40, math.max(24, h - (ty - y) - 40))
+  local tx = x + 10
+  for k = 0, a.frames - 1 do
+    local n = a.start + k * step
+    if tx + th > x + w - 90 then ui.text("…", tx, ty + th / 2 - 8, "faint", font); break end
+    local fx0, fy0 = self:origin(n)
+    local s = th / (self.size * math.max(cw, chh))
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, pw, ph, 2, 2), tx, ty, 0, s, s)
+    love.graphics.draw(self.image, love.graphics.newQuad(fx0, fy0, pw, ph, self.data:getWidth(), self.data:getHeight()),
+                       tx, ty, 0, s, s)
+    local on_it = n == self.current
+    ui.border(on_it and "accent" or "line", tx - 1, ty - 1, pw * s + 2, ph * s + 2)
+    if frame == n then ui.rect("accent", tx, ty + ph * s + 3, pw * s, 2) end   -- the one playing now
+    ui.tip(("Frame %d (sprite %d)"):format(k + 1, n), tx, ty, pw * s, ph * s)
+    if ui.clicked(tx, ty, pw * s, ph * s) then self.current = n end
+    tx = tx + pw * s + 6
+  end
+  if a.frames < 16 and ui.button("+ Frame", tx + 4, ty + th / 2 - 13, 70, 26, { font = font,
+      tip = "Add a frame after the last one (it starts as a copy, so you only draw what changes)" }) then
+    self:add_frame(a)
+  end
+  ui.text(call, x + 10, ty + th + 10, "faint", theme.font("mono", 12))
+end
+
+-- one more frame at the end of an animation, starting as a copy of the last frame (if that spot is empty)
+function Sprite:add_frame(a)
+  local step = a.step or 1
+  local last, nxt = a.start + (a.frames - 1) * step, a.start + a.frames * step
+  local cw, chh = a.w or 1, a.h or 1
+  if nxt + (chh - 1) * self:cols() + (cw - 1) >= self:count() then return end
+  self:push_undo()
+  local empty = self:empty_cells()
+  for dy = 0, chh - 1 do
+    for dx = 0, cw - 1 do
+      local from, to = last + dy * self:cols() + dx, nxt + dy * self:cols() + dx
+      if empty[to] then
+        local fx, fy = self:origin(from)
+        local tx, ty = self:origin(to)
+        self:ldata():paste(self:ldata(), tx, ty, fx, fy, self.size, self.size)
+      end
+    end
+  end
+  a.frames = a.frames + 1
+  self.current = nxt
+  self:refresh(true)
+  self.dirty = true
+end
+
+-- selection ----------------------------------------------------------------------------
+-- self.sel = { x0, y0, x1, y1 } (a box in the sprite). Moving it lifts those pixels into self.float
+-- (they hover above the sprite) until you drop them with Enter, another tool or a click outside.
+function Sprite:sel_box()
+  local s = self.sel
+  if not s then return nil end
+  return math.min(s.x0, s.x1), math.min(s.y0, s.y1), math.abs(s.x1 - s.x0) + 1, math.abs(s.y1 - s.y0) + 1
+end
+
+-- copy pixels out of the active layer: { w, h, px = { [i] = {r,g,b,a} or false } }
+function Sprite:grab(x, y, w, h)
+  local px = {}
+  for j = 0, h - 1 do
+    for i = 0, w - 1 do
+      local inside = x + i >= 0 and y + j >= 0 and x + i < self.size and y + j < self.size
+      local r, g, b, a = 0, 0, 0, 0
+      if inside then r, g, b, a = self:get(x + i, y + j) end
+      px[j * w + i + 1] = a > 0.5 and { r, g, b, 1 } or false
+    end
+  end
+  return { w = w, h = h, px = px }
+end
+
+function Sprite:lift()
+  if self.float or not self.sel then return end
+  local x, y, w, h = self:sel_box()
+  self:push_undo()
+  self.float = self:grab(x, y, w, h)
+  self.float.x, self.float.y = x, y
+  for j = 0, h - 1 do for i = 0, w - 1 do self:set(x + i, y + j, nil) end end
+  self:refresh()
+  self.dirty = true
+end
+
+-- put the hovering pixels down
+function Sprite:drop()
+  local f = self.float
+  if not f then return end
+  local ox, oy = self:origin()
+  for j = 0, f.h - 1 do
+    for i = 0, f.w - 1 do
+      local c = f.px[j * f.w + i + 1]
+      local x, y = f.x + i, f.y + j
+      if c and x >= 0 and y >= 0 and x < self.size and y < self.size then
+        self:ldata():setPixel(ox + x, oy + y, c[1], c[2], c[3], 1)
+      end
+    end
+  end
+  self.float = nil
+  self.sel = nil
+  self:refresh()
+  self.dirty = true
+end
+
+function Sprite:flip_float(horizontal)
+  local f = self.float
+  local px = {}
+  for j = 0, f.h - 1 do
+    for i = 0, f.w - 1 do
+      local si, sj = i, j
+      if horizontal then si = f.w - 1 - i else sj = f.h - 1 - j end
+      px[j * f.w + i + 1] = f.px[sj * f.w + si + 1]
+    end
+  end
+  f.px = px
+end
+
+-- a quarter turn clockwise
+function Sprite:turn_float()
+  local f = self.float
+  local px = {}
+  for j = 0, f.w - 1 do           -- new height = old width
+    for i = 0, f.h - 1 do         -- new width = old height
+      px[j * f.h + i + 1] = f.px[(f.h - 1 - i) * f.w + j + 1]
+    end
+  end
+  f.px, f.w, f.h = px, f.h, f.w
+end
+
+-- the select tool's mouse: drag a box; drag inside it to move the pixels
+function Sprite:select_mouse(over, mx, my, cx, cy, canvas_px)
+  local inside = function(x, y, w, h) return mx >= x and my >= y and mx < x + w and my < y + h end
+  if over and ui.clicked(cx, cy, canvas_px, canvas_px) then
+    local f = self.float
+    local bx, by, bw, bh = self:sel_box()
+    if f and inside(f.x, f.y, f.w, f.h) then
+      self.moving = { dx = mx - f.x, dy = my - f.y }
+    elseif self.sel and inside(bx, by, bw, bh) then
+      self:lift()
+      self.float_sprite = self.current
+      self.moving = { dx = mx - self.float.x, dy = my - self.float.y }
+    else
+      self:drop()
+      self.sel = { x0 = mx, y0 = my, x1 = mx, y1 = my }
+      self.selecting = true
+    end
+  end
+  if self.selecting then
+    if ui.down then
+      self.sel.x1 = math.max(0, math.min(self.size - 1, mx))
+      self.sel.y1 = math.max(0, math.min(self.size - 1, my))
+    else
+      self.selecting = false
+    end
+  elseif self.moving then
+    if ui.down and self.float then
+      self.float.x, self.float.y = mx - self.moving.dx, my - self.moving.dy
+      self.sel = { x0 = self.float.x, y0 = self.float.y, x1 = self.float.x + self.float.w - 1, y1 = self.float.y + self.float.h - 1 }
+    else
+      self.moving = nil
+    end
+  end
+end
+
+-- one dot of paint, with the brush size, mirror and dither settings
+function Sprite:dab(px, py, c)
+  local half = math.floor((self.brush - 1) / 2)
+  for dy = 0, self.brush - 1 do
+    for dx = 0, self.brush - 1 do
+      local x, y = px - half + dx, py - half + dy
+      if not self.dither or (x + y) % 2 == 0 then
+        self:set(x, y, c)
+        if self.mirror then self:set(self.size - 1 - x, y, c) end
+      end
+    end
+  end
 end
 
 function Sprite:apply_point(px, py, first)
   local t = self.tool
-  if t == "pencil" then self:set(px, py, self.color); self:refresh(); self.dirty = true
-  elseif t == "eraser" then self:set(px, py, nil); self:refresh(); self.dirty = true
+  if t == "pencil" then self:dab(px, py, self.color); self:refresh(); self.dirty = true
+  elseif t == "eraser" then self:dab(px, py, nil); self:refresh(); self.dirty = true
   elseif t == "fill" and first then
     if px >= 0 and py >= 0 and px < self.size and py < self.size then
       self:flood(px, py, self.color); self:refresh(); self.dirty = true
@@ -643,7 +1103,12 @@ end
 
 function Sprite:finish_stroke(mx, my)
   local s = self.stroke
-  local f = function(px, py) self:set(px, py, self.color) end
+  local f = function(px, py)
+    if not self.dither or (px + py) % 2 == 0 then
+      self:set(px, py, self.color)
+      if self.mirror then self:set(self.size - 1 - px, py, self.color) end
+    end
+  end
   if self.tool == "line" then line_points(s.x0, s.y0, mx, my, f)
   elseif self.tool == "rect" then rect_points(s.x0, s.y0, mx, my, f)
   elseif self.tool == "circle" then ellipse_points(s.x0, s.y0, mx, my, f)

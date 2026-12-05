@@ -676,7 +676,7 @@ function Map:draw(x, y, w, h)
   -- the mouse and key help lives in a tooltip, so it never crowds the panel
   local help = "Right-click: pick a tile\nWheel: scroll (Shift+wheel: sideways)\nCtrl+wheel: zoom\nSpace+drag or middle-drag: move around\n" ..
                "Arrows: move around\nClick the active layer again to hide it\nTab: grid on/off\nCtrl+Z / Ctrl+Y: undo / redo"
-  ui.text("ⓘ mouse & keys", bx, info_y + 66, "faint", f12)
+  ui.text("ℹ mouse & keys", bx, info_y + 66, "faint", f12)
   ui.tip(help, bx, info_y + 62, 120, 22)
 end
 

@@ -146,8 +146,21 @@ function Home:draw()
   if self.newbox then
     ui.text("Name your game", lx, by, "dim", theme.font("sans", 14))
     ui.textbox(self.newbox, lx, by + 22, lw, 42, "My Game")
-    if ui.button("Create", lx, by + 76, lw / 2 - 6, 40, { style = "accent" }) then self:create() end
-    if ui.button("Cancel", lx + lw / 2 + 6, by + 76, lw / 2 - 6, 40) then self.newbox = nil; ui.focus = nil end
+    -- how big are the sprites? (can't be changed later, so it's asked now)
+    local fs = theme.font("sans", 12)
+    ui.text("sprites", lx, by + 76, "dim", fs)
+    local sizes = { { 8, "8x8 tiny" }, { 16, "16x16" }, { 32, "32x32 big" } }
+    local bw = math.floor((lw - 60) / 3)
+    for i, sz in ipairs(sizes) do
+      if ui.button(sz[2], lx + 56 + (i - 1) * (bw + 2), by + 70, bw, 28,
+          { font = fs, style = (self.new_size or 16) == sz[1] and "accent" or "normal",
+            tip = ({ "Tiny sprites, like PICO-8: quick to draw", "The usual size: room for detail, still quick",
+                     "Big, detailed sprites" })[i] }) then
+        self.new_size = sz[1]
+      end
+    end
+    if ui.button("Create", lx, by + 110, lw / 2 - 6, 40, { style = "accent" }) then self:create() end
+    if ui.button("Cancel", lx + lw / 2 + 6, by + 110, lw / 2 - 6, 40) then self.newbox = nil; ui.focus = nil end
   else
     if ui.button("+  New Project", lx, by, lw, 46, { style = "accent", font = theme.font("bold", 16) }) then
       self.newbox = { text = "" }
@@ -161,8 +174,10 @@ function Home:draw()
   -- little settings at the bottom of the left column
   local sy = H - 76
   local fs = theme.font("sans", 12)
-  self:draw_theme_picker(lx, sy - 44)
-  self:draw_size_picker(lx, sy - 80)
+  if not self.newbox then           -- (the new-project box needs the room)
+    self:draw_theme_picker(lx, sy - 44)
+    self:draw_size_picker(lx, sy - 80)
+  end
   if updater.can_update() then
     local on = updater.enabled()
     if ui.button(on and "Check for updates: on" or "Check for updates: off", lx, sy, 190, 28, { font = fs }) then
@@ -316,7 +331,7 @@ function Home:draw_size_picker(x, y)
 end
 
 function Home:create()
-  local p = projects.create(self.newbox.text ~= "" and self.newbox.text or "My Game")
+  local p = projects.create(self.newbox.text ~= "" and self.newbox.text or "My Game", self.new_size or 16)
   self.newbox = nil
   ui.focus = nil
   self:open(p)

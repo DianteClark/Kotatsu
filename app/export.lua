@@ -84,7 +84,8 @@ function export.build_love(project)
       local info = love.filesystem.getInfo(full .. "/" .. f)
       if info and info.type == "file" and path ~= "project.json" and not f:match("%.bak$") then
         files[#files + 1] = { name = "game/" .. path, data = love.filesystem.read(full .. "/" .. f) }
-      elseif info and info.type == "directory" and f:sub(1, 1) ~= "." then
+      elseif info and info.type == "directory" and f:sub(1, 1) ~= "." and f ~= "sprite-layers" then
+        -- (sprite-layers/ is only for the editor; the game uses the flattened sprites.png)
         walk(path)
       end
     end

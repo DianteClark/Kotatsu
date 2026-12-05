@@ -14,13 +14,19 @@ local assets = {}
 assets.SHEET_SIZE = 256
 assets.MAP_W, assets.MAP_H = 128, 64
 
-function assets.load_sheet_data(dir)
+-- how big a new sheet is: 256 sprites for 8x8 (like PICO-8), 256 for 16x16, 256 for 32x32
+function assets.sheet_size_for(sprite_size)
+  return (sprite_size or 16) * 16
+end
+
+function assets.load_sheet_data(dir, new_size)
   local path = dir .. "/sprites.png"
   if love.filesystem.getInfo(path) then
     local ok, data = pcall(love.image.newImageData, path)
     if ok then return data end
   end
-  return love.image.newImageData(assets.SHEET_SIZE, assets.SHEET_SIZE)   -- fully transparent
+  new_size = new_size or assets.SHEET_SIZE
+  return love.image.newImageData(new_size, new_size)   -- fully transparent
 end
 
 function assets.save_sheet_data(dir, data)
@@ -46,10 +52,13 @@ end
 
 function assets.load_flags(dir) return (assets.load_sprite_info(dir)) end
 
-function assets.save_sprite_info(dir, flags, anims)
+-- extra: more fields to keep in sprites.json (the editor keeps its layer list there)
+function assets.save_sprite_info(dir, flags, anims, extra)
   local out = {}
   for k, v in pairs(flags) do if v ~= 0 then out[tostring(k)] = v end end
-  love.filesystem.write(dir .. "/sprites.json", json.encode({ flags = out, anims = anims or {} }, true))
+  local t = { flags = out, anims = anims or {} }
+  for k, v in pairs(extra or {}) do t[k] = v end
+  love.filesystem.write(dir .. "/sprites.json", json.encode(t, true))
 end
 
 function assets.new_map(w, h)

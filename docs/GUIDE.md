@@ -273,6 +273,13 @@ Pick a sprite on the sheet (right), draw it big (left). Tools: **B** pencil, **E
 - **Animations:** pick the first frame → **+ New** → set frames and speed. Draw the next frames to its right.
   **Onion skin** shows the previous frame faintly.
 - **Sprite 0 is the empty map tile**, so start drawing at sprite 1.
+- **Layers** (under the sheet): **+** adds one. Draw the outline on one layer and the colours on another;
+  ◉ hides a layer while you work. The game sees them all flattened together.
+- **Select (S):** drag a box around some pixels, then drag them somewhere else. **H**/**V** flip them,
+  **T** turns them, **Enter** puts them down. Copy and paste work on selections too.
+- **Size 1 2 3**, **Mirror** (perfect for faces: draw the left half, get the right free) and **Dither**
+  (a checkerboard of pixels, for shading).
+- **Timeline:** under an animation, every frame in a row. **+ Frame** adds the next one as a copy.
 - **Drawing in Aseprite?** Drag the `.aseprite` file (or a `.png`) onto the Kotatsu window. Each frame goes
   into an empty spot on the sheet, colours snap to the palette, and each **tag** becomes an animation with the
   same name. Keep Aseprite open: every time you save there, Kotatsu updates the sprites by itself.

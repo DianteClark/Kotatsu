@@ -90,6 +90,8 @@ function api.new(player)
 
   -- screen ----------------------------------------------------------------------
   env.screen_width, env.screen_height = player.W, player.H
+  -- how big one sprite / map tile is, in pixels (8, 16 or 32: picked when the project was made)
+  env.tile_size = player.sprite_size
   -- the map's size in tiles (like screen_width, but for the map)
   env.map_width, env.map_height = player.map and player.map.width or 0, player.map and player.map.height or 0
 

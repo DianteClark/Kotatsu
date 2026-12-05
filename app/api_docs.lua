@@ -67,6 +67,7 @@ return {
   include = { "include(name)", "Run another script from your project, e.g. include(\"enemies/slime\") runs enemies/slime.lua." },
   printh = { "printh(...)", "Print to the console, for debugging." },
   screen_width = { "screen_width", "The width of the game screen in pixels." },
+  tile_size = { "tile_size", "How many pixels wide one sprite / map tile is (8, 16 or 32)." },
   map_width = { "map_width", "How many tiles wide the map is. In pixels: map_width * 16." },
   map_height = { "map_height", "How many tiles high the map is. In pixels: map_height * 16." },
   screen_height = { "screen_height", "The height of the game screen in pixels." },

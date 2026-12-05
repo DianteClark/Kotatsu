@@ -39,7 +39,8 @@ Plain Lua (LuaJIT / Lua 5.1) plus:
 | `camera([x, y])` | offset everything drawn after it |
 | `clip([x, y, w, h])` | only draw inside a rectangle |
 | `screen_width`, `screen_height` | the screen size (480 × 270 by default) |
-| `map_width`, `map_height` | the map's size in tiles (128 × 64 by default). In pixels: `map_width * 16` |
+| `map_width`, `map_height` | the map's size in tiles (128 × 64 by default). In pixels: `map_width * tile_size` |
+| `tile_size` | how big one sprite / map tile is: 8, 16 or 32 pixels (chosen when the project is made) |
 
 Colours are numbers 0–31. **0–15 are the PICO-8 colours** (0 black, 7 white, 8 red, 9 orange, 10 yellow,
 11 green, 12 blue...), and 16–31 add darker and warmer shades.

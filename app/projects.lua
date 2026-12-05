@@ -79,13 +79,13 @@ local function unique_id(base)
   return id
 end
 
-function projects.default_data(name)
+function projects.default_data(name, sprite_size)
   return {
     name = name,
     kotatsu = projects.VERSION,
     width = 480,
     height = 270,
-    sprite_size = 16,
+    sprite_size = sprite_size or 16,
     palette = "kotatsu32",
     limits = { enabled = false, tokens = 8192 },
   }
@@ -107,12 +107,13 @@ function projects.save_data(p)
   love.filesystem.write(p.dir .. "/project.json", json.encode(p.data, true))
 end
 
-function projects.create(name)
+-- sprite_size: 8 (tiny, like PICO-8), 16 (the default) or 32 (big and detailed)
+function projects.create(name, sprite_size)
   name = (name and name ~= "") and name or "My Game"
   local id = unique_id(projects.slug(name))
   local dir = ROOT .. "/" .. id
   love.filesystem.createDirectory(dir)
-  local p = { id = id, dir = dir, data = projects.default_data(name) }
+  local p = { id = id, dir = dir, data = projects.default_data(name, sprite_size) }
   projects.save_data(p)
   love.filesystem.write(dir .. "/main.lua", TEMPLATE)
   return p

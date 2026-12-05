@@ -58,9 +58,16 @@ function events.load(dir)
   return e
 end
 
+-- the project's sprite size (8, 16 or 32), so the code it writes fits the sprites
+local function sprite_size(dir)
+  local raw = love.filesystem.read(dir .. "/project.json")
+  local d = raw and json.decode(raw)
+  return d and d.sprite_size or 16
+end
+
 function events.save(dir, e)
   love.filesystem.write(dir .. "/events.json", json.encode(e, true))
-  love.filesystem.write(dir .. "/main.lua", events.generate(e))
+  love.filesystem.write(dir .. "/main.lua", events.generate(e, sprite_size(dir)))
 end
 
 -- how to draw a look: an animation name or a sprite number
@@ -105,8 +112,14 @@ local function uses(e, what)
   return false
 end
 
-function events.generate(e)
+function events.generate(e, size)
   local p = e.player
+  -- numbers for the player's box, worked out from the sprite size (shown here for 16x16 sprites)
+  local S = size or 16
+  local XL = math.max(1, math.floor(S / 8))         -- 2: left edge, a little in from the side
+  local XR = S - 1 - math.floor(S * 3 / 16)         -- 13: right edge
+  local YT = math.floor(S / 4)                      -- 4: top edge (top-down)
+  local F1, F2 = math.floor(S * 3 / 16), S - math.floor(S / 4)   -- 3, 12: where the feet are
   local has_lives, has_shake = uses(e, "lives"), uses(e, "shake")
   local L = {}
   local function add(s) L[#L + 1] = s end
@@ -142,7 +155,7 @@ function events.generate(e)
   add("")
   add("-- solid tiles are sprites with flag 0 turned on")
   add("function solid(x, y)")
-  add("  return fget(mget(flr(x / 16), flr(y / 16)), 0)")
+  add(("  return fget(mget(flr(x / %d), flr(y / %d)), 0)"):format(S, S))
   add("end")
   add("")
   add("function say(text)")
@@ -168,9 +181,11 @@ function events.generate(e)
     add("  if btn(2) then p.dy = -move_speed end")
     add("  if btn(3) then p.dy = move_speed end")
     add("  p.x += p.dx")
-    add("  if solid(p.x + 2, p.y + 4) or solid(p.x + 13, p.y + 4) or solid(p.x + 2, p.y + 15) or solid(p.x + 13, p.y + 15) then p.x -= p.dx end")
+    add(("  if solid(p.x + %d, p.y + %d) or solid(p.x + %d, p.y + %d) or solid(p.x + %d, p.y + %d) or solid(p.x + %d, p.y + %d) then p.x -= p.dx end")
+      :format(XL, YT, XR, YT, XL, S - 1, XR, S - 1))
     add("  p.y += p.dy")
-    add("  if solid(p.x + 2, p.y + 4) or solid(p.x + 13, p.y + 4) or solid(p.x + 2, p.y + 15) or solid(p.x + 13, p.y + 15) then p.y -= p.dy end")
+    add(("  if solid(p.x + %d, p.y + %d) or solid(p.x + %d, p.y + %d) or solid(p.x + %d, p.y + %d) or solid(p.x + %d, p.y + %d) then p.y -= p.dy end")
+      :format(XL, YT, XR, YT, XL, S - 1, XR, S - 1))
   else
     add("  -- platformer movement: arrows walk, Z jumps, gravity pulls you down")
     add("  p.dx = 0")
@@ -179,15 +194,15 @@ function events.generate(e)
     add("  if p.ground and btnp(4) then p.dy = -jump_power end")
     add("  p.dy = min(p.dy + 0.35, 6)")
     add("  p.x += p.dx")
-    add("  if solid(p.x + 2, p.y + 8) or solid(p.x + 13, p.y + 8) then p.x -= p.dx end")
+    add(("  if solid(p.x + %d, p.y + %d) or solid(p.x + %d, p.y + %d) then p.x -= p.dx end"):format(XL, S / 2, XR, S / 2))
     add("  p.y += p.dy")
     add("  p.ground = false")
-    add("  if p.dy > 0 and (solid(p.x + 3, p.y + 16) or solid(p.x + 12, p.y + 16)) then")
-    add("    p.y = flr((p.y + 16) / 16) * 16 - 16")
+    add(("  if p.dy > 0 and (solid(p.x + %d, p.y + %d) or solid(p.x + %d, p.y + %d)) then"):format(F1, S, F2, S))
+    add(("    p.y = flr((p.y + %d) / %d) * %d - %d"):format(S, S, S, S))
     add("    p.dy = 0")
     add("    p.ground = true")
     add("  end")
-    add("  if p.dy < 0 and (solid(p.x + 3, p.y) or solid(p.x + 12, p.y)) then p.dy = 0 end")
+    add(("  if p.dy < 0 and (solid(p.x + %d, p.y) or solid(p.x + %d, p.y)) then p.dy = 0 end"):format(F1, F2))
   end
   -- touch rules
   local touch = {}
@@ -196,7 +211,7 @@ function events.generate(e)
     add("")
     add("  -- touching things")
     add("  for o in all(things) do")
-    add("    if abs(o.x - p.x) < 12 and abs(o.y - p.y) < 17 then")
+    add(("    if abs(o.x - p.x) < %d and abs(o.y - p.y) < %d then"):format(math.floor(S * 3 / 4), S + 1))
     for _, r in ipairs(touch) do
       add(("      -- WHEN player touches %q"):format(tostring(r.arg)))
       add(("      if o.type == %q then"):format(tostring(r.arg)))
@@ -230,10 +245,10 @@ function events.generate(e)
     elseif r.when == "fall" then
       add("")
       add("  -- WHEN the player falls off the bottom of the map")
-      add("  if p.y > map_height * 16 then")
+      add(("  if p.y > map_height * %d then"):format(S))
       add(action_lines(r.actions, "    "))
       add("    -- still down there? put them back at the start so this doesn't repeat forever")
-      add("    if p.y > map_height * 16 then p.x, p.y, p.dy = start.x, start.y, 0 end")
+      add(("    if p.y > map_height * %d then p.x, p.y, p.dy = start.x, start.y, 0 end"):format(S))
       add("  end")
     elseif r.when == "cleared" then
       local kind = tostring(r.arg or "coin")

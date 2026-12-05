@@ -672,7 +672,7 @@ function Workspace:draw_topbar(W)
     return
   end
   -- the tabs sit in the middle; the project name gets whatever room is left on the left
-  local right_w = 230
+  local right_w = 266   -- (◧ play beside, Settings, Play)
   local tw = math.max(70, math.min(96, math.floor((W - 92 - 120 - right_w) / #TABS)))
   local tx = math.floor((W - tw * #TABS) / 2)
   if tx < 92 + 120 then tx = 92 + 120 end

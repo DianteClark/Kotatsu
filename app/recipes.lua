@@ -31,7 +31,7 @@ end
   { name = "Solid tiles (walls)", about = "Is there a wall here? Sprites with flag 0 on are solid.", code = [[
 -- true when the map tile under pixel (x, y) is solid (its sprite has flag 0 turned on)
 function solid(x, y)
-  return fget(mget(flr(x / 16), flr(y / 16)), 0)
+  return fget(mget(flr(x / tile_size), flr(y / tile_size)), 0)
 end
 
 -- move p by dx, dy, stopping at walls. p is a 16x16 box at p.x, p.y

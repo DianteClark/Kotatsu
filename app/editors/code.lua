@@ -25,7 +25,7 @@ local GUTTER = 58
 local API = {}
 for w in ([[cls pset line rect rectfill circ circfill print spr sspr map mget mset fget fset btn btnp key
   mouse camera clip color pal palt font text_width time t flr ceil abs sqrt min max mid sgn sin cos atan2 rnd
-  srand add del deli count all foreach sub chr ord split tostr tonum store fetch sfx music printh include]]):gmatch("%S+") do
+  srand add del deli count all foreach sub chr ord split tostr tonum store fetch sfx music printh include tile_size map_width map_height screen_width screen_height]]):gmatch("%S+") do
   API[w] = true
 end
 
