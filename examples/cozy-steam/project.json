@@ -1,0 +1,10 @@
+{
+  "name": "Cozy Steam",
+  "about": "The starter project: a warm mug with rising steam. A good first thing to tinker with.",
+  "kotatsu": "0.1.0",
+  "width": 480,
+  "height": 270,
+  "sprite_size": 16,
+  "palette": "kotatsu32",
+  "limits": { "enabled": false, "tokens": 8192 }
+}

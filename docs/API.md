@@ -1,0 +1,75 @@
+# Kotatsu game API (v0.1)
+
+Your game is a `main.lua` with up to three functions. Kotatsu calls them for you:
+
+| Function | When it runs |
+|---|---|
+| `_init()` | once, when the game starts |
+| `_update()` or `_update60()` | 60 times a second, to change things |
+| `_draw()` | after updates, to draw things |
+
+The screen is **not** cleared for you; call `cls()` at the start of `_draw()` (just like PICO-8).
+
+## Language extras
+
+Plain Lua (LuaJIT / Lua 5.1) plus:
+
+| Write | Means |
+|---|---|
+| `x += 1` | `x = x + (1)` (also `-=` `*=` `/=` `%=` `^=` `..=`) |
+| `a != b` | `a ~= b` |
+
+## Drawing
+
+| Function | Notes |
+|---|---|
+| `cls([c])` | clear the screen to colour `c` (default 0, black) |
+| `pset(x, y, [c])` | one pixel |
+| `line(x0, y0, x1, y1, [c])` | |
+| `rect(x0, y0, x1, y1, [c])` / `rectfill(...)` | corners are inclusive, like PICO-8 |
+| `circ(x, y, r, [c])` / `circfill(...)` | |
+| `print(text, [x, y], [c])` | 3×5 pixel font; returns the x after the text. `print(text)` uses a text cursor |
+| `spr(n, x, y, [w, h], [flip_x], [flip_y])` | sprite `n` from `sprites.png` (cells are `sprite_size`, default 16) |
+| `sspr(sx, sy, sw, sh, dx, dy, [dw, dh], [flip_x], [flip_y])` | any part of the sheet, stretched |
+| `color(c)` | default colour for the calls above |
+| `camera([x, y])` | offset everything drawn after it |
+| `clip([x, y, w, h])` | only draw inside a rectangle |
+| `screen_width`, `screen_height` | the screen size (480 × 270 by default) |
+
+Colours are numbers 0–31. **0–15 are the PICO-8 colours** (0 black, 7 white, 8 red, 9 orange, 10 yellow,
+11 green, 12 blue...), and 16–31 add darker and warmer shades.
+
+## Input
+
+| Function | Notes |
+|---|---|
+| `btn(i)` | is button `i` held? 0 left, 1 right, 2 up, 3 down, 4 O (Z/C/N), 5 X (X/V/M). Names work too: `btn("left")`, `btn("x")` |
+| `btnp(i)` | pressed this frame (repeats when held, like PICO-8) |
+| `key(name)` | any keyboard key by LÖVE name, e.g. `key("space")` |
+| `mouse()` | returns `x, y, buttons` in game pixels (buttons: 1 left, 2 right, 4 middle) |
+
+## Maths (angles are in turns: 0.25 = a quarter turn, like PICO-8)
+
+`flr ceil abs sqrt min max mid sgn sin cos atan2 rnd srand`, plus `time()` / `t()` in seconds.
+`rnd(table)` picks a random item.
+
+## Tables and strings
+
+`add(t, v, [i])`, `del(t, v)`, `deli(t, [i])`, `count(t, [v])`, `all(t)` (safe to `del` while looping),
+`foreach(t, f)`, `sub`, `chr`, `ord`, `split(str, [sep], [numbers])`, `tostr`, `tonum`.
+
+## Saving
+
+| Function | Notes |
+|---|---|
+| `store(name, value)` | save any table/number/string, e.g. `store("hiscore", { hi = 120 })` |
+| `fetch(name)` | load it back (or `nil` the first time) |
+
+## Debug
+
+`printh(...)` prints to the console. Errors show a friendly box with the line number and a
+**Show in code** button.
+
+## Coming soon
+
+`sfx`, `music` (they exist now but do nothing), `map`, `mget`, `mset`, palette swapping.

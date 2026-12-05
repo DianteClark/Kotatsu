@@ -1,0 +1,10 @@
+{
+  "name": "Shmup",
+  "about": "10 levels, enemy waves and a boss. Our shmup from the comparison, ported from Picotron.",
+  "kotatsu": "0.1.0",
+  "width": 480,
+  "height": 270,
+  "sprite_size": 16,
+  "palette": "kotatsu32",
+  "limits": { "enabled": false, "tokens": 8192 }
+}

@@ -1,0 +1,74 @@
+-- Kotatsu: a cozy all-in-one game workshop, built on LÖVE.
+--
+--   love .                       open Kotatsu
+--   love . --test                run the test suite and quit
+--   love . --example <name>      open a bundled example straight away
+--   love . --play                (with --example) start playing it immediately
+
+local ui = require("ui.ui")
+local Home = require("app.home")
+local Workspace = require("app.workspace")
+local projects = require("app.projects")
+
+local app = {}
+
+function app:go_home()
+  self.screen = Home.new(self)
+end
+
+function app:open_project(p)
+  self.screen = Workspace.new(self, p)
+  love.window.setTitle("Kotatsu · " .. (p.data.name or p.id))
+end
+
+local function run_tests()
+  local total_fail = 0
+  for _, file in ipairs({ "tests/test_preprocess.lua", "tests/test_json.lua" }) do
+    local passed, failed = love.filesystem.load(file)()
+    print(("%-24s %d passed, %d failed"):format(file, passed, failed))
+    total_fail = total_fail + failed
+  end
+  love.event.quit(total_fail == 0 and 0 or 1)
+end
+
+function love.load(args)
+  love.keyboard.setKeyRepeat(true)
+  local opts = {}
+  for i, a in ipairs(args or {}) do
+    if a == "--test" then opts.test = true end
+    if a == "--play" then opts.play = true end
+    if a == "--example" then opts.example = args[i + 1] end
+  end
+  if opts.test then return run_tests() end
+  app:go_home()
+  if opts.example then
+    local p = projects.from_example(opts.example)
+    app:open_project(p)
+    if opts.play then app.screen:play() end
+  end
+end
+
+function love.update(dt)
+  if app.screen and app.screen.update then app.screen:update(dt) end
+end
+
+function love.draw()
+  if not app.screen then return end
+  ui.begin_frame()
+  app.screen:draw()
+  ui.end_frame()
+end
+
+function love.keypressed(key, scancode, isrepeat)
+  if ui.keypressed(key) then return end
+  if app.screen and app.screen.keypressed then app.screen:keypressed(key, isrepeat) end
+end
+
+function love.textinput(t) ui.textinput(t) end
+function love.wheelmoved(_, dy) ui.on_wheel(dy) end
+function love.mousepressed(x, y, b) ui.on_mousepressed(x, y, b) end
+function love.mousereleased(x, y, b) ui.on_mousereleased(x, y, b) end
+
+function love.focus(f)
+  if app.screen and app.screen.player then app.screen.player.focused = f end
+end
