@@ -49,6 +49,16 @@
 - Bug hunt: a symbol check (tests/check_glyphs.py, also in CI) makes sure every symbol on a button
   exists in the font (two didn't, and showed as empty boxes).
 
+### Engine helpers (step 5)
+- New commands: `overlap`, `tile_at`, `flag_at`, `after`, `every`, `cancel`, `tween` (with easing: out,
+  in, inout, linear, bounce), `fade_out` / `fade_in` (a pixel-art dissolve, not a blurry blend).
+- **Animated map tiles:** "On map" on an animation makes it play wherever its first frame is a map tile
+  (in the game and in the Map tab).
+- **Your own colours:** double-click a palette colour to change it; painted pixels follow; the game uses
+  them too.
+- **TV look** (Settings): soft scanlines and darker corners.
+- Bug fixed before it shipped: the colour popup would have painted on the canvas underneath it.
+
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 
 - **Updates inside Kotatsu:** the home screen tells you when a new version is out. **Update now** downloads

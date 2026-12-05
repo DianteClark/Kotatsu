@@ -605,6 +605,16 @@ One sprite, many colours: `pal(9, 12)` draws every orange (9) pixel as blue (12)
 Great for team colours, a flash when hit (`pal(9, 7)` for a few frames), or a night-time palette.
 `palt(9, true)` hides orange pixels instead.
 
+## 30¾. Helpers: less typing
+
+```lua
+if overlap(p, coin) then score += 1 end           -- touching? (boxes of tile_size, or set w and h)
+if flag_at(p.x + 8, p.y + 16) then p.ground = true end   -- is there a wall/floor (flag 0) under me?
+after(60, function() door_open = true end)        -- in one second
+tween(p, { x = 200 }, 30, "bounce")               -- slide to x = 200 over half a second, with a bounce
+fade_out(30) after(30, function() go(title) fade_in(30) end)   -- a smooth scene change
+```
+
 ## 31. Talking and dialogue boxes
 
 ```lua

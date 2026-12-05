@@ -126,6 +126,30 @@ Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, 
 | `music([n])` | play your song (Music tab) starting at pattern `n` (default 0), looping |
 | `music(-1)` | stop the music |
 
+## Helpers (less typing)
+
+| Function | Notes |
+|---|---|
+| `overlap(a, b)` | true when two things touch. Each needs `x`, `y` (and `w`, `h`; `tile_size` if left out) |
+| `tile_at(x, y)` | which sprite is on the map at this **pixel** (like `mget`, but in pixels) |
+| `flag_at(x, y, [f])` | is flag `f` (0 if left out) on for the tile at this pixel? `if flag_at(p.x, p.y + 16) then` → standing on something solid |
+| `after(frames, fn)` | run `fn` later: `after(60, open_door)` = in one second |
+| `every(frames, fn)` | run `fn` again and again |
+| `cancel(job)` | stop something `after`, `every` or `tween` gave you |
+| `tween(t, {x = 200}, frames, [ease])` | slide `t`'s numbers smoothly. `ease`: `"out"` (default), `"in"`, `"inout"`, `"linear"`, `"bounce"` |
+| `fade_out(frames, [c])` | cover the screen with colour `c` (0 = black), dissolving pixel by pixel |
+| `fade_in(frames)` | uncover it again |
+
+Timers and tweens run by themselves just before `_update`.
+
+**Animated map tiles:** in the Sprites tab, turn **On map** on for an animation. Wherever its first frame
+is used as a map tile, it plays by itself (water, lava, flowers...).
+
+**Project colours:** double-click a colour in the Sprites tab to change it. Pixels already painted in that
+colour change too, and `cls(12)` / `print(..., 12)` use your new colour.
+
+**TV look:** Settings → **TV look** gives your game soft lines between pixel rows and darker corners.
+
 ## More than one script
 
 | Function | Notes |

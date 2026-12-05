@@ -11,6 +11,7 @@ Home.__index = Home
 
 function Home.new(app)
   local self = setmetatable({ app = app, t = 0 }, Home)
+  palette.apply(nil)     -- Kotatsu's usual colours (a project may have had its own)
   self.list = projects.list()
   self.examples = projects.examples()
   self.newbox = nil          -- { text = "" } while the "new project" box is open

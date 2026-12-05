@@ -285,6 +285,11 @@ function api.new(player)
     cw, ch = cw or m.width, ch or m.height
     local size = player.sprite_size
     local tiles = layer_of(layer).tiles
+    -- tiles that are the first frame of a "plays on the map" animation show its current frame
+    local moving = {}
+    for _, a in pairs(player.anims or {}) do
+      if a.map then moving[a.start] = a.start + (math.floor(player.frame / a.speed) % a.frames) * (a.step or 1) end
+    end
     -- only draw what can be on screen
     local x0 = math.max(0, floor((st.camx - sx) / size))
     local y0 = math.max(0, floor((st.camy - sy) / size))
@@ -298,7 +303,7 @@ function api.new(player)
           if mx >= 0 and mx < m.width then
             local n = tiles[my * m.width + mx + 1] or 0
             if n ~= 0 and (flag == nil or env.fget(n, flag)) then
-              env.spr(n, sx + tx * size, sy + ty * size)
+              env.spr(moving[n] or n, sx + tx * size, sy + ty * size)
             end
           end
         end
@@ -439,6 +444,8 @@ function api.new(player)
     player:log(table.concat(parts, " "))
   end
 
+  -- timers, tweens, fades, overlap, tile_at, flag_at (see runtime/helpers.lua)
+  player.run_jobs = require("runtime.helpers").install(env, player)
   return env
 end
 

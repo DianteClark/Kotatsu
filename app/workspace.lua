@@ -43,6 +43,7 @@ local TOP, STATUS = 48, 28
 
 function Workspace.new(app, project)
   local self = setmetatable({ app = app, project = project, tab = "code" }, Workspace)
+  require("runtime.palette").apply(project.data.colors)   -- the project's own colours, if it has them
   self.toast, self.toast_t = nil, 0
   self.check_t = 0
   if project.data.mode == "events" then
@@ -885,6 +886,12 @@ function Workspace:draw_settings(W, H)
     end
   end
   ui.text("tokens (PICO-8 uses 8192)", x + 190, ly + 86, "faint", theme.font("sans", 12))
+  if ui.button(d.crt and "TV look: on" or "TV look: off", x + cw - 134, ly + 80, 110, 26,
+      { font = theme.font("sans", 12), style = d.crt and "accent" or "normal",
+        tip = "An old-TV look for your game: soft lines between pixel rows and darker corners" }) then
+    d.crt = not d.crt or nil
+    projects.save_data(self.project)
+  end
 
   -- budget meter
   local b = self.budget_info or self:budget()
@@ -1002,6 +1009,7 @@ function Workspace:draw_editors(x, y, w, h)
   elseif self.tab == "sprites" then
     self.sprites:draw(x, y, w, h)
   elseif self.tab == "map" then
+    self.map.anims = self.sprites.anims
     self.map:draw(x, y, w, h)
   elseif self.tab == "sfx" then
     self.sfx:draw(x, y, w, h)

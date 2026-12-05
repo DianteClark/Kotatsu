@@ -454,6 +454,12 @@ function Map:draw(x, y, w, h)
   local ty0 = math.max(0, math.floor(self.camy / self.size))
   local tx1 = math.min(self.map.width - 1, tx0 + math.ceil(vw / ts) + 1)
   local ty1 = math.min(self.map.height - 1, ty0 + math.ceil(h / ts) + 1)
+  -- tiles that start a "plays on the map" animation move here too
+  local moving = {}
+  local frame = math.floor(love.timer.getTime() * 60)
+  for _, a in pairs(self.anims or {}) do
+    if a.map then moving[a.start] = a.start + (math.floor(frame / a.speed) % a.frames) * (a.step or 1) end
+  end
   for li, layer in ipairs(self.map.layers) do
     if not self.hidden[li] then
       -- other layers are dimmed a little so you can see which one you're painting
@@ -464,7 +470,7 @@ function Map:draw(x, y, w, h)
         for tx = tx0, tx1 do
           local n = tiles[ty * self.map.width + tx + 1]
           if n and n ~= 0 then
-            love.graphics.draw(self.sheet, self:quad(n), ox + tx * ts, oy + ty * ts, 0, self.zoom, self.zoom)
+            love.graphics.draw(self.sheet, self:quad(moving[n] or n), ox + tx * ts, oy + ty * ts, 0, self.zoom, self.zoom)
           end
         end
       end

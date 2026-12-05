@@ -32,6 +32,28 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   return px * color;
 }
 ]]
+-- fading: a 4x4 pattern of thresholds; where the fade amount is higher, that pixel is covered.
+-- (this gives the classic pixel-art "dissolve" instead of a see-through blend)
+local FADE_SHADER = [[
+extern float amount;
+extern vec3 col;
+vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
+  if (Texel(tex, tc).r >= amount) discard;
+  return vec4(col, 1.0);
+}
+]]
+-- the old-TV look: every game pixel row gets a darker line under it, and the corners dim a little
+local CRT_SHADER = [[
+extern float rows;
+vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
+  vec4 px = Texel(tex, tc);
+  float within = fract(tc.y * rows);
+  float line = within > 0.7 ? 0.72 : 1.0;
+  vec2 d = tc - vec2(0.5);
+  float vignette = 1.0 - dot(d, d) * 0.55;
+  return vec4(px.rgb * line * vignette, 1.0) * color;
+}
+]]
 local shared_font
 
 function Player.new(project)
@@ -70,6 +92,17 @@ function Player.new(project)
   love.graphics.pop()
 
   self.pal_shader = love.graphics.newShader(PAL_SHADER)
+  self.fade_shader = love.graphics.newShader(FADE_SHADER)
+  self.crt = project.data.crt and love.graphics.newShader(CRT_SHADER) or nil
+  local bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }
+  local pat = love.image.newImageData(4, 4)
+  for i = 0, 15 do pat:setPixel(i % 4, math.floor(i / 4), (bayer[i + 1] + 0.5) / 16, 0, 0, 1) end
+  self.fade_pattern = love.graphics.newImage(pat)
+  self.fade_pattern:setWrap("repeat", "repeat")
+  self.fade_pattern:setFilter("nearest", "nearest")
+  self.fade_quad = love.graphics.newQuad(0, 0, self.W, self.H, 4, 4)
+  -- a project can have its own colours (Settings / double-click a colour in the Sprites tab)
+  require("runtime.palette").apply(project.data.colors)
   self.env = api.new(self)
   -- remember Kotatsu's own names, so the variable list only shows the game's own variables
   self.builtin = {}
@@ -164,6 +197,7 @@ function Player:tick()
   local t0 = love.timer.getTime()
   self.input:update(self.focused)
   self.frame = self.frame + 1
+  if self.run_jobs and not self:call(self.run_jobs) then return false end
   local update = self.env._update60 or self.env._update
   if update and not self:call(update) then return false end
   self.dirty = true
@@ -305,6 +339,19 @@ function Player:render()
   love.graphics.setLineStyle("rough")
   love.graphics.setPointSize(1)
   self:call(draw)
+  -- the fade, over everything the game drew
+  local f = self.fade
+  if f and f.amount > 0 then
+    love.graphics.origin()
+    love.graphics.setScissor()
+    love.graphics.setShader(self.fade_shader)
+    self.fade_shader:send("amount", f.amount)
+    local c = require("runtime.palette").color(f.colour)
+    self.fade_shader:send("col", { c[1], c[2], c[3] })
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(self.fade_pattern, self.fade_quad, 0, 0)
+    love.graphics.setShader()
+  end
   love.graphics.pop()
   -- how busy is the game? (share of one 1/60 s frame spent updating and drawing, smoothed)
   local used = ((self.update_time or 0) + love.timer.getTime() - t0) / STEP
@@ -326,7 +373,12 @@ function Player:present(x, y, w, h)
   love.graphics.push()
   love.graphics.origin()
   love.graphics.setColor(1, 1, 1, 1)
+  if self.crt and scale >= 2 then
+    love.graphics.setShader(self.crt)
+    self.crt:send("rows", self.H)
+  end
   love.graphics.draw(self.canvas, dx, dy, 0, scale, scale)
+  love.graphics.setShader()
   love.graphics.pop()
   return dx, dy, dw, dh
 end

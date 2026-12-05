@@ -38,7 +38,7 @@ local again = Sprite.new(p)
 check("layers saved and loaded", #again.layers == 2)
 again.current = 1
 local ox, oy = again:origin()
-local r, g, b = again.data:getPixel(ox + 1, oy)
+local _, _, b = again.data:getPixel(ox + 1, oy)
 check("loaded flattened pixel", b > 0.9)
 ed:merge_layers()
 check("merge", #ed.layers == 1 and colour_at(ed, 1, 0) == 12)
@@ -75,6 +75,16 @@ ed.dither = false
 ed.anims.test = { start = 2, frames = 1, speed = 8 }
 ed:add_frame(ed.anims.test)
 check("frame added", ed.anims.test.frames == 2 and ed.current == 3 and colour_at(ed, 0, 0) == 11)
+
+-- changing a palette colour changes the pixels painted with it, and is remembered by the project
+ed.current = 5
+ed:set(0, 0, 9); ed:refresh()
+ed:set_colour(9, 1, 2, 3)
+local ox9, oy9 = ed:origin(5)
+local r9, g9, b9 = ed.data:getPixel(ox9, oy9)
+check("pixels follow the new colour", math.abs(r9 * 255 - 1) < 0.6 and math.abs(b9 * 255 - 3) < 0.6 and g9 < 0.02)
+check("project keeps its colours", p.data.colors and p.data.colors[10] == "010203")
+require("runtime.palette").apply(nil)
 
 -- an 8x8 project: smaller sheet, and code-free code that fits 8-pixel sprites
 local p8 = projects.create("Tiny", 8)

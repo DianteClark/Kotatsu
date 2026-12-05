@@ -22,6 +22,23 @@ for i, h in ipairs(hex) do
   }
 end
 
+palette.DEFAULT = {}
+for i, h in ipairs(hex) do palette.DEFAULT[i] = h end
+
+-- use a project's own colours (a list of 32 "rrggbb"), or the default ones when colors is nil
+function palette.apply(colors)
+  for i = 1, palette.size do
+    local h = (colors and colors[i]) or hex[i]
+    local c = palette.rgb[i - 1]
+    c[1], c[2], c[3] = tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255
+  end
+end
+
+function palette.hex(i)
+  local c = palette.rgb[i]
+  return ("%02x%02x%02x"):format(math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
+end
+
 function palette.color(i)
   i = math.floor(tonumber(i) or 0) % palette.size
   return palette.rgb[i]

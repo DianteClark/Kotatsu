@@ -653,8 +653,9 @@ function Sprite:draw(x, y, w, h)
     end
   end
 
-  -- mouse on the canvas
-  local over = ui.inside(cx, cy, canvas_px, canvas_px)
+  -- mouse on the canvas (unless the colour popup is in the way)
+  local pr = self.colour_edit and self.colour_edit.rect
+  local over = ui.inside(cx, cy, canvas_px, canvas_px) and not (pr and ui.inside(pr[1], pr[2], pr[3], pr[4]))
   local mx = math.floor((ui.mx - cx) / zoom)
   local my = math.floor((ui.my - cy) / zoom)
   local rdown = love.mouse.isDown(2)
@@ -714,9 +715,17 @@ function Sprite:draw(x, y, w, h)
       ui.border("text", px - 1, py - 1, sw + 2, sw + 2)
       ui.border("bg", px, py, sw, sw)
     end
-    if ui.clicked(px, py, sw, sw) then self.color = i; if self.tool == "eraser" then self.tool = "pencil" end end
+    ui.tip(("Colour %d (#%s). Double-click to change it."):format(i, palette.hex(i)), px, py, sw, sw)
+    if ui.clicked(px, py, sw, sw) then
+      local now = love.timer.getTime()
+      if self.last_swatch == i and now - (self.last_swatch_t or 0) < 0.4 then self:edit_colour(i) end
+      self.last_swatch, self.last_swatch_t = i, now
+      self.color = i
+      if self.tool == "eraser" then self.tool = "pencil" end
+    end
   end
   ui.text("colour " .. self.color, pal_x, pal_y + sw * 2 + 6, "dim", font)
+  if self.colour_edit then self:draw_colour_editor(pal_x, pal_y + sw * 2 + 4) end
 
   -- flags (on the same line as "colour" when there's room, otherwise just under it)
   local fx = pal_x + sw * 16 - 8 * 20
@@ -764,6 +773,84 @@ function Sprite:draw(x, y, w, h)
   ui.tip("The sprite sheet: click a sprite to edit it. Sprite 0 is the empty map tile.\n" ..
          "Drop .aseprite or .png files on the window to import them.", sheet_x, cap_y - 2, 160, 18)
   self:draw_layers(sheet_x, cap_y + 24, sheet_w, y + h - cap_y - 30)
+end
+
+-- changing a palette colour --------------------------------------------------------
+-- Every pixel already painted in that colour changes too. The project keeps its own colours in
+-- project.json ("colors"), so the game uses them as well.
+function Sprite:edit_colour(i)
+  local c = palette.rgb[i]
+  self.colour_edit = { i = i, r = math.floor(c[1] * 255 + 0.5), g = math.floor(c[2] * 255 + 0.5),
+                       b = math.floor(c[3] * 255 + 0.5) }
+end
+
+function Sprite:set_colour(i, r, g, b)
+  local old = palette.rgb[i]
+  local or_, og, ob = old[1], old[2], old[3]
+  local nr, ng, nb = r / 255, g / 255, b / 255
+  local tol = 0.6 / 255
+  local function remap(x, y, pr, pg, pb, pa)
+    if pa > 0.5 and math.abs(pr - or_) < tol and math.abs(pg - og) < tol and math.abs(pb - ob) < tol then
+      return nr, ng, nb, pa
+    end
+    return pr, pg, pb, pa
+  end
+  for _, l in ipairs(self.layers) do l.data:mapPixel(remap) end
+  local d = self.project.data
+  local colors = {}
+  for k = 0, palette.size - 1 do colors[k + 1] = palette.hex(k) end
+  colors[i + 1] = ("%02x%02x%02x"):format(r, g, b)
+  d.colors = colors
+  palette.apply(colors)
+  require("app.projects").save_data(self.project)
+  self:compose()
+  self:refresh_image()
+  self.dirty = true
+end
+
+function Sprite:draw_colour_editor(x, y)
+  local e = self.colour_edit
+  local f = theme.font("sans", 12)
+  local w, h = 300, 140
+  y = y - h - 30
+  e.rect = { x, y, w, h }
+  ui.rect(theme.hex("000000", 0.25), x + 3, y + 4, w, h, 10)
+  ui.rect("panel2", x, y, w, h, 10)
+  ui.border("accent", x, y, w, h, 10)
+  ui.text(("Colour %d"):format(e.i), x + 12, y + 10, "accent2", theme.font("bold", 13))
+  theme.set({ e.r / 255, e.g / 255, e.b / 255, 1 })
+  love.graphics.rectangle("fill", x + w - 52, y + 8, 40, 22, 4, 4)
+  local changed = false
+  for k, ch in ipairs({ "r", "g", "b" }) do
+    local sy = y + 38 + (k - 1) * 26
+    local sx, sw2 = x + 34, w - 90
+    ui.text(ch:upper(), x + 14, sy + 2, "dim", f)
+    ui.rect("bg", sx, sy + 6, sw2, 6, 3)
+    local kx = sx + e[ch] / 255 * sw2
+    theme.set(({ { 1, 0.3, 0.3, 1 }, { 0.3, 0.9, 0.3, 1 }, { 0.4, 0.6, 1, 1 } })[k])
+    love.graphics.circle("fill", kx, sy + 9, 7)
+    ui.text(tostring(e[ch]), sx + sw2 + 8, sy + 2, "text", f)
+    if ui.inside(sx - 6, sy - 2, sw2 + 12, 22) and ui.pressed and not ui.consumed then ui.consumed = true; e.drag = ch end
+    if e.drag == ch then
+      if ui.down then
+        local v = math.floor(math.max(0, math.min(1, (ui.mx - sx) / sw2)) * 255 + 0.5)
+        if v ~= e[ch] then e[ch] = v; changed = true end
+      else e.drag = nil end
+    end
+  end
+  -- (the sprites follow along while you drag, a few times a second)
+  local now = love.timer.getTime()
+  if changed then e.pending = true end
+  if e.pending and (not e.drag or now - (e.last or 0) > 0.15) then
+    e.pending, e.last = false, now
+    self:set_colour(e.i, e.r, e.g, e.b)
+  end
+  if ui.button("Default", x + 12, y + h - 30, 70, 22, { font = f, tip = "Put back Kotatsu's usual colour" }) then
+    local hx = palette.DEFAULT[e.i + 1]
+    e.r, e.g, e.b = tonumber(hx:sub(1, 2), 16), tonumber(hx:sub(3, 4), 16), tonumber(hx:sub(5, 6), 16)
+    self:set_colour(e.i, e.r, e.g, e.b)
+  end
+  if ui.button("Done", x + w - 70, y + h - 30, 58, 22, { font = f, style = "accent" }) then self.colour_edit = nil end
 end
 
 -- the layers list, under the sheet: eye = show/hide, click a name to draw on it
@@ -822,7 +909,7 @@ function Sprite:draw_anims(x, y, w, h)
   ui.text("Animations", x + 10, y + 8, "text", theme.font("bold", 13))
   fx = x + 100
   local pv_room = 40  -- room for the little preview on the right
-  right = x + w - 140 - pv_room
+  right = x + w - 246 - pv_room
   local names = {}
   for name in pairs(self.anims) do names[#names + 1] = name end
   table.sort(names)
@@ -842,6 +929,13 @@ function Sprite:draw_anims(x, y, w, h)
     local name = "anim" .. n
     self.anims[name] = { start = self.current, frames = 2, speed = 8 }
     self.anim_sel, self.anim_name = name, { text = name }
+    self.dirty = true
+  end
+  local cur = self.anim_sel and self.anims[self.anim_sel]
+  if cur and ui.button(cur.map and "On map: yes" or "On map: no", x + w - 236, y + 4, 100, 24,
+      { font = font, style = cur.map and "accent" or "normal",
+        tip = "Plays by itself wherever its first frame is used as a map tile (water, lava, flowers...)" }) then
+    cur.map = not cur.map or nil
     self.dirty = true
   end
   if ui.button(self.onion and "Onion skin: on" or "Onion skin: off", x + w - 130, y + 4, 120, 24,
@@ -900,7 +994,7 @@ function Sprite:draw_anims(x, y, w, h)
   local pv = 2 / math.max(cw, chh)
   local px0, py0 = self:origin(frame)
   local pw, ph = self.size * cw, self.size * chh
-  local pxs = x + w - 130 - self.size * 2 - 12
+  local pxs = x + w - 240 - self.size * 2 - 12
   love.graphics.setColor(1, 1, 1)
   love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, pw, ph, 2, 2), pxs, y - 2, 0, pv, pv)
   love.graphics.draw(self.image, love.graphics.newQuad(px0, py0, pw, ph, self.data:getWidth(),
@@ -933,7 +1027,8 @@ function Sprite:draw_anims(x, y, w, h)
       tip = "Add a frame after the last one (it starts as a copy, so you only draw what changes)" }) then
     self:add_frame(a)
   end
-  ui.text(call, x + 10, ty + th + 10, "faint", theme.font("mono", 12))
+  if ty + th + 26 < y + h then ui.text(call, x + 10, ty + th + 10, "faint", theme.font("mono", 12))
+  else ui.tip("In your game: " .. call, x + 10, ty, w - 100, th) end
 end
 
 -- one more frame at the end of an animation, starting as a copy of the last frame (if that spot is empty)
