@@ -198,7 +198,7 @@ function Map:update(dt)
 end
 
 function Map:draw(x, y, w, h)
-  ui.rect(theme.hex("16131a"), x, y, w, h)
+  ui.rect("deep", x, y, w, h)
   local font = theme.font("sans", 13)
   local panel_w = math.min(560, math.floor(w * 0.36))
   local vw = w - panel_w
@@ -253,17 +253,17 @@ function Map:draw(x, y, w, h)
   for _, o in ipairs(self.map.objects) do
     local px, py = ox + o.x * self.zoom, oy + o.y * self.zoom
     local sz = self.size * self.zoom
-    ui.rect(theme.hex("8ec9ff", 0.25), px, py, sz, sz, 4)
-    ui.border(theme.hex("8ec9ff"), px, py, sz, sz, 4)
+    ui.rect(theme.a("fn", 0.25), px, py, sz, sz, 4)
+    ui.border("fn", px, py, sz, sz, 4)
     ui.text(o.type, px + 2, py - 14, "fn", ofont)
   end
   if self.grid then
-    theme.set(theme.hex("ffffff", 0.05))
+    theme.set(theme.a("text", 0.05))
     for tx = tx0, tx1 + 1 do love.graphics.rectangle("fill", ox + tx * ts, y, 1, h) end
     for ty = ty0, ty1 + 1 do love.graphics.rectangle("fill", x, oy + ty * ts, vw, 1) end
   end
   -- one screen, dashed
-  theme.set(theme.hex("ff9e5e", 0.7))
+  theme.set(theme.a("accent", 0.7))
   local sw, sh = self.screen_w * self.zoom, self.screen_h * self.zoom
   for i = 0, sw, 12 do
     love.graphics.rectangle("fill", ox + i, oy, 6, 2)
@@ -331,7 +331,7 @@ function Map:draw(x, y, w, h)
     if self.tool ~= "brush" and self.tool ~= "rect" then pw, ph = 1, 1 end
     if self.stroke and self.tool == "rect" then
       local x0, y0 = math.min(self.stroke.x0, mtx), math.min(self.stroke.y0, mty)
-      ui.rect(theme.hex("ff9e5e", 0.25), ox + x0 * ts, oy + y0 * ts,
+      ui.rect(theme.a("accent", 0.25), ox + x0 * ts, oy + y0 * ts,
               (math.abs(mtx - self.stroke.x0) + 1) * ts, (math.abs(mty - self.stroke.y0) + 1) * ts)
     elseif self.tool == "brush" then
       love.graphics.setColor(1, 1, 1, 0.55)
@@ -431,8 +431,8 @@ function Map:draw(x, y, w, h)
     ui.text(("map x %d  y %d"):format(mtx, mty), bx, info_y + 20, "dim", font)
   end
   ui.text(("map %dx%d tiles  ·  zoom %dx"):format(self.map.width, self.map.height, self.zoom), bx, info_y + 40, "faint", font)
-  ui.text("right-click: pick tile  ·  wheel: zoom  ·  click the active layer to hide it\nmiddle drag / space+drag / arrows: pan",
-          bx, info_y + 62, "faint", theme.font("sans", 12))
+  ui.text("Right-click: pick a tile · Wheel: zoom · Space+drag: move around · Click a layer twice to hide it",
+          bx, info_y + 62, "faint", theme.font("sans", 12), "left", x + w - bx - 16)
 end
 
 return Map

@@ -414,7 +414,7 @@ function Sprite:draw(x, y, w, h)
   local q = love.graphics.newQuad(ox, oy, self.size, self.size, self.data:getWidth(), self.data:getHeight())
   love.graphics.draw(self.image, q, cx, cy, 0, zoom, zoom)
   -- grid
-  theme.set(theme.hex("ffffff", 0.07))
+  theme.set(theme.a("text", 0.07))
   for i = 1, self.size - 1 do
     love.graphics.rectangle("fill", cx + i * zoom, cy, 1, canvas_px)
     love.graphics.rectangle("fill", cx, cy + i * zoom, canvas_px, 1)
@@ -459,7 +459,7 @@ function Sprite:draw(x, y, w, h)
     else ellipse_points(s.x0, s.y0, mx, my, f) end
   end
   if over then
-    ui.border(theme.hex("ffffff", 0.6), cx + mx * zoom, cy + my * zoom, zoom, zoom)
+    ui.border(theme.a("text", 0.6), cx + mx * zoom, cy + my * zoom, zoom, zoom)
     ui.text(("x %d  y %d"):format(mx, my), cx, cy + canvas_px + 6, "faint", font)
   end
   ui.text(("sprite %d"):format(self.current), cx, cy + canvas_px + 6, "dim", font, "right", canvas_px)
@@ -481,9 +481,10 @@ function Sprite:draw(x, y, w, h)
   end
   ui.text("colour " .. self.color, pal_x, pal_y + sw * 2 + 6, "dim", font)
 
-  -- flags
+  -- flags (on the same line as "colour" when there's room, otherwise just under it)
   local fx = pal_x + sw * 16 - 8 * 20
   local fy = pal_y + sw * 2 + 6
+  if sw * 16 < 290 then fx, fy = pal_x + 44, fy + 22 end
   ui.text("flags", fx - 44, fy, "dim", font)
   local bits = self.flags[self.current] or 0
   for f = 0, 7 do
@@ -506,7 +507,7 @@ function Sprite:draw(x, y, w, h)
   love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, self.data:getWidth(), self.data:getHeight(), 2, 2),
                      sheet_x, sy, 0, sheet_scale, sheet_scale)
   love.graphics.draw(self.image, sheet_x, sy, 0, sheet_scale, sheet_scale)
-  theme.set(theme.hex("ffffff", 0.05))
+  theme.set(theme.a("text", 0.05))
   local cell = self.size * sheet_scale
   for i = 1, self:cols() - 1 do
     love.graphics.rectangle("fill", sheet_x + i * cell, sy, 1, self.data:getHeight() * sheet_scale)
@@ -519,31 +520,41 @@ function Sprite:draw(x, y, w, h)
     local row = math.floor((ui.my - sy) / cell)
     self.current = row * self:cols() + col
   end
-  ui.text("sprite sheet  ·  click to pick  ·  sprite 0 is the empty map tile\ndrop .aseprite or .png files on the window to import them",
-          sheet_x, sy + self.data:getHeight() * sheet_scale + 8,
-          "faint", theme.font("sans", 12))
+  ui.text("sprite sheet: click to pick. Sprite 0 is the empty map tile. Drop .aseprite or .png files on the window to import them.",
+          sheet_x, sy + self.data:getHeight() * sheet_scale + 8, "faint", theme.font("sans", 12), "left", sheet_w)
 end
 
 -- animations: a run of sprites in a row, played at a speed (game frames per picture)
 function Sprite:draw_anims(x, y, w, h)
   local font = theme.font("sans", 13)
   ui.rect("panel", x, y, w, h - 8, 8)
-  local bx = x + 10
-  ui.text("Animations", bx, y + 8, "text", theme.font("bold", 13))
-  bx = bx + 90
+  -- things are placed left to right and wrap onto a new row when they run out of room
+  local right = x + w - 10
+  local fx, fy, row_h = x + 10, y + 4, 28
+  local function place(bw)
+    if fx + bw > right and fx > x + 10 then fx, fy = x + 10, fy + row_h + 4 end
+    local px, py = fx, fy
+    fx = fx + bw + 6
+    return px, py
+  end
+  ui.text("Animations", x + 10, y + 8, "text", theme.font("bold", 13))
+  fx = x + 100
+  local pv_room = 40  -- room for the little preview on the right
+  right = x + w - 140 - pv_room
   local names = {}
   for name in pairs(self.anims) do names[#names + 1] = name end
   table.sort(names)
   for _, name in ipairs(names) do
-    local bw = font:getWidth(name) + 20
-    if ui.button(name, bx, y + 4, bw, 24, { style = self.anim_sel == name and "accent" or "normal", font = font }) then
+    local bw = math.min(font:getWidth(name) + 20, 140)
+    local px, py = place(bw)
+    if ui.button(theme.fit(name, font, bw - 12), px, py, bw, 24, { style = self.anim_sel == name and "accent" or "normal", font = font }) then
       self.anim_sel = name
       self.anim_name = { text = name }
       self.current = self.anims[name].start
     end
-    bx = bx + bw + 6
   end
-  if ui.button("+ New", bx, y + 4, 64, 24, { font = font }) then
+  local px, py = place(64)
+  if ui.button("+ New", px, py, 64, 24, { font = font }) then
     local n = 1
     while self.anims["anim" .. n] do n = n + 1 end
     local name = "anim" .. n
@@ -557,13 +568,17 @@ function Sprite:draw_anims(x, y, w, h)
   end
 
   local a = self.anim_sel and self.anims[self.anim_sel]
-  local ry = y + 36
+  right = x + w - 10
+  fx, fy = x + 10, fy + row_h + 8
+  local ry = fy
   if not a then
-    ui.text("Pick a sprite, then + New. Draw the next frames in the sprites to its right.", x + 10, ry + 6, "faint", font)
+    ui.text("Pick a sprite, then + New. Draw the next frames in the sprites to its right.", x + 10, ry + 6, "faint",
+            font, "left", w - 20)
     return
   end
   -- rename
-  ui.textbox(self.anim_name, x + 10, ry, 110, 28, "name")
+  px, py = place(110)
+  ui.textbox(self.anim_name, px, py, 110, 28, "name")
   if self.anim_name.committed then
     self.anim_name.committed = false
     local new = self.anim_name.text:gsub("[^%w_]", "_")
@@ -574,27 +589,29 @@ function Sprite:draw_anims(x, y, w, h)
     end
     self.anim_name.text = self.anim_sel
   end
-  local cx = x + 130
-  if ui.button("Start here", cx, ry, 84, 28, { font = font }) then a.start = self.current; self.dirty = true end
-  ui.text("from " .. a.start, cx + 90, ry + 6, "dim", font)
-  cx = cx + 150
+  px, py = place(144)
+  if ui.button("Start here", px, py, 84, 28, { font = font }) then a.start = self.current; self.dirty = true end
+  ui.text("from " .. a.start, px + 90, py + 6, "dim", font)
   local function stepper(label, value, lo, hi, set)
-    ui.text(label, cx, ry + 6, "dim", font)
-    cx = cx + font:getWidth(label) + 6
-    if ui.button("-", cx, ry, 24, 28, { font = font }) then set(math.max(lo, value - 1)); self.dirty = true end
-    ui.text(tostring(value), cx + 24, ry + 6, "text", font, "center", 30)
-    if ui.button("+", cx + 54, ry, 24, 28, { font = font }) then set(math.min(hi, value + 1)); self.dirty = true end
-    cx = cx + 90
+    local bw = font:getWidth(label) + 6 + 84
+    local sx, sy = place(bw)
+    ui.text(label, sx, sy + 6, "dim", font)
+    sx = sx + font:getWidth(label) + 6
+    if ui.button("-", sx, sy, 24, 28, { font = font }) then set(math.max(lo, value - 1)); self.dirty = true end
+    ui.text(tostring(value), sx + 24, sy + 6, "text", font, "center", 30)
+    if ui.button("+", sx + 54, sy, 24, 28, { font = font }) then set(math.min(hi, value + 1)); self.dirty = true end
   end
   stepper("frames", a.frames, 1, 16, function(v) a.frames = v end)
   stepper("speed", a.speed, 1, 60, function(v) a.speed = v end)
-  if ui.button("Delete", cx, ry, 60, 28, { font = font }) then
+  px, py = place(60)
+  if ui.button("Delete", px, py, 60, 28, { font = font }) then
     self.anims[self.anim_sel] = nil
     self.anim_sel = next(self.anims)
     self.anim_name = { text = self.anim_sel or "" }
     self.dirty = true
     return
   end
+  ry = fy
   -- live preview
   local frame = a.start + (math.floor(love.timer.getTime() * 60 / a.speed) % a.frames) * (a.step or 1)
   local cw, chh = a.w or 1, a.h or 1

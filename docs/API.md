@@ -125,6 +125,15 @@ Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, 
 | `music([n])` | play your song (Music tab) starting at pattern `n` (default 0), looping |
 | `music(-1)` | stop the music |
 
+## More than one script
+
+| Function | Notes |
+|---|---|
+| `include(name)` | runs another script from your project, like Picotron: `include("enemies/slime")` runs `enemies/slime.lua`. The `.lua` is optional. Whatever that script `return`s comes back, so `local slime = include("slime")` works too |
+
+Make scripts and folders in the Code tab's script list. Everything shares one world: a function made in
+`player.lua` can be called from `main.lua` once it's been included. Errors name the script they happened in.
+
 ## Debug
 
 `printh(...)` prints to the console. Errors show a friendly box with the line number and a

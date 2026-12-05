@@ -130,15 +130,19 @@ function Home:draw()
   local W, H = love.graphics.getDimensions()
   ui.rect("bg", 0, 0, W, H)
 
-  -- left column: art, title, main buttons
-  local lx, lw = 40, 400
+  -- left column: art, title, main buttons (smaller art on small windows, so nothing overlaps)
+  local small = H < 680 or W < 1100
+  local lx, lw = 40, small and 340 or 400
+  local scale = small and 2 or 3
   self:draw_art()
   love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(self.art, lx + (lw - 384) / 2, 40, 0, 3, 3)
-  ui.text("Kotatsu", lx, 290, "text", theme.font("bold", 44), "center", lw)
-  ui.text("a cozy all-in-one game workshop", lx, 345, "dim", theme.font("sans", 16), "center", lw)
+  local art_y = small and 24 or 40
+  love.graphics.draw(self.art, lx + (lw - 128 * scale) / 2, art_y, 0, scale, scale)
+  local ty = art_y + 80 * scale + (small and 2 or 10)
+  ui.text("Kotatsu", lx, ty, "text", theme.font("bold", small and 36 or 44), "center", lw)
+  ui.text("a cozy all-in-one game workshop", lx, ty + (small and 46 or 55), "dim", theme.font("sans", small and 14 or 16), "center", lw)
 
-  local by = 400
+  local by = ty + (small and 82 or 110)
   if self.newbox then
     ui.text("Name your game", lx, by, "dim", theme.font("sans", 14))
     ui.textbox(self.newbox, lx, by + 22, lw, 42, "My Game")
@@ -157,6 +161,7 @@ function Home:draw()
   -- little settings at the bottom of the left column
   local sy = H - 76
   local fs = theme.font("sans", 12)
+  self:draw_theme_picker(lx, sy - 44)
   if updater.can_update() then
     local on = updater.enabled()
     if ui.button(on and "Check for updates: on" or "Check for updates: off", lx, sy, 190, 28, { font = fs }) then
@@ -174,18 +179,22 @@ function Home:draw()
   ui.text("v" .. projects.VERSION .. " · free & open source", lx, H - 34, "faint", fs, "center", lw)
 
   -- right side: your projects + examples
-  local rx = lx + lw + 50
+  local rx = lx + lw + (small and 36 or 50)
   local rw = W - rx - 40
   local top = 40 + self:draw_update_banner(rx, 24, rw)
   if top > 40 then top = top - 8 end
   ui.text("Your projects", rx, top, "text", theme.font("bold", 20))
   local y = top + 40
   local card_h = 58
-  local list_h = math.max(card_h, H - y - 230)
+  -- the project list gets whatever room the examples leave (it scrolls)
+  local ex_rows = math.ceil(#self.examples / 2)
+  local examples_h = 40 + ex_rows * 90 + 20
+  local list_h = math.max(card_h, H - y - 20 - examples_h)
+  if #self.list > 0 then list_h = math.min(list_h, #self.list * (card_h + 10) - 10) end
   if #self.list == 0 then
     ui.rect("panel", rx, y, rw, 80, 10)
-    ui.text("No projects yet. Make a new one, or start from an example below!", rx + 20, y + 30, "dim",
-            theme.font("sans", 15))
+    ui.text("No projects yet. Make a new one, or start from an example below!", rx + 20, y + 22, "dim",
+            theme.font("sans", 15), "left", rw - 40)
     y = y + 100
   else
     love.graphics.setScissor(rx, y, rw, list_h)
@@ -254,14 +263,40 @@ function Home:draw()
     local hover = ui.inside(ex_x, ex_y, ew, 78)
     if hover then ui.hand = true end
     ui.rect(hover and "hover" or "panel", ex_x, ex_y, ew, 78, 10)
-    ui.text(ex.name, ex_x + 18, ex_y + 12, "accent2", theme.font("bold", 16))
-    ui.text(ex.about, ex_x + 18, ex_y + 36, "dim", theme.font("sans", 12), "left", ew - 36)
+    ui.text(theme.fit(ex.name, theme.font("bold", 16), ew - 36), ex_x + 18, ex_y + 12, "accent2", theme.font("bold", 16))
+    local fs12 = theme.font("sans", 12)
+    local _, wrapped = fs12:getWrap(ex.about, ew - 36)
+    if #wrapped > 2 then wrapped[2] = theme.fit(wrapped[2] .. "…", fs12, ew - 36); wrapped = { wrapped[1], wrapped[2] } end
+    ui.text(table.concat(wrapped, "\n"), ex_x + 18, ex_y + 36, "dim", fs12)
     if ui.clicked(ex_x, ex_y, ew, 78) then
       local p = projects.from_example(ex.id)
       self:open(p)
       return
     end
   end
+end
+
+-- one little swatch per theme: its background with a dot of its accent colour
+function Home:draw_theme_picker(x, y)
+  local fs = theme.font("sans", 12)
+  ui.text("Theme", x, y + 8, "dim", fs)
+  local sx = x + 52
+  local hovered
+  for i, t in ipairs(theme.THEMES) do
+    local cx = sx + (i - 1) * 34
+    local bg, acc = theme.hex(t.c.bg), theme.hex(t.c.accent)
+    local on = theme.current == t.id
+    local hover = ui.inside(cx, y, 28, 28)
+    if hover then ui.hand = true; hovered = t.name end
+    theme.set(on and "accent" or (hover and "dim" or "line"))
+    love.graphics.circle("fill", cx + 14, y + 14, 14)
+    love.graphics.setColor(bg)
+    love.graphics.circle("fill", cx + 14, y + 14, 11.5)
+    love.graphics.setColor(acc)
+    love.graphics.circle("fill", cx + 14, y + 14, 5)
+    if ui.clicked(cx, y, 28, 28) then theme.choose(t.id) end
+  end
+  ui.text(hovered or (theme.THEMES_BY_ID[theme.current] or {}).name or "", sx + #theme.THEMES * 34 + 6, y + 8, "faint", fs)
 end
 
 function Home:create()

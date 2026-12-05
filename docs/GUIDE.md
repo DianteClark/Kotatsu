@@ -217,8 +217,27 @@ with `main.lua` and a starter. Everything is saved as plain files you can open w
 
 - **Ctrl+S** saves. Pressing **Play** (F5) saves first. Closing the window saves too.
 - The orange dot next to the name means "unsaved changes".
+- **Hover a project** for **Rename** and **Delete**. Delete asks first and can't be undone.
+- **Where are my files?** In Kotatsu's own folder, so updating Kotatsu never touches them.
+  **Open Projects Folder** takes you there. Each project is one folder.
+  - Windows: `%APPDATA%\kotatsu\projects` (paste it into File Explorer's address bar)
+  - Mac: `~/Library/Application Support/kotatsu/projects`
+  - Linux: `~/.local/share/kotatsu/projects`
+- **Themes:** the coloured dots at the bottom left of the home screen change Kotatsu's colours.
+- **Updates:** when a new Kotatsu is out, the home screen says so. **Update now**, then **Restart now**.
 
 ## 12. Code
+
+**Several scripts.** The list on the left holds your scripts. `main.lua` is where your game starts. Make more
+with **+ Script** (and **+ Folder** to keep them tidy), then run one from `main.lua`:
+
+```lua
+include("player")          -- runs player.lua
+include("enemies/slime")   -- runs slime.lua in the enemies folder
+```
+
+A good habit: one script per "thing" (player, enemies, levels) or per scene (title, play, game over).
+**Ctrl+B** hides the list when you want more room.
 
 Type, select with Shift or the mouse, Ctrl+C/X/V, Ctrl+Z/Y. Lines snap to the right indent; `end` and `else`
 snap back when you press Enter. **Autocomplete** pops up as you type (Tab to accept). **Hover** a function to
@@ -487,6 +506,28 @@ end
 
 Do the same in `_draw`. Every finished game needs this. The Shmup has a full version.
 
+**Scenes in their own scripts.** When a game grows, give each scene a script and a little table:
+
+```lua
+-- scenes/title.lua
+title = {}
+function title.update() if btnp(4) then go(play) end end
+function title.draw() cls(1) print("my game!", 200, 120, 7) end
+```
+
+```lua
+-- main.lua
+include("scenes/title")
+include("scenes/play")
+
+function go(scene) current = scene if scene.start then scene.start() end end
+function _init() go(title) end
+function _update() current.update() end
+function _draw() current.draw() end
+```
+
+Now `go(play)` switches scenes, and each scene's code lives in its own file.
+
 ## 29. Saving a high score
 
 ```lua
@@ -545,7 +586,7 @@ Typewriter effect: show `sub(text, 1, flr(chars))` and grow `chars` each frame.
 
 ## 32. Code-free games (Events)
 
-Open **Coin Meadow (code-free)**. The Events tab says: *WHEN player touches "coin" → DO remove it, add 1 to
+Open **Coin Meadow (code-free)** (a platformer) or **Pixel Pal (code-free)** (top-down). The Events tab says: *WHEN player touches "coin" → DO remove it, add 1 to
 score, play sound 3*. Press **Show me the code** and find those exact lines. Each block = a few lines of Lua.
 When you outgrow blocks, press **Switch to code** and keep going by hand.
 

@@ -182,15 +182,15 @@ function Music:draw(x, y, w, h)
     local p = self.top - r
     local yy = ry + r * row_h
     local black = BLACK[p % 12]
-    ui.rect(black and theme.hex("1a161f") or theme.hex("231e29"), rx, yy, rw, row_h)
-    ui.rect(black and theme.hex("2b2531") or theme.hex("e9e1d6"), left, yy, keys_w - 2, row_h - 1)
+    ui.rect(black and "deep" or "bg", rx, yy, rw, row_h)
+    ui.rect(black and "panel2" or theme.hex("e9e1d6"), left, yy, keys_w - 2, row_h - 1)
     if p % 12 == 0 then
       ui.text(audio.note_name(p), left + 2, yy, "bg", theme.font("bold", 10))
-      ui.rect(theme.hex("ffffff", 0.08), rx, yy + row_h - 1, rw, 1)
+      ui.rect(theme.a("text", 0.08), rx, yy + row_h - 1, rw, 1)
     end
   end
   for s = 0, music.STEPS do
-    ui.rect(theme.hex("ffffff", s % 4 == 0 and 0.10 or 0.03), rx + s * step_w, ry, 1, rh)
+    ui.rect(theme.a("text", s % 4 == 0 and 0.10 or 0.03), rx + s * step_w, ry, 1, rh)
   end
   for _, n in ipairs(notes) do
     local r = self.top - n.p
@@ -229,7 +229,7 @@ function Music:draw(x, y, w, h)
     end
   end
   if over then
-    ui.border(theme.hex("ffffff", 0.5), rx + step * step_w, ry + math.floor((ui.my - ry) / row_h) * row_h, step_w, row_h)
+    ui.border(theme.a("text", 0.5), rx + step * step_w, ry + math.floor((ui.my - ry) / row_h) * row_h, step_w, row_h)
   end
   -- playhead
   if self.source and self.source:isPlaying() then
@@ -242,8 +242,9 @@ function Music:draw(x, y, w, h)
     end
   end
   love.graphics.setScissor()
-  ui.text(("pattern %d  ·  %d notes  ·  space: play pattern  ·  shift+space: play song  ·  1-7: instrument"):format(
-    self.pattern, #notes), left, ry + rh + 10, "faint", theme.font("sans", 12))
+  local fs = theme.font("sans", 12)
+  ui.text(theme.fit(("pattern %d  ·  %d notes  ·  space: play pattern  ·  shift+space: play song  ·  1-7: instrument"):format(
+    self.pattern, #notes), fs, x + w - 220 - left), left, ry + rh + 10, "faint", fs)
   ui.text("in your game:  music(0)", x + w - 200, ry + rh + 10, "faint", theme.font("mono", 12))
 end
 

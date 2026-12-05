@@ -593,8 +593,8 @@ function Code:draw(x, y, w, h, err_line)
 
   for i = first, last do
     local ly = top + (i - 1) * LINE_H - self.scroll_y
-    if i == self.cy and not sel then ui.rect(theme.hex("2a2431"), x, ly - 2, w, LINE_H) end
-    if i == err_line then ui.rect(theme.hex("ff6b6b", 0.18), x, ly - 2, w, LINE_H) end
+    if i == self.cy and not sel then ui.rect("curline", x, ly - 2, w, LINE_H) end
+    if i == err_line then ui.rect(theme.a("bad", 0.18), x, ly - 2, w, LINE_H) end
     -- selection
     if sel and i >= sel[1] and i <= sel[3] then
       local s = (i == sel[1]) and sel[2] or 0
@@ -602,7 +602,7 @@ function Code:draw(x, y, w, h, err_line)
       local sx = tx - self.scroll_x + font:getWidth(self.lines[i]:sub(1, s))
       local ex = tx - self.scroll_x + font:getWidth(self.lines[i]:sub(1, e))
       if e > #self.lines[i] then ex = ex + cw / 2 end
-      ui.rect(theme.hex("ff9e5e", 0.28), sx, ly - 2, math.max(2, ex - sx), LINE_H)
+      ui.rect(theme.a("accent", 0.28), sx, ly - 2, math.max(2, ex - sx), LINE_H)
     end
     love.graphics.setScissor(tx, y, w - GUTTER, h)
     local cx = tx - self.scroll_x
@@ -674,7 +674,7 @@ function Code:draw(x, y, w, h, err_line)
     ui.border("line", px, py, pw, ph, 8)
     for i, item in ipairs(c.list) do
       local iy = py + 4 + (i - 1) * 24
-      if i == c.sel then ui.rect(theme.hex("ff9e5e", 0.25), px + 4, iy, pw - 8, 24, 5) end
+      if i == c.sel then ui.rect(theme.a("accent", 0.25), px + 4, iy, pw - 8, 24, 5) end
       ui.text(item.word, px + 12, iy + 3, item.kind == "kotatsu" and "fn" or (item.kind == "lua" and "kw" or "text"), font)
       ui.text(item.kind, px + pw - 70, iy + 5, "faint", theme.font("sans", 11), "right", 60)
     end
@@ -691,7 +691,7 @@ function Code:draw_tip(doc, tx, ty, right)
   local _, wrapped = f2:getWrap(doc[2], tw - 24)
   local th = 30 + #wrapped * f2:getHeight() + 10
   if tx + tw > right - 8 then tx = right - tw - 8 end
-  ui.rect(theme.hex("16131a"), tx, ty, tw, th, 8)
+  ui.rect("deep", tx, ty, tw, th, 8)
   ui.border("accent", tx, ty, tw, th, 8)
   ui.text(doc[1], tx + 12, ty + 8, "fn", f1)
   ui.text(doc[2], tx + 12, ty + 30, "text", f2, "left", tw - 24)

@@ -56,4 +56,32 @@ check("folder can't go inside itself", not scripts.rename(d, "monsters", "monste
 local removed = scripts.delete(d, "monsters")
 check("delete folder", removed and #removed == 1 and not love.filesystem.getInfo(d .. "/monsters"))
 check("main.lua can't be deleted", not scripts.delete(d, "main.lua"))
+-- the guide's "scenes in their own scripts" recipe, exactly as written
+local g = projects.from_example("cozy-steam")
+scripts.create(g.dir, "scenes/title.lua", [[
+title = {}
+function title.update() if btnp(4) then go(play) end end
+function title.draw() cls(1) print("my game!", 200, 120, 7) end
+]])
+scripts.create(g.dir, "scenes/play.lua", [[
+play = {}
+function play.start() frames = 0 end
+function play.update() frames += 1 end
+function play.draw() cls(0) end
+]])
+love.filesystem.write(g.dir .. "/main.lua", [[
+include("scenes/title")
+include("scenes/play")
+
+function go(scene) current = scene if scene.start then scene.start() end end
+function _init() go(title) end
+function _update() current.update() end
+function _draw() current.draw() end
+]])
+local gp = Player.new(g)
+for _ = 1, 5 do gp:update(1 / 60); gp:render() end
+check("scenes recipe starts on the title", gp.error == nil and gp.env.current == gp.env.title)
+gp.env.go(gp.env.play)
+for _ = 1, 5 do gp:update(1 / 60); gp:render() end
+check("scenes recipe switches to play", gp.error == nil and gp.env.frames == 5)
 return passed, failed

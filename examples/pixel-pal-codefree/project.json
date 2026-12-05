@@ -1,0 +1,14 @@
+{
+  "about": "Pixel Pal in a flower garden, made only with the Events tab. Top-down walking, no typing.",
+  "height": 270,
+  "kotatsu": "0.11.0",
+  "limits": {
+    "enabled": false,
+    "tokens": 8192
+  },
+  "mode": "events",
+  "name": "Pixel Pal (code-free)",
+  "palette": "kotatsu32",
+  "sprite_size": 16,
+  "width": 480
+}

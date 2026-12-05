@@ -19,6 +19,9 @@ Grab the latest build from **[Releases](https://github.com/DianteClark/Kotatsu/r
 
 Every push to `main` also builds these (see the *Actions* tab → latest run → *Artifacts*).
 
+**Updates happen inside Kotatsu** (from 0.11.0 on): the home screen says when a new version is out, and
+**Update now** fetches it. Your projects live in Kotatsu's own folder, so they're never touched.
+
 ## Running from source
 
 1. Install [LÖVE 11.5](https://love2d.org).

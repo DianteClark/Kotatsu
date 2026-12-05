@@ -1,4 +1,4 @@
--- Kotatsu's look: warm, dark, cozy. Change colours here and the whole app follows.
+-- Kotatsu's look: colours and fonts. Change colours here and the whole app follows.
 local theme = {}
 
 local function hex(h, a)
@@ -7,28 +7,83 @@ local function hex(h, a)
 end
 theme.hex = hex
 
-theme.c = {
-  bg        = hex("1e1a24"),   -- window background
-  panel     = hex("29232f"),   -- panels and bars
-  panel2    = hex("332b3a"),   -- raised things
-  line      = hex("43394b"),   -- borders
-  text      = hex("f4e9d8"),   -- main text (warm cream)
-  dim       = hex("a89cae"),   -- secondary text
-  faint     = hex("6f6577"),
-  accent    = hex("ff9e5e"),   -- heater glow orange
-  accent2   = hex("ffcf8a"),
-  good      = hex("8ed081"),
-  bad       = hex("ff6b6b"),
-  hover     = hex("3d3446"),
-  press     = hex("4a3f55"),
-  -- code colours
-  kw        = hex("ff9e5e"),
-  str       = hex("a8d982"),
-  num       = hex("ffcf8a"),
-  com       = hex("7d7287"),
-  fn        = hex("8ec9ff"),
-  op        = hex("d9c7e6"),
+-- Every theme names the same colours. Pick one on the home screen (or "Theme" in the command palette).
+--   bg panel panel2 line   backgrounds, from the back to the front, and borders
+--   text dim faint         text, from loud to quiet
+--   accent accent2         the warm glow (buttons, highlights) and its lighter friend
+--   good bad               happy green, oops red
+--   hover press            under the mouse / being clicked
+--   deep                   behind the game and the map (darkest)
+--   curline                the line your cursor is on in the code
+--   on_accent              text on accent buttons
+--   errbg                  the "oops" box behind error messages
+--   kw str num com fn op   code colours: keywords, "strings", numbers, -- comments, functions, + - = ( )
+theme.THEMES = {
+  { id = "kotatsu", name = "Kotatsu", c = {
+    bg = "1e1a24", panel = "29232f", panel2 = "332b3a", line = "43394b", text = "f4e9d8", dim = "a89cae",
+    faint = "6f6577", accent = "ff9e5e", accent2 = "ffcf8a", good = "8ed081", bad = "ff6b6b", hover = "3d3446",
+    press = "4a3f55", deep = "16131a", curline = "2a2431", on_accent = "2a1d14", errbg = "2b1d24",
+    kw = "ff9e5e", str = "a8d982", num = "ffcf8a", com = "7d7287", fn = "8ec9ff", op = "d9c7e6" } },
+  { id = "matcha", name = "Matcha", c = {
+    bg = "1a211c", panel = "222b25", panel2 = "2b362e", line = "3a473d", text = "e8f0e0", dim = "a3b3a0",
+    faint = "6b7a68", accent = "9ccf6a", accent2 = "d8e8a0", good = "9ccf6a", bad = "ff7b72", hover = "324036",
+    press = "3d4d41", deep = "141a16", curline = "25302a", on_accent = "17220f", errbg = "2e1f22",
+    kw = "9ccf6a", str = "e8c98a", num = "f2b880", com = "6f8070", fn = "8ecfd0", op = "cfd8c8" } },
+  { id = "midnight", name = "Midnight", c = {
+    bg = "161b26", panel = "1d2433", panel2 = "252e40", line = "343f56", text = "e6ecf8", dim = "9ba7c0",
+    faint = "627090", accent = "7aa2ff", accent2 = "b4c8ff", good = "8fd694", bad = "ff7a8a", hover = "2b3549",
+    press = "354259", deep = "10141c", curline = "1f2738", on_accent = "0e1530", errbg = "2e1d26",
+    kw = "c792ea", str = "c3e88d", num = "f78c6c", com = "637090", fn = "82aaff", op = "89ddff" } },
+  { id = "sakura", name = "Sakura", c = {
+    bg = "241a20", panel = "2e2129", panel2 = "392932", line = "4b3642", text = "fbe9ef", dim = "c2a3b1",
+    faint = "806470", accent = "ff8fb1", accent2 = "ffc4d6", good = "a8dd8c", bad = "ff6b6b", hover = "43303b",
+    press = "503947", deep = "1a1217", curline = "33252e", on_accent = "2a1420", errbg = "3a1e26",
+    kw = "ff8fb1", str = "b8e0a0", num = "ffd29a", com = "8a6a78", fn = "9fd0ff", op = "e6cbd6" } },
+  { id = "paper", name = "Paper", light = true, c = {
+    bg = "f6f0e6", panel = "ebe3d6", panel2 = "e0d6c6", line = "cbbfac", text = "3a2f28", dim = "6e6157",
+    faint = "9d9085", accent = "d9733b", accent2 = "b05a28", good = "3f8f3a", bad = "c8403c", hover = "ddd2c0",
+    press = "d2c5b0", deep = "ddd4c4", curline = "efe7da", on_accent = "fffaf3", errbg = "fbe6e1",
+    kw = "c0531f", str = "4f8a2e", num = "a0631a", com = "9a8e82", fn = "2f6fb0", op = "6a5470" } },
+  { id = "contrast", name = "High contrast", c = {
+    bg = "000000", panel = "0f0f0f", panel2 = "1c1c1c", line = "6a6a6a", text = "ffffff", dim = "d8d8d8",
+    faint = "a8a8a8", accent = "ffb000", accent2 = "ffd24d", good = "5fff5f", bad = "ff6060", hover = "2c2c2c",
+    press = "3c3c3c", deep = "000000", curline = "1e1e1e", on_accent = "000000", errbg = "300a0a",
+    kw = "ffb000", str = "7dff7d", num = "ffd24d", com = "b0b0b0", fn = "6fc3ff", op = "ffffff" } },
 }
+
+theme.c = {}
+theme.current = "kotatsu"
+theme.THEMES_BY_ID = {}
+for _, t in ipairs(theme.THEMES) do theme.THEMES_BY_ID[t.id] = t end
+
+-- switch the whole app to another theme (colours change in place, so everything follows at once)
+function theme.apply(id)
+  local t = theme.THEMES[1]
+  for _, th in ipairs(theme.THEMES) do if th.id == id then t = th end end
+  for k, v in pairs(t.c) do
+    local c = hex(v)
+    -- change the colour tables in place, so anything holding on to one sees the new colour too
+    if theme.c[k] then for i = 1, 4 do theme.c[k][i] = c[i] end else theme.c[k] = c end
+  end
+  theme.current, theme.light = t.id, t.light or false
+  return t
+end
+theme.apply("kotatsu")
+
+-- pick a theme and remember it for next time
+function theme.choose(id)
+  theme.apply(id)
+  local projects = require("app.projects")
+  local s = projects.settings()
+  s.theme = id
+  projects.save_settings(s)
+end
+
+-- a theme colour see-through: theme.a("accent", 0.25)
+function theme.a(name, alpha)
+  local c = theme.c[name]
+  return { c[1], c[2], c[3], alpha }
+end
 
 local cache = {}
 local files = {

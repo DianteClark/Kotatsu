@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.11.0: in-house updates, scripts and folders, themes, polish
+
+- **Updates inside Kotatsu:** the home screen tells you when a new version is out. **Update now** downloads
+  it (about 1 MB) and **Restart now** starts it: no website, no reinstalling, your projects stay put. If a
+  new version ever fails to start, Kotatsu goes back to the one that worked by itself. You can turn the
+  check off (bottom left of the home screen). *Updating starts with this version: 0.10.0 has to be
+  replaced by hand one last time.*
+- **Several scripts, in folders:** the Code tab has a script list (Ctrl+B hides it). **+ Script**,
+  **+ Folder**, **Rename** (type `enemies/slime` to move it into a folder) and **Delete**. Run another
+  script with `include("enemies/slime")`, like Picotron. Errors say which script and line, and
+  **Show in code** opens it. The code limit counts every script, like PICO-8's tabs. Exports carry them all.
+- **Colour themes:** Kotatsu, Matcha, Midnight, Sakura, Paper (light) and High contrast, for everything
+  including code colours. Pick one with the swatches on the home screen or "Theme" in the command palette.
+- **Projects on the home screen:** hover a project for **Rename** and **Delete** (it asks first).
+- **New example:** Pixel Pal (code-free), a top-down flower garden made only with Events blocks.
+- **Polish pass:** every screen checked at the smallest window (960×560) and at 1920×1080.
+  - The top bar squeezes its tabs instead of overlapping Settings, and long project names shorten with "…".
+  - Buttons and text boxes never let text spill out; long names shorten with "…".
+  - SFX: presets and effects wrap onto new rows instead of disappearing on small windows (four presets and
+    four effects used to be hidden).
+  - Sprites: the animation bar wraps onto two rows when narrow; flags move under the colour number.
+  - Home: the examples always fit (the project list scrolls); smaller art on small windows.
+  - Settings, the map and music hints, and toasts all fit.
+- Fixed: an error in a game's `main.lua` could show a "called from" line from Kotatsu's own `main.lua`.
+- Tests: 128 in total (including the guide's new Scenes recipe, run exactly as written).
+
 ## 0.10.0: palette, Aseprite, more Events
 
 - **Command palette:** press **Ctrl+Shift+P** (or **F1**) anywhere and type a few letters of what you want:

@@ -33,6 +33,10 @@ window, offline, lightweight, and 100% free (MIT).
 | Aseprite import | Our own reader (lib/aseprite.lua): visible normal layers flattened (hidden groups hide children), raw/zlib/linked cels, RGBA/grey/indexed. Tilemap cels and blend modes other than normal are ignored. Colours snap to the 32-colour palette. Tags → animations |
 | Import placement | Selected sprite if that space is empty, else the first empty space that fits. Never paints over drawings unless re-importing a linked file into its own spot |
 | Art links | project.json `art_links`: [{ path (absolute), at, hash (md5) }]. Checked once a second while the Sprites tab is open |
+| Scripts | Any .lua file in the project (folders allowed). `include(path)` runs one in the game's world (Picotron name). Game chunks are named `game/<path>` so errors are never confused with Kotatsu's own files. Token limit counts all scripts |
+| Updates | Fused builds run boot.lua first: if `updates/current.txt` names a newer `kotatsu-<v>.love` in the save folder, it's mounted in front of the built-in code and its main.lua runs. `updates/booting` + an error-handler wrapper roll back a version that fails before the home screen. Downloads in a love.thread: urlmon (FFI) on Windows (no console window), curl elsewhere. Checked at most once a day; can be turned off. Only the Kotatsu .love updates; LÖVE itself changes only with a full download |
+| Themes | ui/theme.lua THEMES: every theme fills the same named colours (incl. code colours). Applied in place so cached colour tables follow. Saved in settings.json |
+| Window sizes | Minimum 960×560. Every screen checked at 960×560 and 1920×1080 (tests/ktour.sh). Buttons and text boxes clip/shorten their text |
 | Command palette | Ctrl+Shift+P / F1. Commands are workspace actions plus every editor shortcut (replayed as fake key presses so nothing is duplicated). `:N` = go to line, `@` = functions |
 | Auto-tiling | 4-bit neighbour mask (N1 E2 S4 W8) over 16 consecutive tiles; terrains listed in map.json |
 | Objects | map.json `objects`: { x, y (pixels, tile-snapped), type }. `objects()` returns copies |

@@ -105,9 +105,10 @@ function ui.button(label, x, y, w, h, opts)
   if bg then ui.rect(bg, x, y, w, h, style == "tab" and 0 or 6) end
   if style == "tab" and opts.active then ui.rect("accent", x, y + h - 3, w, 3) end
   local font = opts.font or theme.font(style == "accent" and "bold" or "sans", 14)
-  local color = style == "accent" and theme.hex("2a1d14") or
+  local color = style == "accent" and theme.c.on_accent or
                 ((style == "tab" and not opts.active) and theme.c.dim or theme.c.text)
-  ui.text(label, x, y + (h - font:getHeight()) / 2, color, font, "center", w)
+  -- never let a label spill out of its button
+  ui.text(theme.fit(label, font, w - 8), x, y + (h - font:getHeight()) / 2, color, font, "center", w)
   return ui.clicked(x, y, w, h)
 end
 
@@ -117,13 +118,20 @@ function ui.textbox(state, x, y, w, h, placeholder)
   local focused = ui.focus == state
   ui.rect("bg", x, y, w, h, 6)
   ui.border(focused and "accent" or "line", x, y, w, h, 6)
-  local font = theme.font("sans", 16)
+  local font = theme.font("sans", h < 32 and 14 or 16)
   local shown = state.text ~= "" and state.text or placeholder or ""
-  ui.text(shown, x + 10, y + (h - font:getHeight()) / 2, state.text ~= "" and "text" or "faint", font)
+  -- long text slides left so the end (where you type) stays in view; nothing is drawn outside the box
+  local inner = w - 20
+  local shift = focused and math.max(0, font:getWidth(state.text) + 4 - inner) or 0
+  if state.text == "" or not focused then shown = theme.fit(shown, font, inner) end
+  local sx, sy, sw, sh = love.graphics.getScissor()
+  love.graphics.intersectScissor(x + 4, y, w - 8, h)
+  ui.text(shown, x + 10 - shift, y + (h - font:getHeight()) / 2, state.text ~= "" and "text" or "faint", font)
   if focused and (love.timer.getTime() * 2) % 2 < 1 then
-    local cx = x + 10 + font:getWidth(state.text) + 1
-    ui.rect("accent", cx, y + 8, 2, h - 16)
+    local cx = x + 10 + font:getWidth(state.text) + 1 - shift
+    ui.rect("accent", cx, y + math.max(4, (h - font:getHeight()) / 2), 2, math.min(h - 8, font:getHeight()))
   end
+  love.graphics.setScissor(sx, sy, sw, sh)
 end
 
 function ui.textinput(t)

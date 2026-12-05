@@ -1,0 +1,68 @@
+{
+  "player": {
+    "look": 1,
+    "move": "topdown",
+    "speed": 2,
+    "jump": 6,
+    "camera": false,
+    "lives": 3
+  },
+  "looks": {
+    "flower": 3
+  },
+  "background": 11,
+  "rules": [
+    {
+      "when": "start",
+      "actions": [
+        {
+          "do": "music",
+          "arg": 0
+        },
+        {
+          "do": "say",
+          "arg": "pick every flower in the garden!"
+        }
+      ]
+    },
+    {
+      "when": "touch",
+      "arg": "flower",
+      "actions": [
+        {
+          "do": "remove"
+        },
+        {
+          "do": "score",
+          "arg": 1
+        },
+        {
+          "do": "sfx",
+          "arg": 3
+        }
+      ]
+    },
+    {
+      "when": "cleared",
+      "arg": "flower",
+      "actions": [
+        {
+          "do": "say",
+          "arg": "what a lovely bunch!"
+        },
+        {
+          "do": "shake"
+        }
+      ]
+    },
+    {
+      "when": "button",
+      "arg": 5,
+      "actions": [
+        {
+          "do": "restart"
+        }
+      ]
+    }
+  ]
+}

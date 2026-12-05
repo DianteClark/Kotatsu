@@ -241,6 +241,9 @@ function Workspace:commands()
   end)
   add("Open project folder", "", function(ws) projects.open_in_os(love.filesystem.getSaveDirectory() .. "/" .. ws.project.dir) end)
   add("Back to home screen", "", function(ws) ws:save_all(true); ws.app:go_home() end)
+  for _, t in ipairs(theme.THEMES) do
+    add("Theme: " .. t.name, theme.current == t.id and "now" or "", function() theme.choose(t.id) end)
+  end
   for _, t in ipairs(TABS) do
     if t.id ~= self.tab and per_tab[t.id] then per_tab[t.id]() end
   end
@@ -438,15 +441,20 @@ function Workspace:draw_topbar(W)
     self.app:go_home()
     return
   end
-  local name = self.project.data.name or self.project.id
-  ui.text(name, 92, 14, "text", theme.font("bold", 16))
+  -- the tabs sit in the middle; the project name gets whatever room is left on the left
+  local right_w = 230
+  local tw = math.max(70, math.min(96, math.floor((W - 92 - 120 - right_w) / #TABS)))
+  local tx = math.floor((W - tw * #TABS) / 2)
+  if tx < 92 + 120 then tx = 92 + 120 end
+  if tx + tw * #TABS > W - right_w then tx = W - right_w - tw * #TABS end
+  local nf = theme.font("bold", 16)
+  local name = theme.fit(self.project.data.name or self.project.id, nf, tx - 92 - 24)
+  ui.text(name, 92, 14, "text", nf)
   if self:dirty() then
-    local nx = 92 + theme.font("bold", 16):getWidth(name) + 10
+    local nx = 92 + nf:getWidth(name) + 10
     theme.set("accent"); love.graphics.circle("fill", nx + 4, 24, 4)
   end
 
-  local tw = 96
-  local tx = math.floor((W - tw * #TABS) / 2)
   for i, t in ipairs(TABS) do
     if ui.button(t.label, tx + (i - 1) * tw, 0, tw, TOP, { style = "tab", active = self.tab == t.id and not self.player }) then
       self:set_tab(t.id)
@@ -476,7 +484,7 @@ function Workspace:draw_coming(id, x, y, w, h)
 end
 
 function Workspace:draw_game(x, y, w, h)
-  ui.rect(theme.hex("120f16"), x, y, w, h)
+  ui.rect("deep", x, y, w, h)
   local p = self.player
   p:render()
   p:present(x + 16, y + 16, w - 32, h - 32)
@@ -485,7 +493,7 @@ function Workspace:draw_game(x, y, w, h)
     self.last_error = { file = p.error.file or "main.lua", line = p.error.line }
     local cw, ch = math.min(640, w - 40), 190
     local cx, cy = x + (w - cw) / 2, y + (h - ch) / 2
-    ui.rect(theme.hex("2b1d24", 0.97), cx, cy, cw, ch, 12)
+    ui.rect(theme.a("errbg", 0.97), cx, cy, cw, ch, 12)
     ui.border("bad", cx, cy, cw, ch, 12)
     ui.text("Oops! Your game hit an error", cx + 24, cy + 20, "bad", theme.font("bold", 18))
     local where = p.error.line and ((p.error.file and p.error.file ~= "main.lua" and (p.error.file .. " ") or "")
@@ -522,9 +530,10 @@ function Workspace:draw_status(W, H)
   ui.text(right, 0, y + 6, "faint", theme.font("sans", 13), "right", W - 14)
   if self.toast and self.toast_t > 0 then
     local f = theme.font("bold", 13)
-    local tw = f:getWidth(self.toast) + 28
+    local msg = theme.fit(self.toast, f, W - 80)
+    local tw = f:getWidth(msg) + 28
     ui.rect("accent", (W - tw) / 2, y - 40, tw, 30, 8)
-    ui.text(self.toast, (W - tw) / 2, y - 33, theme.hex("2a1d14"), f, "center", tw)
+    ui.text(msg, (W - tw) / 2, y - 33, "on_accent", f, "center", tw)
   end
 end
 
@@ -534,7 +543,9 @@ local function bar(x, y, w, frac, over)
 end
 
 function Workspace:draw_settings(W, H)
-  local cw, ch = 560, 540
+  -- a bit tighter on small windows so everything fits
+  local rowh = H < 640 and 27 or 34
+  local cw, ch = math.min(560, W - 40), 540 - (34 - rowh) * 5
   local x, y = math.floor((W - cw) / 2), math.floor((H - ch) / 2)
   ui.rect(theme.hex("000000", 0.45), 0, 0, W, H)
   ui.rect("panel", x, y, cw, ch, 14)
@@ -578,14 +589,14 @@ function Workspace:draw_settings(W, H)
     { "Map objects", b.objects, nil },
   }
   for i, r in ipairs(rows) do
-    local ry = by + 30 + (i - 1) * 34
+    local ry = by + 30 + (i - 1) * rowh
     ui.text(r[1], x + 24, ry, "text", f)
     local val = r[3] and ("%d / %d"):format(r[2], r[3]) or tostring(r[2])
     if r[4] then val = val .. "  ·  " .. r[4] end
     ui.text(val, x + 200, ry, (r[3] and r[2] > r[3]) and "bad" or "dim", f)
     if r[3] then bar(x + 380, ry + 5, cw - 404, r[2] / r[3], r[2] > r[3]) end
   end
-  local sy = by + 30 + #rows * 34 + 6
+  local sy = by + 30 + #rows * rowh + 6
   ui.text(("Project files on disk: %.1f KB"):format(b.bytes / 1024), x + 24, sy, "text", f)
   ui.text(("Screen %dx%d  ·  sprites %dx%d  ·  saved in %s"):format(d.width, d.height, d.sprite_size, d.sprite_size,
           self.project.dir), x + 24, sy + 24, "faint", theme.font("sans", 12))

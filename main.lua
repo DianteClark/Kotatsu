@@ -5,6 +5,7 @@
 --   love . --example <name>      open a bundled example straight away
 --   love . --play                (with --example) start playing it immediately
 --   love . --drop <file>         (with --example) act as if <file> was dragged onto the window
+--   love . --theme <id>          try a colour theme for this run (kotatsu, matcha, midnight, sakura, paper, contrast)
 
 -- the downloaded app may have an update waiting: start that instead (see boot.lua)
 if love.filesystem.load("boot.lua")()() then return end
@@ -43,8 +44,11 @@ function love.load(args)
     if a == "--play" then opts.play = true end
     if a == "--example" then opts.example = args[i + 1] end
     if a == "--drop" then opts.drop = args[i + 1] end
+    if a == "--theme" then opts.theme = args[i + 1] end
   end
   if opts.test then return run_tests() end
+  require("ui.theme").apply(projects.settings().theme or "kotatsu")
+  if opts.theme then require("ui.theme").apply(opts.theme) end
   app:go_home()
   if opts.example then
     local p = projects.from_example(opts.example)

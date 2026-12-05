@@ -112,7 +112,7 @@ function Sfx:draw(x, y, w, h)
     end
     if has and n ~= self.slot then ui.rect("accent", bx + gs - 7, by + 3, 4, 4, 2) end
   end
-  local left = gx + 8 * (gs + 4) + 16
+  local left = gx + 8 * (gs + 4) + 36  -- (room for the C3..C7 labels)
 
   -- top controls
   local cx, cy = left, y + 12
@@ -127,9 +127,11 @@ function Sfx:draw(x, y, w, h)
   cx = cx + 140
   ui.text("presets", cx, cy + 6, "dim", font)
   cx = cx + 54
+  -- presets wrap onto more rows when the window is narrow (none get hidden)
+  local preset_x0 = cx
   for _, p in ipairs(audio.PRESETS) do
     local bw = font:getWidth(p[1]) + 16
-    if cx + bw > x + w - 10 then break end
+    if cx + bw > x + w - 10 and cx > preset_x0 then cx, cy = preset_x0, cy + 32 end
     if ui.button(p[1], cx, cy, bw, 28, { font = font }) then
       self:push_undo()
       self.bank[self.slot] = p[2]()
@@ -140,7 +142,7 @@ function Sfx:draw(x, y, w, h)
   end
 
   -- pen: wave and effect
-  local py = y + 50
+  local py = cy + 38
   ui.text("pen wave", left, py + 6, "dim", font)
   local px = left + 70
   for i, name in ipairs(audio.WAVES) do
@@ -153,11 +155,16 @@ function Sfx:draw(x, y, w, h)
     px = px + bw + 4
   end
   px = px + 16
+  -- effects go on their own row if they don't fit next to the waves
+  local fx_w = 50
+  for _, name in ipairs(audio.EFFECTS) do fx_w = fx_w + font:getWidth(name) + 20 end
+  if px + fx_w > x + w - 10 then px, py = left, py + 32 end
   ui.text("effect", px, py + 6, "dim", font)
   px = px + 50
+  local fx_x0 = px
   for i, name in ipairs(audio.EFFECTS) do
     local bw = font:getWidth(name) + 16
-    if px + bw > x + w - 10 then break end
+    if px + bw > x + w - 10 and px > fx_x0 then px, py = fx_x0, py + 32 end
     if ui.button(name, px, py, bw, 26, { style = self.pen_fx == i - 1 and "accent" or "normal", font = font }) then
       self.pen_fx = i - 1
     end
@@ -168,14 +175,15 @@ function Sfx:draw(x, y, w, h)
   local area_x, area_w = left, x + w - left - 20
   local col_w = math.floor(area_w / audio.NOTES)
   area_w = col_w * audio.NOTES
-  local pitch_y, pitch_h = y + 92, math.max(160, h - 300)
+  local pitch_y = py + 42
+  local pitch_h = math.max(120, y + h - pitch_y - 220)
   local vol_y, vol_h = pitch_y + pitch_h + 10, 70
   ui.rect("panel", area_x, pitch_y, area_w, pitch_h, 6)
   ui.rect("panel", area_x, vol_y, area_w, vol_h, 6)
   -- octave lines
   for o = 1, 5 do
     local ly = pitch_y + pitch_h - (o * 12 / 63) * pitch_h
-    ui.rect(theme.hex("ffffff", 0.05), area_x, ly, area_w, 1)
+    ui.rect(theme.a("text", 0.05), area_x, ly, area_w, 1)
     ui.text("C" .. (o + 2), area_x - 26, ly - 7, "faint", theme.font("sans", 11))
   end
   local length = audio.length(def)
