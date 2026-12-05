@@ -62,6 +62,7 @@ end
 function love.keypressed(key, scancode, isrepeat)
   ui.key_event(key, true)
   if ui.keypressed(key) then return end
+  if ui.focus then return end            -- typing in a text box: don't trigger shortcuts
   if app.screen and app.screen.keypressed then app.screen:keypressed(key, isrepeat) end
 end
 

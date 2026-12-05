@@ -1,0 +1,13 @@
+{
+  "about": "Animations, map layers, auto-tiled grass and object markers in a tiny platformer.",
+  "height": 270,
+  "kotatsu": "0.3.0",
+  "limits": {
+    "enabled": false,
+    "tokens": 8192
+  },
+  "name": "Meadow",
+  "palette": "kotatsu32",
+  "sprite_size": 16,
+  "width": 480
+}

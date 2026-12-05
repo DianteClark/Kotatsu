@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0: Milestone 2 (sprites and maps grow up)
+
+- **Animations:** in the Sprites tab, name a run of sprites, set frames and speed, and watch a live preview.
+  Use it in games with `spr(anim("walk"), x, y)`.
+- **Onion skin:** see the previous sprite faintly while drawing the next frame.
+- **Map layers:** add up to 6 layers, pick which one to paint, click the active layer to hide it. Other layers
+  show dimmed. Draw a layer by name: `map(..., nil, "deco")`.
+- **Terrain auto-tiling:** paint with the Terrain tool and edges and corners choose themselves (16-tile set,
+  see docs/API.md). Right-click erases and fixes the neighbours.
+- **Objects:** place spawn points, coins, doors... with the Object tool; read them with `objects("coin")`.
+- **Settings panel:** turn on a PICO-8-style code token limit (2048–32768) and see the **budget meter**:
+  tokens, characters, sprites drawn, map tiles, objects and size on disk. Play refuses to start when over
+  the limit, and the status bar shows `tokens / limit`.
+- Text boxes no longer trigger editor shortcuts while you type in them. Enter confirms, Esc cancels.
+- New example: **Meadow**, a small platformer using all of the above.
+
 ## 0.2.0: Milestone 1 (first usable version)
 
 - **New game font:** Spleen 5×8 (BSD 2-Clause), readable with real lowercase. The old 3×5 font is still there:

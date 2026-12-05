@@ -1,4 +1,4 @@
-# Kotatsu game API (v0.2)
+# Kotatsu game API (v0.3)
 
 Your game is a `main.lua` with up to three functions. Kotatsu calls them for you:
 
@@ -50,6 +50,31 @@ Paint maps in the **Map** tab. Tiles are sprite numbers; **0 means empty**.
 | `map([tile_x, tile_y], [screen_x, screen_y], [tiles_wide, tiles_high], [flag], [layer])` | draw (part of) the map, like PICO-8. With `flag`, only tiles whose sprite has that flag |
 | `mget(x, y)` | which tile is at map cell x, y |
 | `mset(x, y, n)` | change a map cell while the game runs (doesn't change the saved map) |
+
+## Animations
+
+Make them in the **Sprites** tab: pick the first sprite, press **+ New**, set how many frames (the sprites to its
+right) and the speed (game frames per picture).
+
+| Function | Notes |
+|---|---|
+| `anim(name, [frame])` | the sprite number to show right now, e.g. `spr(anim("walk"), x, y)`. Pass your own `frame` counter to control it |
+
+## Objects
+
+Place them in the **Map** tab with the Object tool (J): type a kind like `player` or `coin` and click.
+
+| Function | Notes |
+|---|---|
+| `objects([kind])` | a list of `{ x, y, type }` (pixel positions). `objects("coin")` gives only coins. Each call gives fresh copies, so it's safe to `del` from the list |
+
+## Map layers and terrain
+
+- Layers: add them with **+** in the Map tab. Draw one with `map(0, 0, 0, 0, 30, 17, nil, "deco")` (name or number).
+- Terrain (auto-tiling): draw 16 tiles in a row. Pick the first one, choose the Terrain tool (T) and press
+  **Make terrain from picked tile**. Then paint, and edges pick themselves. Tile number = first tile + a code
+  for which neighbours are the same terrain: **up = 1, right = 2, down = 4, left = 8** (add them up).
+  So the first tile is a lone block (0), first + 15 has neighbours on all sides, first + 4 has only one below, and so on.
 
 ## Sprite flags
 

@@ -35,7 +35,7 @@ function Player.new(project)
   -- sprite sheet, sprite flags and map (all optional)
   self.sheet = love.graphics.newImage(assets.load_sheet_data(project.dir))
   self.sheet:setFilter("nearest", "nearest")
-  self.flags = assets.load_flags(project.dir)
+  self.flags, self.anims = assets.load_sprite_info(project.dir)
   self.map = assets.load_map(project.dir)
 
   -- start with a clean black screen

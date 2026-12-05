@@ -29,6 +29,10 @@ window, offline, lightweight, and 100% free (MIT).
 | Sheet | `sprites.png`, 256×256, cells of `sprite_size` (16). Sprite 0 is the empty map tile |
 | Saving | Explicit (Ctrl+S) plus automatic on Play, Home and quit |
 | Indentation | 2 spaces; tabs become spaces when a file is opened |
+| Animations | Named runs of consecutive sprites in sprites.json (`start`, `frames`, `speed` in game frames) |
+| Auto-tiling | 4-bit neighbour mask (N1 E2 S4 W8) over 16 consecutive tiles; terrains listed in map.json |
+| Objects | map.json `objects`: { x, y (pixels, tile-snapped), type }. `objects()` returns copies |
+| Limits | Only the code token limit for now (per project). Other areas stay unlimited, as the owner asked |
 | License | MIT. Donations maybe later; never paywalled features |
 
 ## Architecture
@@ -61,8 +65,9 @@ The runtime knows nothing about the editors, so it can later be exported on its 
 
 0. **Foundation** ✅: UI kit, home screen, project format, runtime, play/stop, live reload, friendly errors
 1. **First usable version** ✅: in-app code editor, sprite editor, map editor, `map/mget/mset/fget/fset`, Spleen font
-2. **Sprites & maps grow up**: layers, animation timeline + onion skin, `.aseprite` import, auto-tiling,
-   object layers; limits toggles + budget meter
+2. **Sprites & maps grow up** ✅: animations + onion skin, map layers, terrain auto-tiling, objects; code limit
+   toggle + budget meter. *Moved to a later milestone:* sprite **layers** (drawing layers inside a sprite) and
+   `.aseprite` import, since both need a richer sprite file format than one PNG.
 3. **SFX editor**: pitch bars + presets (jump, coin, explosion, random)
 4. **Music**: piano roll, patterns → songs, instrument presets
 5. **Code editor grows up + export**: autocomplete, hover docs, command palette; export to Windows/Mac/Linux/Android

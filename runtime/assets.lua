@@ -1,9 +1,12 @@
 -- Loading and saving a project's art and maps. Shared by games and the editors.
 --
 --   sprites.png   the sprite sheet (sheet_size x sheet_size pixels, cells of sprite_size)
---   sprites.json  sprite flags: { "flags": { "12": 3, ... } }  (8 on/off flags per sprite)
---   map.json      { "width": 128, "height": 64, "layers": [ { "name": "main", "tiles": [...] } ] }
---                 tiles are sprite numbers, row by row; 0 means empty
+--   sprites.json  { "flags": { "12": 3 }, "anims": { "walk": { "start": 1, "frames": 4, "speed": 8 } } }
+--                 8 on/off flags per sprite; animations are runs of sprites in a row
+--   map.json      { "width": 128, "height": 64,
+--                   "layers": [ { "name": "main", "tiles": [...] } ],      row by row, 0 = empty
+--                   "objects": [ { "x": 64, "y": 32, "type": "coin" } ],   pixel positions
+--                   "terrains": [ { "name": "grass", "base": 32 } ] }      16 auto-tiles from base
 
 local json = require("lib.json")
 local assets = {}
@@ -25,29 +28,33 @@ function assets.save_sheet_data(dir, data)
   love.filesystem.write(dir .. "/sprites.png", file:getString())
 end
 
-function assets.load_flags(dir)
+-- returns flags (sprite number -> bits) and anims (name -> { start, frames, speed })
+function assets.load_sprite_info(dir)
   local raw = love.filesystem.read(dir .. "/sprites.json")
-  local flags = {}
-  if raw then
-    local t = json.decode(raw)
-    if t and t.flags then
-      for k, v in pairs(t.flags) do flags[tonumber(k)] = v end
+  local flags, anims = {}, {}
+  local t = raw and json.decode(raw)
+  if t then
+    for k, v in pairs(t.flags or {}) do flags[tonumber(k)] = v end
+    for name, a in pairs(t.anims or {}) do
+      anims[name] = { start = a.start or 1, frames = math.max(1, a.frames or 1), speed = math.max(1, a.speed or 8) }
     end
   end
-  return flags
+  return flags, anims
 end
 
-function assets.save_flags(dir, flags)
+function assets.load_flags(dir) return (assets.load_sprite_info(dir)) end
+
+function assets.save_sprite_info(dir, flags, anims)
   local out = {}
   for k, v in pairs(flags) do if v ~= 0 then out[tostring(k)] = v end end
-  love.filesystem.write(dir .. "/sprites.json", json.encode({ flags = out }, true))
+  love.filesystem.write(dir .. "/sprites.json", json.encode({ flags = out, anims = anims or {} }, true))
 end
 
 function assets.new_map(w, h)
   w, h = w or assets.MAP_W, h or assets.MAP_H
   local tiles = {}
   for i = 1, w * h do tiles[i] = 0 end
-  return { width = w, height = h, layers = { { name = "main", tiles = tiles } } }
+  return { width = w, height = h, layers = { { name = "main", tiles = tiles } }, objects = {}, terrains = {} }
 end
 
 function assets.load_map(dir)
@@ -55,8 +62,11 @@ function assets.load_map(dir)
   local m = raw and json.decode(raw)
   if not (m and m.width and m.layers and m.layers[1]) then return assets.new_map() end
   for _, layer in ipairs(m.layers) do
+    layer.tiles = layer.tiles or {}
     for i = 1, m.width * m.height do layer.tiles[i] = layer.tiles[i] or 0 end
   end
+  m.objects = m.objects or {}
+  m.terrains = m.terrains or {}
   return m
 end
 

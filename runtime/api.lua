@@ -244,6 +244,27 @@ function api.new(player)
     end
   end
 
+  -- animations: set them up in the sprite editor, then spr(anim("walk"), x, y) ---
+  function env.anim(name, frame)
+    local a = player.anims[name]
+    if not a then error("no animation called '" .. tostring(name) .. "' (make one in the Sprites tab)", 2) end
+    frame = frame or player.frame
+    return a.start + math.floor(frame / a.speed) % a.frames
+  end
+
+  -- objects placed in the map editor (spawn points, coins, doors...) -------------
+  -- objects() gives all of them, objects("coin") only that type. Each is a copy:
+  -- { x = pixels, y = pixels, type = "coin" }
+  function env.objects(kind)
+    local out = {}
+    for _, o in ipairs(player.map.objects or {}) do
+      if kind == nil or o.type == kind then
+        out[#out + 1] = { x = o.x, y = o.y, type = o.type }
+      end
+    end
+    return out
+  end
+
   -- input ---------------------------------------------------------------------
   function env.btn(i) return player.input:btn(i) end
   function env.btnp(i) return player.input:btnp(i) end

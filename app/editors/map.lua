@@ -1,6 +1,9 @@
 -- The map editor: paint tiles from your sprite sheet onto a big grid.
 --
--- Tools (keys): B brush, E eraser, G fill, R rectangle.
+-- Tools (keys): B brush, E eraser, G fill, R rectangle, T terrain (auto-tiles), J objects.
+-- Terrain: pick the first of 16 tiles in a row of the sheet, press "Make terrain", then paint;
+-- edges and corners pick themselves (see docs/API.md for the 16-tile layout).
+-- Objects: type a kind ("player", "coin"...) and click to place; right-click removes.
 -- Left mouse paints, right mouse picks the tile under the cursor.
 -- Drag on the sprite sheet to pick a multi-tile stamp.
 -- Pan: middle mouse drag, Space + drag, or the arrow keys. Zoom: mouse wheel.
@@ -18,6 +21,8 @@ local TOOLS = {
   { id = "eraser", key = "e", label = "Eraser" },
   { id = "fill", key = "g", label = "Fill" },
   { id = "rect", key = "r", label = "Rect" },
+  { id = "terrain", key = "t", label = "Terrain" },
+  { id = "object", key = "j", label = "Object" },
 }
 
 function Map.new(project)
@@ -33,6 +38,10 @@ function Map.new(project)
   self.undo, self.redo = {}, {}
   self.dirty = false
   self.grid = true
+  self.layer = 1
+  self.hidden = {}
+  self.object_kind = { text = "player" }
+  self.terrain = self.map.terrains[1] and 1 or nil
   return self
 end
 
@@ -59,7 +68,7 @@ function Map:quad(n)
   return q
 end
 
-function Map:tiles() return self.map.layers[1].tiles end
+function Map:tiles() return self.map.layers[self.layer].tiles end
 function Map:get(tx, ty)
   if tx < 0 or ty < 0 or tx >= self.map.width or ty >= self.map.height then return nil end
   return self:tiles()[ty * self.map.width + tx + 1]
@@ -83,18 +92,66 @@ local function copy(t)
   return c
 end
 
+local function copy_objects(list)
+  local c = {}
+  for i, o in ipairs(list) do c[i] = { x = o.x, y = o.y, type = o.type } end
+  return c
+end
+
+function Map:state()
+  return { layer = self.layer, tiles = copy(self:tiles()), objects = copy_objects(self.map.objects) }
+end
+
 function Map:push_undo()
-  self.undo[#self.undo + 1] = copy(self:tiles())
+  self.undo[#self.undo + 1] = self:state()
   if #self.undo > 60 then table.remove(self.undo, 1) end
   self.redo = {}
 end
 
 function Map:restore(from, to)
-  local t = table.remove(from)
-  if not t then return end
-  to[#to + 1] = copy(self:tiles())
-  self.map.layers[1].tiles = t
+  local s = table.remove(from)
+  if not s then return end
+  to[#to + 1] = self:state()
+  if self.map.layers[s.layer] then self.map.layers[s.layer].tiles = s.tiles end
+  self.map.objects = s.objects
   self.dirty = true
+end
+
+-- terrain auto-tiling: tile = base + (N=1, E=2, S=4, W=8 for each matching neighbour)
+function Map:terrain_of(n)
+  for i, t in ipairs(self.map.terrains) do
+    if n and n >= t.base and n < t.base + 16 then return i end
+  end
+end
+
+function Map:retile(tx, ty)
+  local n = self:get(tx, ty)
+  local ti = self:terrain_of(n)
+  if not ti then return end
+  local base = self.map.terrains[ti].base
+  local mask = 0
+  if self:terrain_of(self:get(tx, ty - 1)) == ti then mask = mask + 1 end
+  if self:terrain_of(self:get(tx + 1, ty)) == ti then mask = mask + 2 end
+  if self:terrain_of(self:get(tx, ty + 1)) == ti then mask = mask + 4 end
+  if self:terrain_of(self:get(tx - 1, ty)) == ti then mask = mask + 8 end
+  self:set(tx, ty, base + mask)
+end
+
+function Map:paint_terrain(tx, ty, erase)
+  if not self.terrain or not self:get(tx, ty) then return end
+  self:set(tx, ty, erase and 0 or self.map.terrains[self.terrain].base)
+  for _, d in ipairs({ { 0, 0 }, { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }) do
+    self:retile(tx + d[1], ty + d[2])
+  end
+end
+
+function Map:object_at(wx, wy)
+  for i = #self.map.objects, 1, -1 do
+    local o = self.map.objects[i]
+    if math.abs(o.x + self.size / 2 - wx) < self.size / 2 and math.abs(o.y + self.size / 2 - wy) < self.size / 2 then
+      return i
+    end
+  end
 end
 
 -- paint the stamp with its top-left at tx, ty
@@ -175,15 +232,30 @@ function Map:draw(x, y, w, h)
   local ty0 = math.max(0, math.floor(self.camy / self.size))
   local tx1 = math.min(self.map.width - 1, tx0 + math.ceil(vw / ts) + 1)
   local ty1 = math.min(self.map.height - 1, ty0 + math.ceil(h / ts) + 1)
-  love.graphics.setColor(1, 1, 1)
-  local tiles = self:tiles()
-  for ty = ty0, ty1 do
-    for tx = tx0, tx1 do
-      local n = tiles[ty * self.map.width + tx + 1]
-      if n and n ~= 0 then
-        love.graphics.draw(self.sheet, self:quad(n), ox + tx * ts, oy + ty * ts, 0, self.zoom, self.zoom)
+  for li, layer in ipairs(self.map.layers) do
+    if not self.hidden[li] then
+      -- other layers are dimmed a little so you can see which one you're painting
+      local a = (li == self.layer) and 1 or 0.55
+      love.graphics.setColor(1, 1, 1, a)
+      local tiles = layer.tiles
+      for ty = ty0, ty1 do
+        for tx = tx0, tx1 do
+          local n = tiles[ty * self.map.width + tx + 1]
+          if n and n ~= 0 then
+            love.graphics.draw(self.sheet, self:quad(n), ox + tx * ts, oy + ty * ts, 0, self.zoom, self.zoom)
+          end
+        end
       end
     end
+  end
+  -- objects: little pins with their type written on them
+  local ofont = theme.font("bold", 11)
+  for _, o in ipairs(self.map.objects) do
+    local px, py = ox + o.x * self.zoom, oy + o.y * self.zoom
+    local sz = self.size * self.zoom
+    ui.rect(theme.hex("8ec9ff", 0.25), px, py, sz, sz, 4)
+    ui.border(theme.hex("8ec9ff"), px, py, sz, sz, 4)
+    ui.text(o.type, px + 2, py - 14, "fn", ofont)
   end
   if self.grid then
     theme.set(theme.hex("ffffff", 0.05))
@@ -211,16 +283,33 @@ function Map:draw(x, y, w, h)
       self:push_undo()
       self.stroke = { x0 = mtx, y0 = mty }
       if self.tool == "fill" then self:flood(mtx, mty, self.stamp.y * self.cols + self.stamp.x) end
+      if self.tool == "object" and self:get(mtx, mty) then
+        local kind = self.object_kind.text ~= "" and self.object_kind.text or "thing"
+        table.insert(self.map.objects, { x = mtx * self.size, y = mty * self.size, type = kind })
+        self.dirty = true
+      end
     end
     if love.mouse.isDown(2) then
-      local n = self:get(mtx, mty)
-      if n then self.stamp = { x = n % self.cols, y = math.floor(n / self.cols), w = 1, h = 1 } end
+      if self.tool == "object" then
+        local wx, wy = (ui.mx - ox) / self.zoom, (ui.my - oy) / self.zoom
+        local i = self:object_at(wx, wy)
+        if i then self:push_undo(); table.remove(self.map.objects, i); self.dirty = true end
+      elseif self.tool == "terrain" then
+        if not self.rerase then self:push_undo(); self.rerase = true end
+        self:paint_terrain(mtx, mty, true)
+      else
+        local n = self:get(mtx, mty)
+        if n then self.stamp = { x = n % self.cols, y = math.floor(n / self.cols), w = 1, h = 1 } end
+      end
+    else
+      self.rerase = nil
     end
   end
   if self.stroke then
     if ui.down and not panning then
       if self.tool == "brush" then self:paint(mtx, mty)
-      elseif self.tool == "eraser" then self:set(mtx, mty, 0) end
+      elseif self.tool == "eraser" then self:set(mtx, mty, 0)
+      elseif self.tool == "terrain" then self:paint_terrain(mtx, mty) end
     elseif not ui.down then
       if self.tool == "rect" then
         local x0, x1 = math.min(self.stroke.x0, mtx), math.max(self.stroke.x0, mtx)
@@ -239,7 +328,7 @@ function Map:draw(x, y, w, h)
   -- cursor preview
   if over_view then
     local pw, ph = self.stamp.w, self.stamp.h
-    if self.tool == "eraser" then pw, ph = 1, 1 end
+    if self.tool ~= "brush" and self.tool ~= "rect" then pw, ph = 1, 1 end
     if self.stroke and self.tool == "rect" then
       local x0, y0 = math.min(self.stroke.x0, mtx), math.min(self.stroke.y0, mty)
       ui.rect(theme.hex("ff9e5e", 0.25), ox + x0 * ts, oy + y0 * ts,
@@ -262,15 +351,58 @@ function Map:draw(x, y, w, h)
   ui.rect("panel", px, y, panel_w, h)
   ui.rect("line", px, y, 1, h)
   local bx = px + 16
-  local bw = math.floor((panel_w - 32 - 3 * 8) / 4)
+  local bw = math.floor((panel_w - 32 - 2 * 8) / 3)
   for i, t in ipairs(TOOLS) do
-    if ui.button(t.label .. " " .. t.key:upper(), bx + (i - 1) * (bw + 8), y + 14, bw, 30,
+    local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+    if ui.button(t.label .. " " .. t.key:upper(), bx + col * (bw + 8), y + 12 + row * 36, bw, 30,
         { style = self.tool == t.id and "accent" or "normal", font = theme.font("sans", 13) }) then
       self.tool = t.id
     end
   end
-  local scale = math.max(1, math.floor(math.min((panel_w - 32) / self.sheet:getWidth(), (h - 150) / self.sheet:getHeight())))
-  local sx, sy = bx, y + 58
+  local oy2 = y + 88
+  -- tool options
+  if self.tool == "object" then
+    ui.text("object type", bx, oy2 + 6, "dim", font)
+    ui.textbox(self.object_kind, bx + 86, oy2, 160, 28, "player")
+    ui.text(#self.map.objects .. " objects", bx + 260, oy2 + 6, "faint", font)
+  elseif self.tool == "terrain" then
+    local name = self.terrain and ("terrain from tile " .. self.map.terrains[self.terrain].base) or "no terrain yet"
+    ui.text(name, bx, oy2 + 6, "dim", font)
+    if ui.button("Make terrain from picked tile", bx + 170, oy2, 210, 28, { font = font }) then
+      local base = self.stamp.y * self.cols + self.stamp.x
+      local found
+      for i, t in ipairs(self.map.terrains) do if t.base == base then found = i end end
+      if not found then
+        table.insert(self.map.terrains, { name = "terrain" .. (#self.map.terrains + 1), base = base })
+        found = #self.map.terrains
+      end
+      self.terrain = found
+      self.dirty = true
+    end
+  else
+    -- layers
+    ui.text("layers", bx, oy2 + 6, "dim", font)
+    local lx = bx + 50
+    for li, layer in ipairs(self.map.layers) do
+      local lw = theme.font("sans", 13):getWidth(layer.name) + 34
+      local label = layer.name .. (self.hidden[li] and " (off)" or "")
+      lw = theme.font("sans", 13):getWidth(label) + 24
+      if ui.button(label, lx, oy2, lw, 28,
+          { style = li == self.layer and "accent" or "normal", font = font }) then
+        if li == self.layer then self.hidden[li] = not self.hidden[li] else self.layer = li end
+      end
+      lx = lx + lw + 6
+    end
+    if #self.map.layers < 6 and ui.button("+", lx, oy2, 28, 28, { font = font }) then
+      local tiles = {}
+      for i = 1, self.map.width * self.map.height do tiles[i] = 0 end
+      table.insert(self.map.layers, { name = "layer" .. (#self.map.layers + 1), tiles = tiles })
+      self.layer = #self.map.layers
+      self.dirty = true
+    end
+  end
+  local scale = math.max(1, math.floor(math.min((panel_w - 32) / self.sheet:getWidth(), (h - 220) / self.sheet:getHeight())))
+  local sx, sy = bx, y + 128
   local sheet_w, sheet_h = self.sheet:getWidth() * scale, self.sheet:getHeight() * scale
   ui.rect("bg", sx, sy, sheet_w, sheet_h)
   love.graphics.setColor(1, 1, 1)
@@ -299,8 +431,8 @@ function Map:draw(x, y, w, h)
     ui.text(("map x %d  y %d"):format(mtx, mty), bx, info_y + 20, "dim", font)
   end
   ui.text(("map %dx%d tiles  ·  zoom %dx"):format(self.map.width, self.map.height, self.zoom), bx, info_y + 40, "faint", font)
-  ui.text("right-click: pick tile  ·  wheel: zoom\nmiddle drag / space+drag / arrows: pan", bx, info_y + 62, "faint",
-          theme.font("sans", 12))
+  ui.text("right-click: pick tile  ·  wheel: zoom  ·  click the active layer to hide it\nmiddle drag / space+drag / arrows: pan",
+          bx, info_y + 62, "faint", theme.font("sans", 12))
 end
 
 return Map

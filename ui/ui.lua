@@ -50,6 +50,7 @@ end
 
 -- a click that lands on this rectangle (only one widget can take each click)
 function ui.clicked(x, y, w, h)
+  if ui.disabled then return false end
   if ui.pressed and not ui.consumed and ui.inside(x, y, w, h) then
     ui.consumed = true
     return true
@@ -124,6 +125,11 @@ end
 
 function ui.keypressed(key)
   if not ui.focus then return false end
+  if key == "return" or key == "kpenter" or key == "escape" then
+    ui.focus.committed = (key ~= "escape")
+    ui.focus = nil
+    return true
+  end
   if key == "backspace" then
     local utf8 = require("utf8")
     local off = utf8.offset(ui.focus.text, -1)

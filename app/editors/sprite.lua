@@ -29,7 +29,10 @@ function Sprite.new(project)
   self.data = assets.load_sheet_data(project.dir)
   self.image = love.graphics.newImage(self.data)
   self.image:setFilter("nearest", "nearest")
-  self.flags = assets.load_flags(project.dir)
+  self.flags, self.anims = assets.load_sprite_info(project.dir)
+  self.onion = false
+  self.anim_sel = next(self.anims)
+  self.anim_name = { text = self.anim_sel or "" }
   self.current = 1                -- sprite 0 is the "empty" tile in maps, so start at 1
   self.color = 7
   self.tool = "pencil"
@@ -60,7 +63,7 @@ end
 function Sprite:save()
   if not self.dirty then return false end
   assets.save_sheet_data(self.project.dir, self.data)
-  assets.save_flags(self.project.dir, self.flags)
+  assets.save_sprite_info(self.project.dir, self.flags, self.anims)
   self.dirty = false
   return true
 end
@@ -234,7 +237,7 @@ function Sprite:draw(x, y, w, h)
   local tools_x, tools_w = x + 16, 96
   local area_x = tools_x + tools_w + 16
   local area_w = sheet_x - area_x - 20
-  local zoom = math.max(1, math.floor(math.min((area_w - 20) / self.size, (h - 190) / self.size)))
+  local zoom = math.max(1, math.floor(math.min((area_w - 20) / self.size, (h - 270) / self.size)))
   local canvas_px = self.size * zoom
   local cx = area_x + math.floor((area_w - canvas_px) / 2)
   local cy = y + 20
@@ -254,6 +257,14 @@ function Sprite:draw(x, y, w, h)
   -- the big canvas
   love.graphics.setColor(1, 1, 1)
   love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, self.size, self.size, 2, 2), cx, cy, 0, zoom, zoom)
+  if self.onion and self.current > 0 then
+    -- onion skin: the previous sprite, faint, underneath
+    local px0, py0 = self:origin(self.current - 1)
+    love.graphics.setColor(1, 1, 1, 0.3)
+    love.graphics.draw(self.image, love.graphics.newQuad(px0, py0, self.size, self.size, self.data:getWidth(),
+      self.data:getHeight()), cx, cy, 0, zoom, zoom)
+    love.graphics.setColor(1, 1, 1, 1)
+  end
   local ox, oy = self:origin()
   local q = love.graphics.newQuad(ox, oy, self.size, self.size, self.data:getWidth(), self.data:getHeight())
   love.graphics.draw(self.image, q, cx, cy, 0, zoom, zoom)
@@ -342,6 +353,8 @@ function Sprite:draw(x, y, w, h)
     end
   end
 
+  self:draw_anims(area_x, fy + 28, area_w, y + h - (fy + 28))
+
   -- the sprite sheet
   local sy = y + 20
   love.graphics.setColor(1, 1, 1)
@@ -363,6 +376,89 @@ function Sprite:draw(x, y, w, h)
   end
   ui.text("sprite sheet  ·  click to pick  ·  sprite 0 is the empty map tile", sheet_x, sy + self.data:getHeight() * sheet_scale + 8,
           "faint", theme.font("sans", 12))
+end
+
+-- animations: a run of sprites in a row, played at a speed (game frames per picture)
+function Sprite:draw_anims(x, y, w, h)
+  local font = theme.font("sans", 13)
+  ui.rect("panel", x, y, w, h - 8, 8)
+  local bx = x + 10
+  ui.text("Animations", bx, y + 8, "text", theme.font("bold", 13))
+  bx = bx + 90
+  local names = {}
+  for name in pairs(self.anims) do names[#names + 1] = name end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    local bw = font:getWidth(name) + 20
+    if ui.button(name, bx, y + 4, bw, 24, { style = self.anim_sel == name and "accent" or "normal", font = font }) then
+      self.anim_sel = name
+      self.anim_name = { text = name }
+      self.current = self.anims[name].start
+    end
+    bx = bx + bw + 6
+  end
+  if ui.button("+ New", bx, y + 4, 64, 24, { font = font }) then
+    local n = 1
+    while self.anims["anim" .. n] do n = n + 1 end
+    local name = "anim" .. n
+    self.anims[name] = { start = self.current, frames = 2, speed = 8 }
+    self.anim_sel, self.anim_name = name, { text = name }
+    self.dirty = true
+  end
+  if ui.button(self.onion and "Onion skin: on" or "Onion skin: off", x + w - 130, y + 4, 120, 24,
+      { style = self.onion and "accent" or "normal", font = font }) then
+    self.onion = not self.onion
+  end
+
+  local a = self.anim_sel and self.anims[self.anim_sel]
+  local ry = y + 36
+  if not a then
+    ui.text("Pick a sprite, then + New. Draw the next frames in the sprites to its right.", x + 10, ry + 6, "faint", font)
+    return
+  end
+  -- rename
+  ui.textbox(self.anim_name, x + 10, ry, 110, 28, "name")
+  if self.anim_name.committed then
+    self.anim_name.committed = false
+    local new = self.anim_name.text:gsub("[^%w_]", "_")
+    if new ~= "" and new ~= self.anim_sel and not self.anims[new] then
+      self.anims[new], self.anims[self.anim_sel] = a, nil
+      self.anim_sel = new
+      self.dirty = true
+    end
+    self.anim_name.text = self.anim_sel
+  end
+  local cx = x + 130
+  if ui.button("Start here", cx, ry, 84, 28, { font = font }) then a.start = self.current; self.dirty = true end
+  ui.text("from " .. a.start, cx + 90, ry + 6, "dim", font)
+  cx = cx + 150
+  local function stepper(label, value, lo, hi, set)
+    ui.text(label, cx, ry + 6, "dim", font)
+    cx = cx + font:getWidth(label) + 6
+    if ui.button("-", cx, ry, 24, 28, { font = font }) then set(math.max(lo, value - 1)); self.dirty = true end
+    ui.text(tostring(value), cx + 24, ry + 6, "text", font, "center", 30)
+    if ui.button("+", cx + 54, ry, 24, 28, { font = font }) then set(math.min(hi, value + 1)); self.dirty = true end
+    cx = cx + 90
+  end
+  stepper("frames", a.frames, 1, 16, function(v) a.frames = v end)
+  stepper("speed", a.speed, 1, 60, function(v) a.speed = v end)
+  if ui.button("Delete", cx, ry, 60, 28, { font = font }) then
+    self.anims[self.anim_sel] = nil
+    self.anim_sel = next(self.anims)
+    self.anim_name = { text = self.anim_sel or "" }
+    self.dirty = true
+    return
+  end
+  -- live preview
+  local frame = a.start + math.floor(love.timer.getTime() * 60 / a.speed) % a.frames
+  local pv = 2
+  local px0, py0 = self:origin(frame)
+  local pxs = x + w - 130 - self.size * pv - 12
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, self.size, self.size, 2, 2), pxs, y - 2, 0, pv, pv)
+  love.graphics.draw(self.image, love.graphics.newQuad(px0, py0, self.size, self.size, self.data:getWidth(),
+    self.data:getHeight()), pxs, y - 2, 0, pv, pv)
+  ui.text('spr(anim("' .. self.anim_sel .. '"), x, y)', x + 10, ry + 34, "faint", theme.font("mono", 12))
 end
 
 function Sprite:apply_point(px, py, first)

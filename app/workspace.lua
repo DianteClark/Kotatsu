@@ -65,7 +65,50 @@ function Workspace:set_tab(id)
 end
 
 -- play / stop ----------------------------------------------------------------------
+-- how big is everything? (used by the budget meter and the limits)
+function Workspace:budget()
+  local b = { tokens = self.tokens, chars = #self.code:text() }
+  local used = 0
+  local data, size = self.sprites.data, self.sprites.size
+  for n = 0, self.sprites:count() - 1 do
+    local ox, oy = (n % self.sprites:cols()) * size, math.floor(n / self.sprites:cols()) * size
+    local any = false
+    for yy = oy, oy + size - 1, 2 do
+      for xx = ox, ox + size - 1, 2 do
+        local _, _, _, a = data:getPixel(xx, yy)
+        if a > 0 then any = true; break end
+      end
+      if any then break end
+    end
+    if any then used = used + 1 end
+  end
+  b.sprites, b.sprites_max = used, self.sprites:count()
+  local tiles = 0
+  for _, layer in ipairs(self.map.map.layers) do
+    for _, n in ipairs(layer.tiles) do if n ~= 0 then tiles = tiles + 1 end end
+  end
+  b.tiles, b.objects, b.layers = tiles, #self.map.map.objects, #self.map.map.layers
+  local bytes = 0
+  for _, f in ipairs(love.filesystem.getDirectoryItems(self.project.dir)) do
+    local info = love.filesystem.getInfo(self.project.dir .. "/" .. f)
+    if info and info.size then bytes = bytes + info.size end
+  end
+  b.bytes = bytes
+  return b
+end
+
+function Workspace:over_limit()
+  local lim = self.project.data.limits or {}
+  if lim.enabled and self.tokens > (lim.tokens or 8192) then
+    return ("Over the token limit (%d / %d). Trim your code, or turn the limit off in Settings."):format(
+      self.tokens, lim.tokens or 8192)
+  end
+end
+
 function Workspace:play()
+  self.settings = false
+  local over = self:over_limit()
+  if over then self:say(over); return end
   self:save_all(true)
   self.player = Player.new(self.project)
   self.player.focused = true
@@ -124,6 +167,10 @@ function Workspace:draw_topbar(W)
     end
   end
 
+  if ui.button("Settings", W - 220, 8, 100, 32, { style = self.settings and "accent" or "ghost" }) then
+    self.settings = not self.settings
+    if self.settings then self.budget_info = self:budget() end
+  end
   if self.player then
     if ui.button("Stop", W - 110, 8, 100, 32) then self:stop() end
   else
@@ -176,7 +223,8 @@ function Workspace:draw_status(W, H)
   ui.rect("line", 0, y, W, 1)
   local lim = self.project.data.limits or {}
   local tok = ("%d tokens"):format(self.tokens)
-  if lim.enabled then tok = ("%d / %d tokens"):format(self.tokens, lim.tokens or 8192) end
+  if lim.enabled then tok = ("%d / %d tokens%s"):format(self.tokens, lim.tokens or 8192,
+    self.tokens > (lim.tokens or 8192) and "  (over!)" or "") end
   local left = ("main.lua  ·  %d lines  ·  %s"):format(#self.code.lines, tok)
   if self.tab == "code" and not self.player then
     left = left .. ("  ·  line %d, col %d"):format(self.code.cy, self.code.cx + 1)
@@ -193,8 +241,72 @@ function Workspace:draw_status(W, H)
   end
 end
 
+local function bar(x, y, w, frac, over)
+  ui.rect("bg", x, y, w, 10, 5)
+  ui.rect(over and "bad" or "accent", x, y, math.max(4, math.min(1, frac) * w), 10, 5)
+end
+
+function Workspace:draw_settings(W, H)
+  local cw, ch = 560, 470
+  local x, y = math.floor((W - cw) / 2), math.floor((H - ch) / 2)
+  ui.rect(theme.hex("000000", 0.45), 0, 0, W, H)
+  ui.rect("panel", x, y, cw, ch, 14)
+  ui.border("line", x, y, cw, ch, 14)
+  local f, fb = theme.font("sans", 14), theme.font("bold", 14)
+  ui.text("Project settings", x + 24, y + 20, "text", theme.font("bold", 20))
+  if ui.button("Close", x + cw - 100, y + 18, 76, 30) then self.settings = false end
+  local d = self.project.data
+  d.limits = d.limits or { enabled = false, tokens = 8192 }
+  local lim = d.limits
+
+  -- limits
+  local ly = y + 70
+  ui.text("Limits", x + 24, ly, "accent2", fb)
+  ui.text("A PICO-8-style challenge for your code. Sprites, maps and sound stay unlimited.", x + 24, ly + 22, "dim",
+          theme.font("sans", 12))
+  if ui.button(lim.enabled and "Code limit: ON" or "Code limit: OFF", x + 24, ly + 48, 150, 32,
+      { style = lim.enabled and "accent" or "normal" }) then
+    lim.enabled = not lim.enabled
+    projects.save_data(self.project)
+  end
+  local presets = { 2048, 4096, 8192, 16384, 32768 }
+  for i, n in ipairs(presets) do
+    if ui.button(tostring(n), x + 190 + (i - 1) * 70, ly + 48, 64, 32,
+        { style = lim.tokens == n and "accent" or "normal", font = theme.font("sans", 13) }) then
+      lim.tokens = n
+      projects.save_data(self.project)
+    end
+  end
+  ui.text("tokens (PICO-8 uses 8192)", x + 190, ly + 86, "faint", theme.font("sans", 12))
+
+  -- budget meter
+  local b = self.budget_info or self:budget()
+  local by = ly + 124
+  ui.text("Budget", x + 24, by, "accent2", fb)
+  local rows = {
+    { "Code tokens", self.tokens, lim.enabled and lim.tokens or nil },
+    { "Code characters", b.chars, nil },
+    { "Sprites drawn", b.sprites, b.sprites_max },
+    { "Map tiles placed", b.tiles, nil, b.layers .. " layer(s)" },
+    { "Map objects", b.objects, nil },
+  }
+  for i, r in ipairs(rows) do
+    local ry = by + 30 + (i - 1) * 34
+    ui.text(r[1], x + 24, ry, "text", f)
+    local val = r[3] and ("%d / %d"):format(r[2], r[3]) or tostring(r[2])
+    if r[4] then val = val .. "  ·  " .. r[4] end
+    ui.text(val, x + 200, ry, (r[3] and r[2] > r[3]) and "bad" or "dim", f)
+    if r[3] then bar(x + 380, ry + 5, cw - 404, r[2] / r[3], r[2] > r[3]) end
+  end
+  local sy = by + 30 + #rows * 34 + 6
+  ui.text(("Project files on disk: %.1f KB"):format(b.bytes / 1024), x + 24, sy, "text", f)
+  ui.text(("Screen %dx%d  ·  sprites %dx%d  ·  saved in %s"):format(d.width, d.height, d.sprite_size, d.sprite_size,
+          self.project.dir), x + 24, sy + 24, "faint", theme.font("sans", 12))
+end
+
 function Workspace:draw()
   local W, H = love.graphics.getDimensions()
+  ui.disabled = self.settings and true or false
   ui.rect("bg", 0, 0, W, H)
   local x, y, w, h = 0, TOP, W, H - TOP - STATUS
   if self.player then
@@ -210,6 +322,8 @@ function Workspace:draw()
   end
   self:draw_status(W, H)
   self:draw_topbar(W)
+  ui.disabled = false
+  if self.settings then self:draw_settings(W, H) end
 end
 
 function Workspace:keypressed(key)
@@ -218,6 +332,8 @@ function Workspace:keypressed(key)
     self:play()
   elseif key == "escape" and self.player then
     self:stop()
+  elseif key == "escape" and self.settings then
+    self.settings = false
   elseif ctrl and key == "s" then
     self:save_all()
   elseif ctrl and tonumber(key) and TABS[tonumber(key)] then
