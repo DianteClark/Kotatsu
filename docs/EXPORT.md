@@ -15,6 +15,16 @@ In the Windows download of Kotatsu, **Settings → Export Windows app** makes a 
 `exports/<your-game>-windows/` with `<Your Game>.exe` and the files it needs. Zip that folder and share it;
 players just unzip and double-click. (It uses the plain copy of LÖVE, `love-runtime.exe`, that ships with Kotatsu.)
 
+## 2½. One click: the web (itch.io)
+
+**Settings → Export for the web** makes `exports/<your-game>-web/` (open `index.html` through a web
+server to play) and `exports/<your-game>-web.zip`. On itch.io, make a new project, set *Kind of project*
+to **HTML**, upload the .zip and tick *This file will be played in the browser*. Done!
+
+The first time, Kotatsu downloads LÖVE for browsers ([love.js](https://github.com/Davidobot/love.js),
+MIT licence, about 5 MB) and keeps it, so later exports work offline. Web games use LÖVE 11.4; the few
+things that differ are handled for you. Players click the game once so the browser lets it make sound.
+
 ## 3. Do it by hand (any system)
 
 This uses LÖVE's standard "fusing". You only need the official LÖVE 11.5 download for that system.

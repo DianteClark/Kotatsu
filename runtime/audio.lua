@@ -144,7 +144,7 @@ audio.PRESETS = {
 -- sfx.json: { "sfx": { "0": {...}, "5": {...} } } (only slots that have notes)
 function audio.load_bank(dir, json)
   local bank = {}
-  local raw = love.filesystem.read(dir .. "/sfx.json")
+  local raw = love.filesystem.getInfo(dir .. "/sfx.json") and love.filesystem.read(dir .. "/sfx.json")
   local t = raw and json.decode(raw)
   for k, def in pairs((t and t.sfx) or {}) do
     local n = tonumber(k)

@@ -83,6 +83,18 @@
 - Rules can be **moved up / down** and **copied** (▲ ▼ ❐).
 - New example: **Shmup (code-free)**: a space shooter with waves, shooting and lives, all from blocks.
 
+### Safe and shared (step 8)
+- **Time machine** (Settings, or the command palette): every save keeps a copy of the project (at most
+  every 30 s with Ctrl+S, every 5 minutes when saving by itself; the newest 40 are kept). **Go back to
+  this** restores one, and keeps your current version as a copy first, so nothing is ever lost.
+- **Project as .zip:** the whole project in one file. Drop a project .zip on Kotatsu (home screen or a
+  project) to add it as a new project.
+- **Copy** a project from its card on the home screen.
+- **Export for the web:** a version that plays in a browser, plus a .zip ready for itch.io. Kotatsu
+  downloads LÖVE for browsers (love.js) once. Tested in Chrome with Meadow.
+- Fixed for the web: games no longer stop when an optional file (like sprites.json) is missing.
+- Fixed before it shipped: the time machine could skip the "before going back" copy.
+
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 
 - **Updates inside Kotatsu:** the home screen tells you when a new version is out. **Update now** downloads

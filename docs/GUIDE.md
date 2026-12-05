@@ -227,6 +227,12 @@ with `main.lua` and a starter. Everything is saved as plain files you can open w
 - **UI size:** make everything bigger or smaller (also **Ctrl+=** / **Ctrl+-** anywhere).
 - **Hover** any button for a moment to see what it does.
 - **Updates:** when a new Kotatsu is out, the home screen says so. **Update now**, then **Restart now**.
+- **Oops, I broke it!** Settings → **Time machine** lists a copy from every save. **Go back to this**,
+  and your newer version is kept too, so you can always come back.
+- **Sharing a project** (not just the game): Settings → **Project as .zip**. Your friend drops the .zip
+  onto Kotatsu and it appears on their home screen. **Copy** on a project card makes a copy to experiment in.
+- **Sharing your game on the web:** Settings → **Export for the web**, then upload the .zip to itch.io
+  (see docs/EXPORT.md).
 
 ## 12. Code
 

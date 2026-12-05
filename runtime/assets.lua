@@ -11,6 +11,13 @@
 local json = require("lib.json")
 local assets = {}
 
+-- read a file, or nil if it isn't there. (In browsers, LÖVE stops with an error when a file is missing,
+-- instead of just saying "nothing here", so games always ask first.)
+function assets.read(path)
+  if love.filesystem.getInfo(path) then return love.filesystem.read(path) end
+  return nil
+end
+
 assets.SHEET_SIZE = 256
 assets.MAP_W, assets.MAP_H = 128, 64
 
@@ -36,7 +43,7 @@ end
 
 -- returns flags (sprite number -> bits) and anims (name -> { start, frames, speed })
 function assets.load_sprite_info(dir)
-  local raw = love.filesystem.read(dir .. "/sprites.json")
+  local raw = assets.read(dir .. "/sprites.json")
   local flags, anims = {}, {}
   local t = raw and json.decode(raw)
   if t then
@@ -69,7 +76,7 @@ function assets.new_map(w, h)
 end
 
 function assets.load_map(dir)
-  local raw = love.filesystem.read(dir .. "/map.json")
+  local raw = assets.read(dir .. "/map.json")
   local m = raw and json.decode(raw)
   if not (m and m.width and m.layers and m.layers[1]) then return assets.new_map() end
   for _, layer in ipairs(m.layers) do

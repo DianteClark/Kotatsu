@@ -7,6 +7,7 @@
 --   love . --drop <file>         (with --example) act as if <file> was dragged onto the window
 --   love . --theme <id>          try a colour theme for this run (kotatsu, matcha, midnight, sakura, paper, contrast)
 --   love . --ui-size <n>         try a UI size for this run (1 = normal, 1.5 = half again as big)
+--   love . --export-web <example>   make the web version of an example (downloads love.js once) and quit
 
 -- the downloaded app may have an update waiting: start that instead (see boot.lua)
 if love.filesystem.load("boot.lua")()() then return end
@@ -44,6 +45,8 @@ local TESTS = {
   "tests/test_sprite_editor.lua",
   "tests/test_helpers.lua",
   "tests/test_sound.lua",
+  "tests/test_history.lua",
+  "tests/test_web_export.lua",
 }
 
 local function run_tests()
@@ -66,8 +69,21 @@ function love.load(args)
     if a == "--drop" then opts.drop = args[i + 1] end
     if a == "--theme" then opts.theme = args[i + 1] end
     if a == "--ui-size" then opts.ui_size = tonumber(args[i + 1]) end
+    if a == "--export-web" then opts.export_web = args[i + 1] end
   end
   if opts.test then return run_tests() end
+  if opts.export_web then
+    local web = require("app.web_export")
+    if not web.ready() then
+      local job = web.download()
+      local r
+      repeat love.timer.sleep(0.2); r = web.poll(job) until r ~= nil
+      print("love.js download: " .. tostring(r))
+    end
+    local dir, zipf = web.build(projects.from_example(opts.export_web))
+    print(("web export: %s/%s (and %s)"):format(love.filesystem.getSaveDirectory(), tostring(dir), tostring(zipf)))
+    return love.event.quit()
+  end
   require("ui.theme").apply(projects.settings().theme or "kotatsu")
   require("ui.theme").ui_size = opts.ui_size or projects.settings().ui_size or 1
   if opts.theme then require("ui.theme").apply(opts.theme) end

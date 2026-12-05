@@ -118,7 +118,8 @@ end
 
 -- turn a script file into a function that runs in the game's world (nil if it has a typo)
 function Player:load_script(path)
-  local src = love.filesystem.read(self.project.dir .. "/" .. path)
+  local full = self.project.dir .. "/" .. path
+  local src = love.filesystem.getInfo(full) and love.filesystem.read(full)
   if not src then
     self:fail(("%s: can't find this script"):format(path))
     return nil
@@ -142,7 +143,8 @@ function Player:include(name)
   end
   if self.including[path] then error(("include: %s includes itself (in a loop)"):format(path), 3) end
   self.scripts[path] = true
-  local src = love.filesystem.read(self.project.dir .. "/" .. path)
+  local full = self.project.dir .. "/" .. path
+  local src = love.filesystem.getInfo(full) and love.filesystem.read(full)
   local fn, err = loadstring(pre.process(src), "=game/" .. path)
   if not fn then error(err, 0) end
   setfenv(fn, self.env)

@@ -51,11 +51,11 @@ end
 function love.focus(f) player.focused = f end
 ]]
 
-local function boot_conf(data, id)
+local function boot_conf(data, id, version)
   return ([[
 function love.conf(t)
   t.identity = %q
-  t.version = "11.5"
+  t.version = "]] .. (version or "11.5") .. [["
   t.window.title = %q
   t.window.width = %d
   t.window.height = %d
@@ -66,8 +66,8 @@ end
 ]]):format("kotatsu-" .. id, data.name or id, (data.width or 480) * 2, (data.height or 270) * 2)
 end
 
--- the .love contents for a project, as one string
-function export.build_love(project)
+-- the .love contents for a project, as one string (love_version: which LÖVE it says it's made for)
+function export.build_love(project, love_version)
   local files = {}
   for _, path in ipairs(RUNTIME) do
     local data = love.filesystem.read(path)
@@ -93,7 +93,7 @@ function export.build_love(project)
   walk("")
   files[#files + 1] = { name = "game/project.json", data = json.encode(data, true) }
   files[#files + 1] = { name = "main.lua", data = BOOT_MAIN }
-  files[#files + 1] = { name = "conf.lua", data = boot_conf(project.data, project.id) }
+  files[#files + 1] = { name = "conf.lua", data = boot_conf(project.data, project.id, love_version) }
   return zip.build(files)
 end
 

@@ -21,6 +21,8 @@ local Files = require("app.editors.files")
 local code_tools = require("app.code_tools")
 local recipes = require("app.recipes")
 local DOCS = require("app.api_docs")
+local history = require("app.history")
+local web_export = require("app.web_export")
 local scripts = require("app.scripts")
 
 local Workspace = {}
@@ -334,6 +336,13 @@ function Workspace:commands()
     add("Go to " .. t.label, "Ctrl+" .. i, function(ws) ws:set_tab(t.id) end)
   end
   add("Open settings", "", function(ws) ws.settings = true; ws.budget_info = ws:budget() end)
+  add("Time machine (go back to an earlier version)", "", function(ws) ws:open_time_machine() end)
+  add("Export for the web (itch.io)", "", function(ws) ws:export_web() end)
+  add("Save project as .zip", "", function(ws)
+    ws:save_all(true)
+    local ok, path = pcall(history.export_zip, ws.project)
+    ws:say(ok and ("Saved " .. path) or ("Couldn't: " .. tostring(path)))
+  end)
   add("Export .love file", "", function(ws)
     ws:save_all(true)
     local ok, path = pcall(export.love_file, ws.project)
@@ -386,6 +395,15 @@ end
 function Workspace:filedropped(file)
   local path = file:getFilename()
   local ext = (path:match("%.(%w+)$") or ""):lower()
+  if ext == "zip" then
+    -- someone's project: it becomes a new project (find it on the home screen)
+    file:open("r")
+    local bytes = file:read()
+    file:close()
+    local p, why = history.import_zip(bytes, path:match("[^/\\]+$"))
+    self:say(p and ("Added the project \"" .. (p.data.name or p.id) .. "\": it's on the home screen") or ("Couldn't open it: " .. why))
+    return
+  end
   if SOUND[ext] then
     -- a sound file: copied into sounds/, played in games with sound("name")
     file:open("r")
@@ -462,6 +480,8 @@ function Workspace:save_all(quiet)
   any = self.music:save() or any
   any = self.events:save() or any
   if any and not quiet then self:say("Saved") end
+  -- the time machine keeps a copy (Ctrl+S: at most every 30 s; saving by itself: every 5 minutes)
+  if any then pcall(history.snapshot, self.project, quiet and "auto" or "saved", quiet and history.AUTO_GAP or 30) end
   if any and self.player and self.play_mode == "beside" and not quiet then
     if self.player:reload_code() then self:say("Saved, and your running game picked up the new code") end
   end
@@ -665,6 +685,7 @@ function Workspace:update(dt)
     end
   end
   self:update_gif_job()
+  self:update_web_job()
   -- the map's arrow keys move the map view, but not while the game has the keyboard
   local game_has_keys = self.player and (self.play_mode ~= "beside" or self.player.focused)
   if self.tab == "map" and not game_has_keys then
@@ -868,7 +889,7 @@ end
 function Workspace:draw_settings(W, H)
   -- a bit tighter on small windows so everything fits
   local rowh = H < 640 and 27 or 34
-  local cw, ch = math.min(560, W - 40), 540 - (34 - rowh) * 5
+  local cw, ch = math.min(560, W - 40), 584 - (34 - rowh) * 5
   local x, y = math.floor((W - cw) / 2), math.floor((H - ch) / 2)
   ui.rect(theme.hex("000000", 0.45), 0, 0, W, H)
   ui.rect("panel", x, y, cw, ch, 14)
@@ -943,7 +964,8 @@ function Workspace:draw_settings(W, H)
     end
   end
   if export.windows_available() then
-    if ui.button("Export Windows app", x + 388, ey + 26, 150, 32, { style = "accent" }) then
+    if ui.button("Export Windows app", x + 388, ey + 26, 150, 32, { style = "accent",
+        tip = "A folder with your game's .exe: zip it and share it. Players don't need to install anything." }) then
       self:save_all(true)
       local ok, dir, exe = pcall(export.windows_app, self.project)
       self.exported = ok and ("Made %s/%s. Zip that folder to share it: no install needed."):format(dir, exe)
@@ -956,11 +978,129 @@ function Workspace:draw_settings(W, H)
   end
   ui.text(self.exported or "Makes a .love file with your game and the Kotatsu runtime (no editors).",
           x + 24, ey + 66, self.exported and "good" or "faint", theme.font("sans", 12), "left", cw - 48)
+  -- keeping your work safe
+  local f13 = theme.font("sans", 13)
+  if ui.button("Time machine…", x + 24, ey + 92, 170, 30, { font = f13,
+      tip = "Every save keeps a copy of your project. Go back to any of them." }) then
+    self.settings = false
+    self:open_time_machine()
+  end
+  local web_label = self.web_job and "Getting love.js…" or "Export for the web"
+  if ui.button(web_label, x + 388, ey + 92, 150, 30, { font = f13, style = "accent",
+      tip = "A version that plays in a web browser, with a .zip ready to upload to itch.io. " ..
+            "The first time, Kotatsu downloads LÖVE for browsers (about 5 MB)." }) and not self.web_job then
+    self:export_web()
+  end
+  if ui.button("Project as .zip", x + 206, ey + 92, 170, 30, { font = f13,
+      tip = "The whole project in one file, to send to a friend or keep safe. Drop it on Kotatsu to open it." }) then
+    self:save_all(true)
+    local ok, path = pcall(history.export_zip, self.project)
+    self.exported = ok and ("Saved %s. Drop it on Kotatsu (on any computer) to open it."):format(path) or ("Couldn't make it: " .. tostring(path))
+  end
+end
+
+-- the web version: downloads love.js the first time (in the background), then builds
+function Workspace:export_web()
+  self:save_all(true)
+  if web_export.ready() then
+    local ok, dir, zipf = pcall(web_export.build, self.project)
+    local msg = ok and dir and ("Made %s and %s (upload the .zip to itch.io as an HTML game)."):format(dir, zipf)
+      or ("Web export didn't work: " .. tostring(ok and zipf or dir))
+    self.exported = msg
+    self:say(ok and dir and "Web version ready (see Settings)" or msg)
+  else
+    self.web_job = web_export.download()
+    self:say("Getting LÖVE for browsers (once, about 5 MB)…")
+  end
+end
+
+function Workspace:update_web_job()
+  if not self.web_job then return end
+  local r = web_export.poll(self.web_job)
+  if r == nil then return end
+  self.web_job = nil
+  if r == true then self:export_web() else self.exported = "Web export: " .. r; self:say(self.exported) end
+end
+
+-- the time machine: every saved copy of this project, newest first
+function Workspace:open_time_machine()
+  self:save_all(true)
+  self.timemachine = { list = history.list(self.project), scroll = 0 }
+end
+
+local function when_text(t)
+  local now = os.time()
+  local d = now - t
+  if d < 60 then return "just now" end
+  if d < 3600 then return math.floor(d / 60) .. " min ago" end
+  if os.date("%Y%m%d", t) == os.date("%Y%m%d", now) then return "today " .. os.date("%H:%M", t) end
+  return os.date("%b %d, %H:%M", t)
+end
+
+function Workspace:draw_time_machine(W, H)
+  local tm = self.timemachine
+  local cw, ch = math.min(520, W - 40), math.min(520, H - 40)
+  local x, y = math.floor((W - cw) / 2), math.floor((H - ch) / 2)
+  ui.rect(theme.hex("000000", 0.45), 0, 0, W, H)
+  ui.rect("panel", x, y, cw, ch, 14)
+  ui.border("line", x, y, cw, ch, 14)
+  ui.text("Time machine", x + 24, y + 20, "text", theme.font("bold", 20))
+  ui.text("Each save keeps a copy. Going back keeps your current version too, so nothing is ever lost.",
+          x + 24, y + 52, "dim", theme.font("sans", 12), "left", cw - 48)
+  if ui.button("Close", x + cw - 100, y + 18, 76, 30) then self.timemachine = nil; return end
+  local f = theme.font("sans", 13)
+  local ly, rowh = y + 92, 40
+  local view = ch - 110
+  if ui.inside(x, ly, cw, view) and ui.wheel ~= 0 then tm.scroll = math.max(0, tm.scroll - ui.wheel * rowh) end
+  tm.scroll = math.min(tm.scroll, math.max(0, #tm.list * rowh - view))
+  if #tm.list == 0 then ui.text("No copies yet: they appear when you save (Ctrl+S).", x + 24, ly + 10, "faint", f) end
+  ui.scissor(x, ly, cw, view)
+  ui.clip(x, ly, cw, view)
+  for i, e in ipairs(tm.list) do
+    local ry = ly + (i - 1) * rowh - tm.scroll
+    if ry > ly + view then break end
+    if ry + rowh > ly then
+      ui.rect(i % 2 == 0 and "panel2" or "panel", x + 12, ry, cw - 24, rowh - 4, 6)
+      local label = ({ saved = "saved", auto = "saved by itself", before_going_back = "before going back" })[e.reason] or e.reason
+      ui.text(when_text(e.time), x + 24, ry + 10, "text", f)
+      ui.text(("%s  ·  %.0f KB"):format(label, e.size / 1024), x + 190, ry + 11, "faint", theme.font("sans", 12))
+      if tm.confirm == i then
+        if ui.button("Yes, go back", x + cw - 214, ry + 5, 110, 26, { style = "accent", font = theme.font("sans", 12) }) then
+          history.restore(self.project, e.file)
+          self:reload_everything()
+          self.timemachine = nil
+          self:say("Went back to " .. when_text(e.time) .. ". (Your version from before is in the time machine too.)")
+          ui.clip(); ui.scissor()
+          return
+        end
+        if ui.button("No", x + cw - 98, ry + 5, 70, 26, { font = theme.font("sans", 12) }) then tm.confirm = nil end
+      elseif ui.button("Go back to this", x + cw - 160, ry + 5, 132, 26, { font = theme.font("sans", 12) }) then
+        tm.confirm = i
+      end
+    end
+  end
+  ui.clip()
+  ui.scissor()
+end
+
+-- after going back in time: load every editor again from the files
+function Workspace:reload_everything()
+  self.editors, self.open_tabs, self.token_cache = {}, {}, {}
+  self.code = nil
+  self.files:refresh()
+  self:open_script("main.lua")
+  self.sprites = SpriteEditor.new(self.project)
+  self.map = MapEditor.new(self.project)
+  self.sfx = SfxEditor.new(self.project)
+  self.music = MusicEditor.new(self.project)
+  self.events = EventsEditor.new(self.project, function() self.editors["main.lua"]:load() end)
+  require("runtime.palette").apply(self.project.data.colors)
+  self:count_tokens()
 end
 
 function Workspace:draw()
   local W, H = ui.width(), ui.height()
-  ui.disabled = (self.settings or self.palette.open) and true or false
+  ui.disabled = (self.settings or self.timemachine or self.palette.open) and true or false
   ui.rect("bg", 0, 0, W, H)
   local x, y, w, h = 0, TOP, W, H - TOP - STATUS
   if self.player and self.play_mode ~= "beside" then
@@ -981,6 +1121,7 @@ function Workspace:draw()
   self:draw_topbar(W)
   ui.disabled = false
   if self.settings then self:draw_settings(W, H) end
+  if self.timemachine then self:draw_time_machine(W, H) end
   self.palette:draw(W, H, self)
 end
 
@@ -1036,6 +1177,7 @@ function Workspace:draw_editors(x, y, w, h)
 end
 
 function Workspace:keypressed(key)
+  if self.timemachine and key ~= "escape" then return end
   local ctrl = ui.ctrl()
   local p = self.player
   local beside = p and self.play_mode == "beside"
@@ -1052,6 +1194,8 @@ function Workspace:keypressed(key)
     p.focused = false
   elseif key == "escape" and p and not beside then
     self:stop()
+  elseif key == "escape" and self.timemachine then
+    self.timemachine = nil
   elseif key == "escape" and self.settings then
     self.settings = false
   elseif ctrl and key == "s" then

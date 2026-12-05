@@ -125,7 +125,7 @@ end
 
 function music.load(dir, json)
   local m = music.empty()
-  local raw = love.filesystem.read(dir .. "/music.json")
+  local raw = love.filesystem.getInfo(dir .. "/music.json") and love.filesystem.read(dir .. "/music.json")
   local t = raw and json.decode(raw)
   if t then
     m.bpm = t.bpm or m.bpm

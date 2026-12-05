@@ -5,6 +5,7 @@ local theme = require("ui.theme")
 local projects = require("app.projects")
 local palette = require("runtime.palette")
 local updater = require("app.updater")
+local history = require("app.history")
 
 local Home = {}
 Home.__index = Home
@@ -249,13 +250,18 @@ function Home:draw()
           if ui.button("Keep it", rx + rw - 100, cy + 13, 88, 32, { style = "accent" }) then self.deleting = nil end
         else
           local f = theme.font("bold", 16)
-          local text_w = rw - 44 - (hover and 170 or 0)
+          local text_w = rw - 44 - (hover and 234 or 0)
           ui.text(theme.fit(p.data.name or p.id, f, text_w), rx + 22, cy + 10, "text", f)
           local when = p.modtime > 0 and os.date("%b %d, %H:%M", p.modtime) or ""
           ui.text(theme.fit(("%dx%d · edited %s"):format(p.data.width, p.data.height, when), theme.font("sans", 12), text_w),
                   rx + 22, cy + 33, "dim", theme.font("sans", 12))
           if hover then
             local fs12 = theme.font("sans", 12)
+            if ui.button("Copy", rx + rw - 230, cy + 15, 58, 28, { font = fs12, tip = "Make a copy of this project" }) then
+              local q = history.duplicate(p)
+              self.list = projects.list()
+              self.notice = "Made \"" .. (q.data.name or q.id) .. "\""
+            end
             if ui.button("Rename", rx + rw - 166, cy + 15, 74, 28, { font = fs12 }) then
               self.renaming = { id = p.id, box = { text = p.data.name or p.id } }
               ui.focus = self.renaming.box
@@ -336,6 +342,21 @@ function Home:create()
   self.newbox = nil
   ui.focus = nil
   self:open(p)
+end
+
+-- a project .zip dropped on the home screen becomes a new project
+function Home:filedropped(file)
+  local path = file:getFilename()
+  if not path:lower():match("%.zip$") then
+    self.notice = "Drop a project .zip here to add it (pictures and sounds go into an open project)"
+    return
+  end
+  file:open("r")
+  local bytes = file:read()
+  file:close()
+  local p, why = history.import_zip(bytes, path:match("[^/\\]+$"))
+  self.list = projects.list()
+  self.notice = p and ("Added \"" .. (p.data.name or p.id) .. "\"") or ("Couldn't open it: " .. why)
 end
 
 function Home:keypressed(key)

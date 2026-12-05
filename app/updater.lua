@@ -74,6 +74,10 @@ local function poll(job)
   return nil
 end
 
+-- (shared with the web exporter, which downloads the browser version of LÖVE the same way)
+updater.fetch = start_fetch
+updater.poll = poll
+
 function updater.enabled()
   local s = projects.settings()
   return s.check_updates ~= false
