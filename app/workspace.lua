@@ -12,6 +12,7 @@ local CodeEditor = require("app.editors.code")
 local SpriteEditor = require("app.editors.sprite")
 local MapEditor = require("app.editors.map")
 local SfxEditor = require("app.editors.sfx")
+local MusicEditor = require("app.editors.music")
 
 local Workspace = {}
 Workspace.__index = Workspace
@@ -38,6 +39,7 @@ function Workspace.new(app, project)
   self.sprites = SpriteEditor.new(project)
   self.map = MapEditor.new(project)
   self.sfx = SfxEditor.new(project)
+  self.music = MusicEditor.new(project)
   self.tokens = pre.count_tokens(self.code:text())
   return self
 end
@@ -47,10 +49,11 @@ function Workspace:editor()
   if self.tab == "sprites" then return self.sprites end
   if self.tab == "map" then return self.map end
   if self.tab == "sfx" then return self.sfx end
+  if self.tab == "music" then return self.music end
 end
 
 function Workspace:dirty()
-  return self.code.dirty or self.sprites.dirty or self.map.dirty or self.sfx.dirty
+  return self.code.dirty or self.sprites.dirty or self.map.dirty or self.sfx.dirty or self.music.dirty
 end
 
 function Workspace:save_all(quiet)
@@ -58,10 +61,12 @@ function Workspace:save_all(quiet)
   any = self.sprites:save() or any
   any = self.map:save() or any
   any = self.sfx:save() or any
+  any = self.music:save() or any
   if any and not quiet then self:say("Saved") end
 end
 
 function Workspace:set_tab(id)
+  if self.tab == "music" and id ~= "music" then self.music:stop() end
   if self.tab == "sprites" and id == "map" then self.map:reload_sheet(self.sprites.data) end
   self.tab = id
   self:stop()
@@ -110,6 +115,7 @@ end
 
 function Workspace:play()
   self.settings = false
+  self.music:stop()
   local over = self:over_limit()
   if over then self:say(over); return end
   self:save_all(true)
@@ -323,6 +329,8 @@ function Workspace:draw()
     self.map:draw(x, y, w, h)
   elseif self.tab == "sfx" then
     self.sfx:draw(x, y, w, h)
+  elseif self.tab == "music" then
+    self.music:draw(x, y, w, h)
   else
     self:draw_coming(self.tab, x, y, w, h)
   end

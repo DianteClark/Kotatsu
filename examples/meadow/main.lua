@@ -6,6 +6,7 @@ function _init()
   p = { x = spawn.x, y = spawn.y, dx = 0, dy = 0, face = 1, ground = false }
   coins = objects("coin")
   score = 0
+  music(0)   -- the song from the music tab
 end
 
 -- is there a solid tile (flag 0) at this pixel?

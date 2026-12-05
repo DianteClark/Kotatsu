@@ -7,6 +7,7 @@ local Input = require("runtime.input")
 local font = require("runtime.font")
 local assets = require("runtime.assets")
 local audio = require("runtime.audio")
+local music = require("runtime.music")
 local json = require("lib.json")
 
 local Player = {}
@@ -41,6 +42,7 @@ function Player.new(project)
   self.map = assets.load_map(project.dir)
   self.sfx_bank = audio.load_bank(project.dir, json)
   self.sfx_cache = {}
+  self.music_data = music.load(project.dir, json)
   self.playing = {}
 
   -- start with a clean black screen
@@ -155,6 +157,18 @@ end
 function Player:stop_audio()
   for _, s in ipairs(self.playing) do s:stop() end
   self.playing = {}
+  if self.music_src then self.music_src:stop(); self.music_src = nil end
+end
+
+-- music(n): play the song starting at pattern n, looping. music(-1) stops.
+function Player:play_music(n)
+  if self.music_src then self.music_src:stop(); self.music_src = nil end
+  if n == nil or n < 0 then return end
+  local order = music.song_from(self.music_data, n)
+  local src = love.audio.newSource(music.render(self.music_data, order), "static")
+  src:setLooping(true)
+  src:play()
+  self.music_src = src
 end
 
 function Player:mouse_pos()

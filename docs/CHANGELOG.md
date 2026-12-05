@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0: Milestone 4 (music)
+
+- **Music editor** (Music tab): a piano roll with 16 patterns of 32 steps. Click to add a note, drag right to
+  make it longer, click it again (or right-click) to remove it. You hear each note as you place it.
+- **Instruments:** Lead, Bass, Pad, Pluck, Kick, Snare and Hat (keys 1–7), all built-in, no sound files.
+- **Song row:** add patterns in the order they should play; the song loops. Tempo in bpm.
+- Play a pattern (Space) or the whole song (Shift+Space), with a playhead. Copy/paste patterns, undo/redo.
+- New API: `music(n)`, `music(-1)`.
+- Meadow now has a little looping song.
+
 ## 0.4.0: Milestone 3 (sound effects)
 
 - **SFX editor** (SFX tab): 64 sound slots, 32 notes each. Drag in the big area to draw pitches, drag the

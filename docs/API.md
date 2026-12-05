@@ -1,4 +1,4 @@
-# Kotatsu game API (v0.4)
+# Kotatsu game API (v0.5)
 
 Your game is a `main.lua` with up to three functions. Kotatsu calls them for you:
 
@@ -119,6 +119,8 @@ Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, 
 |---|---|
 | `sfx(n)` | play sound effect `n`. Several can play at once |
 | `sfx(-1)` | stop all sounds |
+| `music([n])` | play your song (Music tab) starting at pattern `n` (default 0), looping |
+| `music(-1)` | stop the music |
 
 ## Debug
 
@@ -127,4 +129,4 @@ Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, 
 
 ## Coming soon
 
-`music` (Milestone 4), palette swapping.
+palette swapping.

@@ -361,7 +361,8 @@ function api.new(player)
   -- sound -------------------------------------------------------------------------
   -- sfx(n) plays sound effect n (made in the SFX tab). sfx(-1) stops all sounds.
   function env.sfx(n) player:play_sfx(n) end
-  function env.music() end    -- coming in Milestone 4
+  -- music(n) plays your song from pattern n (made in the Music tab), looping. music(-1) stops.
+  function env.music(n) player:play_music(n or 0) end
 
   -- debug -------------------------------------------------------------------------
   function env.printh(...)

@@ -3,8 +3,8 @@
 **A cozy all-in-one game workshop.** Code, sprites, maps, sound and music in one small app, built on [LÖVE](https://love2d.org).
 Free and open source, forever.
 
-> Status: **Milestone 3**. Code, sprites (with animations), maps (layers, auto-tiling, objects) and sound effects
-> (built-in synth) all inside Kotatsu, plus an optional PICO-8-style code limit and a budget meter. Music is next.
+> Status: **Milestone 4**. Code, sprites (with animations), maps (layers, auto-tiling, objects), sound effects and
+> music, all inside Kotatsu, plus an optional PICO-8-style code limit and a budget meter.
 
 ## Running it
 
@@ -63,6 +63,7 @@ projects/my-game/sprites.png    your sprite sheet
 projects/my-game/sprites.json   sprite flags
 projects/my-game/map.json       your map
 projects/my-game/sfx.json       your sound effects
+projects/my-game/music.json     your music
 ```
 
 ## Roadmap
@@ -71,7 +72,7 @@ projects/my-game/sfx.json       your sound effects
 1. ✅ Code, sprite and map editors (first usable version), readable game font
 2. ✅ Animations, map layers, auto-tiling, objects, limits and the budget meter
 3. ✅ Sound effects editor with a built-in synth
-4. Music piano roll
+4. ✅ Music piano roll
 5. Code editor grows up (autocomplete, hover docs), plus export
 6. Code-free mode (event blocks that write real Lua you can peek at)
 7. The ultimate guide
