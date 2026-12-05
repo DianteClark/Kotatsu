@@ -14,6 +14,8 @@ local MapEditor = require("app.editors.map")
 local SfxEditor = require("app.editors.sfx")
 local MusicEditor = require("app.editors.music")
 local export = require("app.export")
+local EventsEditor = require("app.editors.events")
+local events = require("app.events")
 
 local Workspace = {}
 Workspace.__index = Workspace
@@ -24,6 +26,7 @@ local TABS = {
   { id = "map", label = "Map" },
   { id = "sfx", label = "SFX" },
   { id = "music", label = "Music" },
+  { id = "events", label = "Events" },
 }
 
 local COMING = {
@@ -36,11 +39,16 @@ function Workspace.new(app, project)
   local self = setmetatable({ app = app, project = project, tab = "code" }, Workspace)
   self.toast, self.toast_t = nil, 0
   self.check_t = 0
+  if project.data.mode == "events" then
+    -- code-free projects: make sure main.lua matches the rules
+    events.save(project.dir, events.load(project.dir))
+  end
   self.code = CodeEditor.new(project.dir .. "/main.lua")
   self.sprites = SpriteEditor.new(project)
   self.map = MapEditor.new(project)
   self.sfx = SfxEditor.new(project)
   self.music = MusicEditor.new(project)
+  self.events = EventsEditor.new(project, function() self.code:load() end)
   self.tokens = pre.count_tokens(self.code:text())
   return self
 end
@@ -51,10 +59,11 @@ function Workspace:editor()
   if self.tab == "map" then return self.map end
   if self.tab == "sfx" then return self.sfx end
   if self.tab == "music" then return self.music end
+  if self.tab == "events" then return self.events end
 end
 
 function Workspace:dirty()
-  return self.code.dirty or self.sprites.dirty or self.map.dirty or self.sfx.dirty or self.music.dirty
+  return self.code.dirty or self.sprites.dirty or self.map.dirty or self.sfx.dirty or self.music.dirty or self.events.dirty
 end
 
 function Workspace:save_all(quiet)
@@ -63,11 +72,14 @@ function Workspace:save_all(quiet)
   any = self.map:save() or any
   any = self.sfx:save() or any
   any = self.music:save() or any
+  any = self.events:save() or any
   if any and not quiet then self:say("Saved") end
 end
 
 function Workspace:set_tab(id)
   if self.tab == "music" and id ~= "music" then self.music:stop() end
+  if id == "events" then self.events:refresh_assets() end
+  if self.tab == "events" and id ~= "events" then self.events:save() end
   if self.tab == "sprites" and id == "map" then self.map:reload_sheet(self.sprites.data) end
   self.tab = id
   self:stop()
@@ -342,7 +354,19 @@ function Workspace:draw()
   if self.player then
     self:draw_game(x, y, w, h)
   elseif self.tab == "code" then
-    self.code:draw(x, y, w, h, self.last_error_line)
+    self.code.readonly = self.project.data.mode == "events"
+    if self.code.readonly then
+      ui.rect("panel2", x, y, w, 40)
+      ui.text("This code is written by the Events tab, so it's read-only here. Read along to see how each block works.",
+              x + 16, y + 12, "text", theme.font("sans", 13))
+      if ui.button("Switch to code", x + w - 160, y + 6, 146, 28, { style = "accent" }) then
+        self.project.data.mode = "code"
+        projects.save_data(self.project)
+      end
+      self.code:draw(x, y + 40, w, h - 40, self.last_error_line)
+    else
+      self.code:draw(x, y, w, h, self.last_error_line)
+    end
   elseif self.tab == "sprites" then
     self.sprites:draw(x, y, w, h)
   elseif self.tab == "map" then
@@ -351,6 +375,8 @@ function Workspace:draw()
     self.sfx:draw(x, y, w, h)
   elseif self.tab == "music" then
     self.music:draw(x, y, w, h)
+  elseif self.tab == "events" then
+    self.events:draw(x, y, w, h, self)
   else
     self:draw_coming(self.tab, x, y, w, h)
   end

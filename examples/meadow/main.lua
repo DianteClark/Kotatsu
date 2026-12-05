@@ -36,7 +36,7 @@ function _update()
   if p.dy < 0 and (solid(p.x + 3, p.y) or solid(p.x + 12, p.y)) then p.dy = 0 end
 
   for c in all(coins) do
-    if abs(c.x - p.x) < 12 and abs(c.y - p.y) < 14 then
+    if abs(c.x - p.x) < 12 and abs(c.y - p.y) < 17 then
       del(coins, c)
       score += 1
     end

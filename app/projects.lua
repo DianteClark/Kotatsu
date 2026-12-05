@@ -11,7 +11,7 @@ local projects = {}
 
 local ROOT = "projects"
 local SETTINGS = "settings.json"
-projects.VERSION = "0.6.0"
+projects.VERSION = "0.7.0"
 
 local TEMPLATE = [[
 -- welcome to kotatsu!

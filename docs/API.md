@@ -1,4 +1,4 @@
-# Kotatsu game API (v0.5)
+# Kotatsu game API (v0.7)
 
 Your game is a `main.lua` with up to three functions. Kotatsu calls them for you:
 

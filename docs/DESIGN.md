@@ -33,6 +33,7 @@ window, offline, lightweight, and 100% free (MIT).
 | Auto-tiling | 4-bit neighbour mask (N1 E2 S4 W8) over 16 consecutive tiles; terrains listed in map.json |
 | Objects | map.json `objects`: { x, y (pixels, tile-snapped), type }. `objects()` returns copies |
 | Limits | Only the code token limit for now (per project). Other areas stay unlimited, as the owner asked |
+| Code-free | project.json `mode = "events"`; events.json holds the rules; main.lua is regenerated on save/open and read-only in the Code tab until "Switch to code" |
 | Export | `.love` zip: runtime/ + lib/json + game/ + a small boot main.lua/conf.lua. Fusing documented in docs/EXPORT.md |
 | Music | music.json: bpm, patterns {s, p, l, i}, song order. Rendered to one looping buffer when `music()` is called |
 | Sound | Synthesized at runtime from note data (22050 Hz mono). sfx.json stores 64 slots × 32 notes {pitch, wave, volume, effect}, speed in 1/120 s like PICO-8. Sound quality needs human ears to judge |
@@ -48,6 +49,12 @@ app/projects.lua        creating, loading, listing projects
 app/editors/code.lua    the code editor
 app/editors/sprite.lua  the sprite editor
 app/editors/map.lua     the map editor
+app/editors/sfx.lua     the sound effects editor
+app/editors/music.lua   the music piano roll
+app/editors/events.lua  the code-free Events tab
+app/events.lua          events.json model + Lua generator
+app/export.lua          .love export
+app/api_docs.lua        help text for autocomplete and hover
 runtime/lexer.lua       lossless Lua tokenizer (used by preprocessor, highlighter, token counter)
 runtime/preprocess.lua  += / != rewriting, PICO-8-style token count
 runtime/api.lua         every function games can call (sandboxed env per run)
@@ -56,6 +63,8 @@ runtime/input.lua       btn/btnp (keyboard + gamepad)
 runtime/palette.lua     colours
 runtime/font.lua        game fonts (Spleen 5x8 default, 3x5 small)
 runtime/assets.lua      load/save sprites.png, sprites.json, map.json (shared by games and editors)
+runtime/audio.lua       sound effect synth
+runtime/music.lua       music renderer and instruments
 ui/                     immediate-mode UI kit + theme
 lib/json.lua            JSON
 tests/                  run with `love . --test`
@@ -76,7 +85,8 @@ The runtime knows nothing about the editors, so it can later be exported on its 
 5. **Code editor grows up + export** ✅: autocomplete, hover help, find; `.love` export (runtime only).
    *Later:* command palette, multi-cursor, one-click standalone apps (needs LÖVE binaries in release builds),
    Android export.
-6. **Code-free mode**: GB Studio-style event blocks that generate readable Lua ("Show me the code")
+6. **Code-free mode** ✅: Events tab (player setup, object looks, WHEN → DO rules) → generated, commented main.lua.
+   *Later:* more triggers/actions (timers, enemies, doors to other maps), community templates.
 7. **The ultimate guide**: Lua from zero, every area of the tool, genre recipes, game-dev craft
 
 ## Testing approach

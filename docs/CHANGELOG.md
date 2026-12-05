@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0: Milestone 6 (code-free mode)
+
+- **Events tab:** make a game without typing. Set the player (look, platformer or top-down movement, speed,
+  jump, camera), how each kind of map object looks, and **WHEN → DO** rules:
+  - WHEN: game starts · player touches *(type)* · button pressed · score reaches
+  - DO: add to score · remove it · play sound · play music · say *(text)* · bounce up · restart game
+- Kotatsu writes real, commented Lua into `main.lua` from your rules. **Show me the code** opens it (read-only
+  while code-free mode is on); **Switch to code** turns it into a normal project you can edit by hand.
+- Any project can turn code-free mode on (your old main.lua is kept as `main.lua.bak`).
+- New example: **Coin Meadow (code-free)**.
+- Touching coins is a little more forgiving (Meadow and code-free games).
+
 ## 0.6.0: Milestone 5 (code editor grows up, and export)
 
 - **Autocomplete:** suggestions pop up as you type (Kotatsu functions first, then Lua words, then names from

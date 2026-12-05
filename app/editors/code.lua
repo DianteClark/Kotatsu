@@ -269,6 +269,7 @@ end
 
 -- keyboard ------------------------------------------------------------------------
 function Code:textinput(t)
+  if self.readonly then return end
   self:push_undo("type")
   self:insert(t)
   self:changed()
@@ -297,6 +298,9 @@ function Code:keypressed(key)
   end
   if key == "f3" or (ctrl and key == "g") then self:find_next(); return end
   if key == "escape" and self.find then self.find = nil; return end
+  -- read-only: allow moving around, selecting and copying, but no edits
+  local nav = { left = 1, right = 1, up = 1, down = 1, home = 1, ["end"] = 1, pageup = 1, pagedown = 1 }
+  if self.readonly and not nav[key] and not (ctrl and (key == "c" or key == "a")) then return end
   local moving = { left = 1, right = 1, up = 1, down = 1, home = 1, ["end"] = 1, pageup = 1, pagedown = 1 }
 
   if moving[key] then

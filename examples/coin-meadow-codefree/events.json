@@ -1,0 +1,64 @@
+{
+  "player": {
+    "look": "walk",
+    "move": "platformer",
+    "speed": 2,
+    "jump": 6,
+    "camera": false
+  },
+  "looks": {
+    "coin": "coin"
+  },
+  "background": 12,
+  "rules": [
+    {
+      "when": "start",
+      "actions": [
+        {
+          "do": "music",
+          "arg": 0
+        },
+        {
+          "do": "say",
+          "arg": "collect all the coins!"
+        }
+      ]
+    },
+    {
+      "when": "touch",
+      "arg": "coin",
+      "actions": [
+        {
+          "do": "remove"
+        },
+        {
+          "do": "score",
+          "arg": 1
+        },
+        {
+          "do": "sfx",
+          "arg": 3
+        }
+      ]
+    },
+    {
+      "when": "score",
+      "arg": 11,
+      "actions": [
+        {
+          "do": "say",
+          "arg": "you got them all!"
+        }
+      ]
+    },
+    {
+      "when": "button",
+      "arg": 5,
+      "actions": [
+        {
+          "do": "restart"
+        }
+      ]
+    }
+  ]
+}

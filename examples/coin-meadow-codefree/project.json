@@ -1,0 +1,14 @@
+{
+  "about": "Made only with the Events tab: no typing. Press 'Show me the code' to see the Lua it writes.",
+  "height": 270,
+  "kotatsu": "0.7.0",
+  "limits": {
+    "enabled": false,
+    "tokens": 8192
+  },
+  "mode": "events",
+  "name": "Coin Meadow (code-free)",
+  "palette": "kotatsu32",
+  "sprite_size": 16,
+  "width": 480
+}
