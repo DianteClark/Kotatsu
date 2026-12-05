@@ -37,7 +37,7 @@ window, offline, lightweight, and 100% free (MIT).
 | Updates | Fused builds run boot.lua first: if `updates/current.txt` names a newer `kotatsu-<v>.love` in the save folder, it's mounted in front of the built-in code and its main.lua runs. `updates/booting` + an error-handler wrapper roll back a version that fails before the home screen. Downloads in a love.thread: urlmon (FFI) on Windows (no console window), curl elsewhere. Checked at most once a day; can be turned off. Only the Kotatsu .love updates; LÖVE itself changes only with a full download |
 | Themes | ui/theme.lua THEMES: every theme fills the same named colours (incl. code colours). Applied in place so cached colour tables follow. Saved in settings.json |
 | Window sizes | Minimum 960×560. Every screen checked at 960×560 and 1920×1080 (tests/ktour.sh). Buttons and text boxes clip/shorten their text |
-| Command palette | Ctrl+Shift+P / F1. Commands are workspace actions plus every editor shortcut (replayed as fake key presses so nothing is duplicated). `:N` = go to line, `@` = functions |
+| Command palette | Ctrl+Shift+P (F1 was moved to the guide in 0.12, since F1 means "help" in most apps). Commands are workspace actions plus every editor shortcut (replayed as fake key presses so nothing is duplicated). `:N` = go to line, `@` = functions |
 | Auto-tiling | 4-bit neighbour mask (N1 E2 S4 W8) over 16 consecutive tiles; terrains listed in map.json |
 | Objects | map.json `objects`: { x, y (pixels, tile-snapped), type }. `objects()` returns copies |
 | Limits | Only the code token limit for now (per project). Other areas stay unlimited, as the owner asked |
@@ -46,6 +46,11 @@ window, offline, lightweight, and 100% free (MIT).
 | Music | music.json: bpm, patterns {s, p, l, i}, song order. Rendered to one looping buffer when `music()` is called |
 | Sound | Synthesized at runtime from note data (22050 Hz mono). sfx.json stores 64 slots × 32 notes {pitch, wave, volume, effect}, speed in 1/120 s like PICO-8. Sound quality needs human ears to judge |
 | License | MIT. Donations maybe later; never paywalled features |
+| In-app guide | app/guide.lua parses docs/GUIDE.md (shipped inside the .love) into chapters of blocks; app/guide_panel.lua draws them with its own word wrap (bold, `code`, links). Emoji are swapped for symbols the UI font has |
+| Lessons | app/lessons.lua: each lesson is a new project with starter code and steps. A step's check runs a fresh Player headless for N frames with pretend button presses (Input.fake) and reads variables / counts screen colours. Every answer is tested to pass its step and all earlier ones |
+| Jam ideas | theme + twist + limit lists in app/guide.lua; project.json `jam = { theme, twist, limit, ends }` shows a countdown in the status bar |
+| Time machine | history/<project id>/<time>-<reason>.zip in the save folder; newest 40 kept; restoring snapshots the current state first |
+| Web export | love.js 11.4.1 (MIT) downloaded once from the npm registry into web-runtime/, unpacked in Lua (gzip + tar). The game is a .love built for "11.4". Runtime never reads a missing file (love.js errors on it) |
 
 ## Architecture
 

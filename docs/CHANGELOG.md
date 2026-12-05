@@ -95,6 +95,19 @@
 - Fixed for the web: games no longer stop when an optional file (like sprites.json) is missing.
 - Fixed before it shipped: the time machine could skip the "before going back" copy.
 
+### Learning (step 9)
+- **The guide is inside Kotatsu now.** Press **F1** (or the **Guide** button) and it opens beside your
+  work: every chapter, searchable, with **Copy** and **Put in my code** on each example.
+  (F1 used to open the command palette; that's **Ctrl+Shift+P**.)
+- **Lessons:** six short, hands-on lessons, from "make the screen blue" to a whole coin-collecting game
+  with a timer. Each one is its own project, so it never touches your games. **Check my work** runs your
+  game for a moment (pressing the buttons for you) and tells you what's missing in plain words.
+  Stuck? Every step has an answer, and your own try is kept in the time machine.
+- **Jam ideas:** spin a random theme, twist and limit (keep the parts you like), pick a timer, and start
+  a jam project. The countdown sits in the status bar.
+- Fixed: a game's picture could be cut off if it was drawn while an editor panel was clipping the screen.
+- When the game runs beside the editors in a small window, its toolbar no longer spills over.
+
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 
 - **Updates inside Kotatsu:** the home screen tells you when a new version is out. **Update now** downloads

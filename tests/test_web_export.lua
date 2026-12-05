@@ -10,6 +10,10 @@ end
 -- (a pretend love.js package, so the test needs no internet)
 local saved_dir = web.DIR
 web.DIR = "web-runtime-test"
+local function clean()
+  for _, f in ipairs(love.filesystem.getDirectoryItems(web.DIR)) do love.filesystem.remove(web.DIR .. "/" .. f) end
+end
+clean()
 check("not ready before", not web.ready())
 check("unpacks the 3 files", web.unpack(love.filesystem.read("tests/fixtures/fake-lovejs.tgz")))
 check("ready after", web.ready())
@@ -28,5 +32,6 @@ local loader = love.filesystem.read(dir .. "/game.js")
 local meta = json.decode(loader:match("loadPackage%((.-)%);"))
 check("loader knows the size", meta and meta.remote_package_size == #data and meta.files[1]["end"] == #data)
 check("made for LÖVE 11.4", data:find('t.version = "11.4"', 1, true) ~= nil)
+clean()
 web.DIR = saved_dir
 return passed, failed

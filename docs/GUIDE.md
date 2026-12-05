@@ -226,6 +226,11 @@ with `main.lua` and a starter. Everything is saved as plain files you can open w
 - **Themes:** the coloured dots at the bottom left of the home screen change Kotatsu's colours.
 - **UI size:** make everything bigger or smaller (also **Ctrl+=** / **Ctrl+-** anywhere).
 - **Hover** any button for a moment to see what it does.
+- **This guide is inside Kotatsu:** press **F1** (or **Guide**, top right) to read it beside your work.
+  Search for a word, and press **Put in my code** under any example to try it.
+- **Lessons** (in the guide): short steps that build a real game, and **Check my work** tells you how
+  you're doing. Each lesson is its own project.
+- **Jam ideas** (in the guide): a random idea when you don't know what to make, with an optional timer.
 - **Updates:** when a new Kotatsu is out, the home screen says so. **Update now**, then **Restart now**.
 - **Oops, I broke it!** Settings → **Time machine** lists a copy from every save. **Go back to this**,
   and your newer version is kept too, so you can always come back.
@@ -266,7 +271,7 @@ Type, select with Shift or the mouse, Ctrl+C/X/V, Ctrl+Z/Y. Lines snap to the ri
 snap back when you press Enter. **Autocomplete** pops up as you type (Tab to accept). **Hover** a function to
 see what it does. **Ctrl+F** finds. **Ctrl+/** comments lines in or out. **Ctrl+D** duplicates a line.
 
-**Can't remember a shortcut? Press Ctrl+Shift+P** (or F1). It's the *command palette*: type a few letters
+**Can't remember a shortcut? Press Ctrl+Shift+P.** It's the *command palette*: type a few letters
 ("exp lov", "flip", "grid") and press Enter. Two tricks: `:30` jumps to line 30, and `@` lists every
 function in your code, so `@draw` takes you straight to `_draw`. It works on every tab.
 

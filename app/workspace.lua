@@ -1,7 +1,7 @@
 -- The workspace: one tab per area of a project, plus Play / Stop.
 --
 -- Ctrl+S saves everything. Pressing Play (or F5) saves first, then runs the game.
--- Ctrl+1..6 switch tabs. Esc stops the game. Ctrl+Shift+P opens the command palette.
+-- Ctrl+1..6 switch tabs. Esc stops the game. Ctrl+Shift+P opens the command palette. F1 opens the guide.
 
 local ui = require("ui.ui")
 local theme = require("ui.theme")
@@ -23,6 +23,7 @@ local recipes = require("app.recipes")
 local DOCS = require("app.api_docs")
 local history = require("app.history")
 local web_export = require("app.web_export")
+local GuidePanel = require("app.guide_panel")
 local scripts = require("app.scripts")
 
 local Workspace = {}
@@ -47,6 +48,10 @@ function Workspace.new(app, project)
   local self = setmetatable({ app = app, project = project, tab = "code" }, Workspace)
   require("runtime.palette").apply(project.data.colors)   -- the project's own colours, if it has them
   self.toast, self.toast_t = nil, 0
+  -- the guide on the right (F1). Lessons open with it showing.
+  self.guide = GuidePanel.new(self)
+  self.show_guide = project.data.lesson ~= nil
+  self.guide_w = { w = 420 }
   self.check_t = 0
   if project.data.mode == "events" then
     -- code-free projects: make sure main.lua matches the rules
@@ -337,6 +342,9 @@ function Workspace:commands()
   end
   add("Open settings", "", function(ws) ws.settings = true; ws.budget_info = ws:budget() end)
   add("Time machine (go back to an earlier version)", "", function(ws) ws:open_time_machine() end)
+  add("Guide: read and search", "F1", function(ws) ws.show_guide = true; ws.guide.page = "read" end)
+  add("Guide: lessons", "", function(ws) ws.show_guide = true; ws.guide.page = "lessons" end)
+  add("Guide: a jam idea", "", function(ws) ws.show_guide = true; ws.guide.page = "jam" end)
   add("Export for the web (itch.io)", "", function(ws) ws:export_web() end)
   add("Save project as .zip", "", function(ws)
     ws:save_all(true)
@@ -449,7 +457,7 @@ end
 
 -- runs before text boxes see the key
 function Workspace:prekey(key)
-  if key == "p" and ui.ctrl() and ui.shift() or key == "f1" then
+  if key == "p" and ui.ctrl() and ui.shift() then
     if self.palette.open then self.palette:close() else self:stop(); self.settings = false; self.palette:show() end
     return true
   end
@@ -707,7 +715,7 @@ function Workspace:draw_topbar(W)
     return
   end
   -- the tabs sit in the middle; the project name gets whatever room is left on the left
-  local right_w = 266   -- (◧ play beside, Settings, Play)
+  local right_w = 340   -- (Guide, ◧ play beside, Settings, Play)
   local tw = math.max(70, math.min(96, math.floor((W - 92 - 120 - right_w) / #TABS)))
   local tx = math.floor((W - tw * #TABS) / 2)
   if tx < 92 + 120 then tx = 92 + 120 end
@@ -728,6 +736,10 @@ function Workspace:draw_topbar(W)
     end
   end
 
+  if ui.button("Guide", W - 328, 8, 66, 32, { style = self.show_guide and "accent" or "ghost",
+      tip = "The guide, lessons and jam ideas (F1)" }) then
+    self.show_guide = not self.show_guide
+  end
   if not self.player and ui.button("◧", W - 254, 8, 32, 32, { style = "ghost",
       tip = "Play beside the editors (Shift+F5): change code, sprites and the map while the game runs" }) then
     self:play("beside")
@@ -764,6 +776,7 @@ function Workspace:draw_play_toolbar(x, y, w)
   local bx = x + 8
   local function btn(label, tip, active, bw)
     bw = bw or (f:getWidth(label) + 20)
+    if bx + bw > x + w - 4 then return false end   -- no room left: leave it out (it's in the shortcuts too)
     local hit = ui.button(label, bx, y + 4, bw, 26, { font = f, tip = tip, style = active and "accent" or "normal" })
     bx = bx + bw + 6
     return hit
@@ -871,6 +884,13 @@ function Workspace:draw_status(W, H)
   ui.text(left, 14, y + 6, "dim", theme.font("sans", 13))
   local right = ("%dx%d  ·  limits %s  ·  Kotatsu %s"):format(self.project.data.width, self.project.data.height,
           lim.enabled and "on" or "off", projects.VERSION)
+  local jam = self.project.data.jam
+  if jam and jam.ends then
+    -- the jam timer
+    local secs = jam.ends - os.time()
+    right = (secs > 0 and ("jam: %d:%02d left"):format(math.floor(secs / 3600), math.floor(secs / 60) % 60)
+      or "jam: time's up! ✦") .. "  ·  " .. right
+  end
   ui.text(right, 0, y + 6, "faint", theme.font("sans", 13), "right", W - 14)
   if self.toast and self.toast_t > 0 then
     local f = theme.font("bold", 13)
@@ -1106,10 +1126,19 @@ function Workspace:draw()
   if self.player and self.play_mode ~= "beside" then
     self:draw_game(x, y, w, h)
   else
+    if self.show_guide then
+      -- the guide sits on the far right
+      local most = math.max(320, math.floor(w * 0.4))
+      self.guide_w.w = math.max(320, math.min(self.guide_w.w, most))
+      local gw = self.guide_w.w
+      self.guide:draw(x + w - gw, y, gw, h)
+      ui.resize_edge(self.guide_w, x + w - gw, y, h, "left", 320, most)
+      w = w - gw
+    end
     if self.player then
       -- the game sits on the right; the editors get the rest
       self.game_w = self.game_w or { w = math.floor(w * 0.42) }
-      self.game_w.w = math.max(320, math.min(self.game_w.w, w - 520))
+      self.game_w.w = math.max(240, math.min(self.game_w.w, w - 520, w - 300))
       local gw = self.game_w.w
       self:draw_game(x + w - gw, y, gw, h)
       ui.resize_edge(self.game_w, x + w - gw, y, h, "left", 320, w - 520)
@@ -1198,6 +1227,8 @@ function Workspace:keypressed(key)
     self.timemachine = nil
   elseif key == "escape" and self.settings then
     self.settings = false
+  elseif key == "f1" then
+    self.show_guide = not self.show_guide
   elseif ctrl and key == "s" then
     self:save_all()
   elseif ctrl and key == "b" and self.tab == "code" then

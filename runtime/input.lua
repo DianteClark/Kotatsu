@@ -35,7 +35,9 @@ end
 function Input:update(enabled)
   for i = 0, 5 do
     local down = false
-    if enabled then
+    if self.fake then
+      down = self.fake[i] == true      -- pretend presses (used by lesson checks and tests)
+    elseif enabled then
       for _, k in ipairs(KEYS[i]) do
         if love.keyboard.isDown(k) then down = true end
       end

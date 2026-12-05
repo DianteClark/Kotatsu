@@ -31,6 +31,8 @@ jobs:
         run: |
           mkdir -p dist
           zip -9 -q -r dist/kotatsu.love . -x '.git/*' '.github/*' 'dist/*' 'docs/*' 'tests/*'
+          zip -9 -q dist/kotatsu.love docs/GUIDE.md   # the guide is read inside the app (F1)
+          unzip -l dist/kotatsu.love docs/GUIDE.md
           ls -la dist
 
       - name: Windows build
