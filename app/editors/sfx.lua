@@ -21,6 +21,8 @@ function Sfx.new(project)
   self.bank = audio.load_bank(project.dir, json)
   self.slot = 0
   self.pen_wave, self.pen_fx, self.pen_vol = 3, 0, 5
+  self.col = 1           -- where notes typed on the keyboard go (1-32)
+  self.octave = 24
   self.undo, self.redo = {}, {}
   self.dirty = false
   return self
@@ -73,6 +75,36 @@ function Sfx:play()
   self.play_start = love.timer.getTime()
 end
 
+-- sound files dropped on the window (sounds/ in the project): play or delete them
+function Sfx:draw_sound_files(x, y, w, h)
+  if h < 50 then return end
+  local f, fb = theme.font("sans", 12), theme.font("bold", 13)
+  ui.text("Sound files", x, y, "text", fb)
+  local dir = self.project.dir .. "/sounds"
+  local files = love.filesystem.getDirectoryItems(dir)
+  table.sort(files)
+  if #files == 0 then
+    ui.text("Drop .wav, .ogg or .mp3 files on the window to add them. Play them with sound(\"name\").",
+            x, y + 22, "faint", f, "left", w)
+    return
+  end
+  local ry = y + 24
+  for _, file in ipairs(files) do
+    if ry + 22 > y + h then break end
+    local name = file:gsub("%.%w+$", "")
+    if ui.button("▶", x, ry, 24, 22, { font = f, tip = "Listen" }) then
+      if self.file_src then self.file_src:stop() end
+      self.file_src = love.audio.newSource(dir .. "/" .. file, "static")
+      self.file_src:play()
+    end
+    ui.text(theme.fit(('sound("%s")'):format(name), theme.font("mono", 12), w - 64), x + 30, ry + 4, "fn", theme.font("mono", 12))
+    if ui.button("x", x + w - 24, ry, 24, 22, { font = f, tip = "Delete " .. file }) then
+      love.filesystem.remove(dir .. "/" .. file)
+    end
+    ry = ry + 26
+  end
+end
+
 function Sfx:keypressed(key)
   if ui.ctrl() then
     if key == "z" then self:restore(self.undo, self.redo)
@@ -84,6 +116,30 @@ function Sfx:keypressed(key)
   if key == "space" then self:play() end
   if key == "[" then self.slot = math.max(0, self.slot - 1) end
   if key == "]" then self.slot = math.min(audio.SLOTS - 1, self.slot + 1) end
+  -- type notes like a tracker: the keyboard is a piano, each note goes in the next column
+  local semi = require("app.editors.music").PIANO[key]
+  if semi then
+    self:push_undo()
+    local def = self:def()
+    local pitch = math.min(63, self.octave + semi)
+    def.notes[self.col] = { pitch, self.pen_wave, self.pen_vol, self.pen_fx }
+    self:changed()
+    -- hear just that note
+    local one = audio.empty()
+    one.speed = 16
+    one.notes[1] = { pitch, self.pen_wave, self.pen_vol, self.pen_fx }
+    love.audio.newSource(audio.render(one), "static"):play()
+    self.col = self.col % audio.NOTES + 1
+  elseif key == "z" then self.octave = math.max(0, self.octave - 12)
+  elseif key == "x" then self.octave = math.min(48, self.octave + 12)
+  elseif key == "left" then self.col = (self.col - 2) % audio.NOTES + 1
+  elseif key == "right" then self.col = self.col % audio.NOTES + 1
+  elseif key == "backspace" or key == "delete" then
+    self:push_undo()
+    if key == "backspace" then self.col = (self.col - 2) % audio.NOTES + 1 end
+    self:def().notes[self.col][3] = 0
+    self:changed()
+  end
 end
 
 -- the rendered waveform, for the little preview at the bottom
@@ -113,6 +169,7 @@ function Sfx:draw(x, y, w, h)
     if has and n ~= self.slot then ui.rect("accent", bx + gs - 7, by + 3, 4, 4, 2) end
   end
   local left = gx + 8 * (gs + 4) + 36  -- (room for the C3..C7 labels)
+  self:draw_sound_files(gx, gy + 8 * (gs + 4) + 16, 8 * (gs + 4), y + h - (gy + 8 * (gs + 4) + 16) - 10)
 
   -- top controls
   local cx, cy = left, y + 12
@@ -187,6 +244,14 @@ function Sfx:draw(x, y, w, h)
     ui.text("C" .. (o + 2), area_x - 26, ly - 7, "faint", theme.font("sans", 11))
   end
   local length = audio.length(def)
+  -- drawing with the mouse also moves the typing column
+  if ui.down and ui.inside(area_x, pitch_y, area_w, pitch_h) then
+    self.col = math.max(1, math.min(audio.NOTES, math.floor((ui.mx - area_x) / col_w) + 1))
+  end
+  -- the column keyboard notes go into
+  ui.rect(theme.a("fn", 0.18), area_x + (self.col - 1) * col_w, pitch_y, col_w, pitch_h)
+  ui.tip("Type notes here with your keyboard: A W S E D F T G Y H U J K (Z / X: octave). Arrows move.",
+         area_x + (self.col - 1) * col_w, pitch_y, col_w, pitch_h)
   for i, n in ipairs(def.notes) do
     local nx = area_x + (i - 1) * col_w
     if i > length then ui.rect(theme.hex("000000", 0.18), nx, pitch_y, col_w, pitch_h) end
@@ -276,6 +341,8 @@ function Sfx:draw(x, y, w, h)
     ui.text("draw some notes, or press a preset", area_x + 12, wy + wh / 2 - 8, "faint", font)
   end
   ui.text("in your game:  sfx(" .. self.slot .. ")", left, y + h - 26 + 4, "faint", theme.font("mono", 12))
+  ui.text(("keyboard: A W S E D F T G Y H U J K type notes  ·  octave %d (Z / X)"):format(math.floor(self.octave / 12) + 2),
+          left + 220, y + h - 26 + 5, "faint", theme.font("sans", 12))
 end
 
 return Sfx

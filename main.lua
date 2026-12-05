@@ -43,6 +43,7 @@ local TESTS = {
   "tests/test_player.lua",
   "tests/test_sprite_editor.lua",
   "tests/test_helpers.lua",
+  "tests/test_sound.lua",
 }
 
 local function run_tests()

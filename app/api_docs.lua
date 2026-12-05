@@ -73,6 +73,8 @@ return {
   tween = { "tween(t, {x = 200}, frames, [ease])", "Slide t's numbers smoothly to new values. ease: \"out\" (default), \"in\", \"inout\", \"linear\", \"bounce\"." },
   fade_out = { "fade_out(frames, [colour])", "Cover the screen with a colour, dissolving pixel by pixel." },
   fade_in = { "fade_in(frames)", "Uncover the screen again after fade_out." },
+  sound = { "sound(name, [loop])", "Play a sound file you dropped into the project: sound(\"splash\"). sound(\"theme\", true) loops it." },
+  stop_sound = { "stop_sound([name])", "Stop a sound file (or all of them)." },
   include = { "include(name)", "Run another script from your project, e.g. include(\"enemies/slime\") runs enemies/slime.lua." },
   printh = { "printh(...)", "Print to the console, for debugging." },
   screen_width = { "screen_width", "The width of the game screen in pixels." },

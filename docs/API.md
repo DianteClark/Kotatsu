@@ -125,6 +125,8 @@ Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, 
 | `sfx(-1)` | stop all sounds |
 | `music([n])` | play your song (Music tab) starting at pattern `n` (default 0), looping |
 | `music(-1)` | stop the music |
+| `sound(name, [loop])` | play a sound file you dropped on the window (in `sounds/`). `sound("theme", true)` loops it |
+| `stop_sound([name])` | stop that sound file, or all of them |
 
 ## Helpers (less typing)
 

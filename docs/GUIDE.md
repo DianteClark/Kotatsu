@@ -306,6 +306,15 @@ Pick tiles on the sheet (drag for a multi-tile stamp) and paint. **B** brush, **
 64 sounds × 32 notes. Drag in the big area for pitch, drag the bottom row for volume, right-drag to silence.
 Choose a **pen wave** and **effect** first. Try the **presets**, then tweak. Space plays. In code: `sfx(3)`.
 
+## 15½. Playing notes with your keyboard
+
+In SFX and Music, the keyboard is a piano: **A W S E D F T G Y H U J K** (the A row is the white keys,
+the row above the black ones). **Z** / **X** move an octave down / up. In Music, turn on **Record** and
+every note you play is written at the blue cursor. Not sure which notes sound good together? The
+**chord** buttons drop in a whole chord; try **C F G C** or **Am F C G** across a pattern.
+
+Got a sound file? Drop a .wav, .ogg or .mp3 on the window and play it with `sound("name")`.
+
 ## 16. Music
 
 A piano roll: click to add notes (drag right for longer), click again to remove. Pick an instrument

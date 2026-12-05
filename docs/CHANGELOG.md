@@ -59,6 +59,19 @@
 - **TV look** (Settings): soft scanlines and darker corners.
 - Bug fixed before it shipped: the colour popup would have painted on the canvas underneath it.
 
+### Sound (step 6)
+- **Keyboard piano** in Music and SFX: A W S E D F T G Y H U J K play notes, Z / X change octave.
+  Music: **Record** writes each note at the blue cursor. SFX: notes go into the highlighted column,
+  tracker-style (arrows move, Backspace clears).
+- **Chord helper:** C, Dm, Em, F, G, Am, G7 buttons drop a whole chord at the cursor.
+- **Select notes** with Shift+drag: arrows move them (Shift: an octave), Delete removes, Ctrl+C / V
+  copy and paste them at the cursor.
+- **Volume per instrument**, and a **loop marker** for songs (an intro that plays once, then the rest loops;
+  games get it too with `music()`).
+- **New effects:** arpeggio (quick chord hops) and echo.
+- **Sound files:** drop .wav / .ogg / .mp3 on the window. They go in the project's sounds/ folder and
+  play with `sound("name")` (`sound("theme", true)` loops; `stop_sound()`). Listed in the SFX tab.
+
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 
 - **Updates inside Kotatsu:** the home screen tells you when a new version is out. **Update now** downloads

@@ -4,6 +4,10 @@
 -- Pick the instrument first: Lead, Bass, Pad, Pluck, or drums (Kick, Snare, Hat).
 -- Space plays the pattern, Shift+Space plays the whole song. Mouse wheel scrolls up and down the keys.
 -- Ctrl+C / Ctrl+V copy and paste a pattern, Ctrl+Z / Ctrl+Y undo and redo.
+-- Play notes on your computer keyboard: A W S E D F T G Y H U J K = one octave (Z / X: lower / higher).
+-- With Record on, each note you play is written at the cursor (the blue line), which then moves on.
+-- Shift+drag selects notes: arrows move them (Shift+up/down = an octave), Delete removes them.
+-- Chord buttons drop a whole chord at the cursor.
 
 local ui = require("ui.ui")
 local theme = require("ui.theme")
@@ -25,7 +29,67 @@ function Music.new(project)
   self.top = 47          -- highest pitch shown
   self.undo, self.redo = {}, {}
   self.dirty = false
+  self.octave = 24       -- the lowest note the computer keyboard plays (C4)
+  self.cursor = 0        -- where recorded notes and chords go
+  self.rec_len = 2       -- how long recorded notes are, in steps
+  self.selected = {}     -- notes picked with Shift+drag
+  self.m.mix = self.m.mix or {}
   return self
+end
+
+-- the computer keyboard as a piano: the A row is the white keys, the row above the black keys
+local PIANO = { a = 0, w = 1, s = 2, e = 3, d = 4, f = 5, t = 6, g = 7, y = 8, h = 9, u = 10, j = 11, k = 12,
+                o = 13, l = 14, p = 15 }
+Music.PIANO = PIANO
+
+-- chords: the notes above the root (in semitones), and where the root sits in the scale of C
+local CHORDS = {
+  { "C", 0, { 0, 4, 7 } }, { "Dm", 2, { 0, 3, 7 } }, { "Em", 4, { 0, 3, 7 } }, { "F", 5, { 0, 4, 7 } },
+  { "G", 7, { 0, 4, 7 } }, { "Am", 9, { 0, 3, 7 } }, { "G7", 7, { 0, 4, 7, 10 } },
+}
+Music.CHORDS = CHORDS
+
+-- put a note at the cursor and move the cursor on (when recording / using chords)
+function Music:place(pitch, len, advance)
+  local notes = self.m.patterns[self.pattern]
+  local idx = self:note_at(self.cursor, pitch)
+  if idx then table.remove(notes, idx) end
+  table.insert(notes, { s = self.cursor, p = math.max(0, math.min(63, pitch)),
+                        l = math.max(1, math.min(music.STEPS - self.cursor, len)), i = self.inst })
+  self.dirty = true
+  if advance then self.cursor = (self.cursor + len) % music.STEPS end
+end
+
+function Music:chord(c)
+  self:push_undo()
+  local root = self.octave + c[2]
+  for _, d in ipairs(c[3]) do self:place(root + d, 4, false) end
+  local tmp = { bpm = self.m.bpm, patterns = { [0] = {} }, song = { 0 } }
+  for _, d in ipairs(c[3]) do table.insert(tmp.patterns[0], { s = 0, p = root + d, l = 3, i = self.inst }) end
+  love.audio.newSource(music.render(tmp, { 0 }), "static"):play()
+  self.cursor = (self.cursor + 4) % music.STEPS
+end
+
+-- move / delete the selected notes
+function Music:move_selected(ds, dp)
+  if not next(self.selected) then return false end
+  self:push_undo()
+  for n in pairs(self.selected) do
+    n.s = math.max(0, math.min(music.STEPS - n.l, n.s + ds))
+    n.p = math.max(0, math.min(63, n.p + dp))
+  end
+  self.dirty = true
+  return true
+end
+
+function Music:delete_selected()
+  if not next(self.selected) then return false end
+  self:push_undo()
+  local notes = self.m.patterns[self.pattern]
+  for i = #notes, 1, -1 do if self.selected[notes[i]] then table.remove(notes, i) end end
+  self.selected = {}
+  self.dirty = true
+  return true
 end
 
 local function copy_notes(list)
@@ -80,14 +144,54 @@ end
 
 function Music:keypressed(key)
   if ui.ctrl() then
-    if key == "z" then self:restore(self.undo, self.redo)
-    elseif key == "y" then self:restore(self.redo, self.undo)
-    elseif key == "c" then self.clip = copy_notes(self.m.patterns[self.pattern])
+    if key == "z" then self.selected = {}; self:restore(self.undo, self.redo)
+    elseif key == "y" then self.selected = {}; self:restore(self.redo, self.undo)
+    elseif key == "c" then
+      -- copy the selected notes, or the whole pattern
+      if next(self.selected) then
+        local list, first = {}, music.STEPS
+        for n in pairs(self.selected) do list[#list + 1] = n; first = math.min(first, n.s) end
+        self.clip = copy_notes(list)
+        for _, n in ipairs(self.clip) do n.s = n.s - first end
+        self.clip.part = true
+      else
+        self.clip = copy_notes(self.m.patterns[self.pattern])
+      end
     elseif key == "v" and self.clip then
-      self:push_undo(); self.m.patterns[self.pattern] = copy_notes(self.clip); self.dirty = true
+      self:push_undo()
+      if self.clip.part then
+        -- a few notes: paste them at the cursor
+        local notes = self.m.patterns[self.pattern]
+        self.selected = {}
+        for _, n in ipairs(self.clip) do
+          local c = { s = n.s + self.cursor, p = n.p, l = n.l, i = n.i }
+          if c.s < music.STEPS then c.l = math.min(c.l, music.STEPS - c.s); table.insert(notes, c); self.selected[c] = true end
+        end
+      else
+        self.m.patterns[self.pattern] = copy_notes(self.clip)
+      end
+      self.dirty = true
     end
     return
   end
+  -- the computer keyboard piano
+  local semi = PIANO[key]
+  if semi then
+    local pitch = self.octave + semi
+    self:preview({ p = pitch, i = self.inst })
+    if self.recording then self:push_undo(); self:place(pitch, self.rec_len, true) end
+    return
+  end
+  if key == "z" then self.octave = math.max(0, self.octave - 12); return end
+  if key == "x" then self.octave = math.min(48, self.octave + 12); return end
+  -- selected notes
+  local big = ui.shift() and 12 or 1
+  if key == "up" and self:move_selected(0, big) then return end
+  if key == "down" and self:move_selected(0, -big) then return end
+  if key == "left" and self:move_selected(-1, 0) then return end
+  if key == "right" and self:move_selected(1, 0) then return end
+  if (key == "delete" or key == "backspace") and self:delete_selected() then return end
+  if key == "escape" then self.selected = {}; return end
   if key == "space" then
     if self.source and self.source:isPlaying() then self:stop()
     elseif ui.shift() then self:play(self.m.song)
@@ -137,6 +241,25 @@ function Music:draw(x, y, w, h)
     self:push_undo(); table.insert(self.m.song, self.pattern); self.dirty = true
   end
   ui.text("click a pattern in the song\nto take it out", lx, ay + 40, "faint", theme.font("sans", 11))
+  -- loop marker: where the song goes back to after the end (slot 1 = the whole song loops)
+  local loop = self.m.loop or 1
+  if loop > #self.m.song then loop = 1 end
+  if #self.m.song > 1 then
+    local ly2 = ay + 76
+    ui.text("loop from slot", lx, ly2 + 5, "dim", theme.font("sans", 12))
+    local f12 = theme.font("sans", 12)
+    if ui.button("-", lx + 96, ly2, 22, 24, { font = f12 }) then self.m.loop = math.max(1, loop - 1); self.dirty = true end
+    ui.text(tostring(loop), lx + 118, ly2 + 5, "text", f12, "center", 26)
+    if ui.button("+", lx + 144, ly2, 22, 24, { font = f12 }) then self.m.loop = math.min(#self.m.song, loop + 1); self.dirty = true end
+    ui.tip("Slots before this one are an intro: they play once, then the song loops from here.", lx, ly2, 170, 24)
+    if self.m.loop == 1 then self.m.loop = nil end
+    -- a little arrow over the slot the loop goes back to
+    if loop > 1 then
+      local bx = lx + ((loop - 1) % 5) * 36
+      local by = sy + 42 + math.floor((loop - 1) / 5) * 34
+      ui.text("↺", bx + 10, by - 14, "accent", theme.font("bold", 12))
+    end
+  end
 
   -- top controls
   local left = lx + 4 * 46 + 20
@@ -163,11 +286,49 @@ function Music:draw(x, y, w, h)
     ix = ix + bw + 4
   end
 
+  -- this instrument's volume in the mix
+  local f12 = theme.font("sans", 12)
+  local vol = self.m.mix[self.inst] or 1
+  if ix + 160 < x + w then
+    ui.text("volume", ix + 8, iy + 6, "dim", f12)
+    if ui.button("-", ix + 56, iy, 22, 26, { font = f12, tip = "Quieter (this instrument only)" }) then
+      self.m.mix[self.inst] = math.max(0, math.floor(vol * 10 - 1 + 0.5) / 10); self.dirty = true
+    end
+    ui.text(math.floor(vol * 100 + 0.5) .. "%", ix + 78, iy + 6, "text", f12, "center", 44)
+    if ui.button("+", ix + 122, iy, 22, 26, { font = f12, tip = "Louder (this instrument only)" }) then
+      self.m.mix[self.inst] = math.min(2, math.floor(vol * 10 + 1 + 0.5) / 10); self.dirty = true
+    end
+  end
+
+  -- playing and writing with the computer keyboard, and chords
+  local ky = y + 82
+  if ui.button(self.recording and "● Recording" or "● Record", left, ky, 100, 26,
+      { font = f12, style = self.recording and "accent" or "normal",
+        tip = "When on, every note you play on the keyboard (A W S E D F T G Y H U J K) is written at the blue cursor" }) then
+    self.recording = not self.recording
+  end
+  ui.text("keys play  ·  octave " .. (math.floor(self.octave / 12) + 2), left + 108, ky + 6, "dim", f12)
+  ui.tip("A W S E D F T G Y H U J K play notes like a piano. Z / X: octave down / up.", left + 108, ky, 130, 26)
+  if ui.button("Z", left + 240, ky, 22, 26, { font = f12, tip = "Octave down (Z)" }) then self.octave = math.max(0, self.octave - 12) end
+  if ui.button("X", left + 264, ky, 22, 26, { font = f12, tip = "Octave up (X)" }) then self.octave = math.min(48, self.octave + 12) end
+  local chx = left + 300
+  ui.text("chords", chx, ky + 6, "dim", f12)
+  chx = chx + 48
+  for _, c in ipairs(CHORDS) do
+    local bw = f12:getWidth(c[1]) + 16
+    if chx + bw > x + w - 10 then break end
+    if ui.button(c[1], chx, ky, bw, 26, { font = f12,
+        tip = c[1] .. " chord: " .. #c[3] .. " notes at the cursor (one beat long). Try C, F, G, C or Am, F, C, G." }) then
+      self:chord(c)
+    end
+    chx = chx + bw + 3
+  end
+
   -- piano roll
   local keys_w = 44
-  local rx, ry = left + keys_w, y + 86
+  local rx, ry = left + keys_w, y + 134
   local rw = x + w - rx - 16
-  local rh = h - 86 - 40
+  local rh = h - 134 - 40
   local step_w = math.floor(rw / music.STEPS)
   rw = step_w * music.STEPS
   local row_h = 14
@@ -192,19 +353,46 @@ function Music:draw(x, y, w, h)
   for s = 0, music.STEPS do
     ui.rect(theme.a("text", s % 4 == 0 and 0.10 or 0.03), rx + s * step_w, ry, 1, rh)
   end
+  -- the cursor: where recorded notes and chords go
+  ui.rect(theme.a("fn", 0.6), rx + self.cursor * step_w, ry, 2, rh)
   for _, n in ipairs(notes) do
     local r = self.top - n.p
     if r >= 0 and r < rows then
       local inst = music.INSTRUMENTS[n.i] or music.INSTRUMENTS[1]
       theme.set(palette.color(inst.color))
       love.graphics.rectangle("fill", rx + n.s * step_w + 1, ry + r * row_h + 1, n.l * step_w - 2, row_h - 2, 3, 3)
+      if self.selected[n] then ui.border("text", rx + n.s * step_w, ry + r * row_h, n.l * step_w, row_h, 3) end
     end
   end
   -- mouse
   local over = ui.inside(rx, ry, rw, rh)
   local step = math.floor((ui.mx - rx) / step_w)
   local pitch = self.top - math.floor((ui.my - ry) / row_h)
+  -- the ruler above the roll: click it to move the cursor
+  ui.rect("panel", rx, ry - 12, rw, 10, 3)
+  ui.rect("fn", rx + self.cursor * step_w, ry - 12, step_w, 10, 3)
+  ui.tip("The cursor: recorded notes and chords go here. Click to move it.", rx, ry - 12, rw, 10)
+  if ui.clicked(rx, ry - 14, rw, 14) then self.cursor = math.max(0, math.min(music.STEPS - 1, math.floor((ui.mx - rx) / step_w))) end
+  -- Shift+drag: pick notes with a box
+  if over and ui.shift() and ui.pressed and not ui.consumed then
+    ui.consumed = true
+    self.box = { s0 = step, p0 = pitch }
+  end
+  if self.box then
+    local s0, s1 = math.min(self.box.s0, step), math.max(self.box.s0, step)
+    local p0, p1 = math.min(self.box.p0, pitch), math.max(self.box.p0, pitch)
+    ui.border("fn", rx + s0 * step_w, ry + (self.top - p1) * row_h, (s1 - s0 + 1) * step_w, (p1 - p0 + 1) * row_h)
+    if not ui.down then
+      self.selected = {}
+      for _, n in ipairs(notes) do
+        if n.p >= p0 and n.p <= p1 and n.s <= s1 and n.s + n.l - 1 >= s0 then self.selected[n] = true end
+      end
+      self.box = nil
+    end
+  end
   if over and ui.clicked(rx, ry, rw, rh) then
+    self.selected = {}
+    self.cursor = math.max(0, math.min(music.STEPS - 1, step))
     self:push_undo()
     local idx = self:note_at(step, pitch)
     if idx then
@@ -250,7 +438,7 @@ end
 
 -- hear a note when you place it
 function Music:preview(n)
-  local tmp = { bpm = self.m.bpm, patterns = { [0] = { { s = 0, p = n.p, l = 2, i = n.i } } }, song = { 0 } }
+  local tmp = { bpm = self.m.bpm, patterns = { [0] = { { s = 0, p = n.p, l = 2, i = n.i } } }, song = { 0 }, mix = self.m.mix }
   local data = music.render(tmp, { 0 })
   local src = love.audio.newSource(data, "static")
   src:play()

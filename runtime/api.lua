@@ -432,6 +432,32 @@ function api.new(player)
   function env.music(n) player:play_music(n or 0) end
 
   -- debug -------------------------------------------------------------------------
+  -- sound files you dropped into the project (sounds/ folder): sound("splash"), sound("theme", true) loops
+  local sound_cache = {}
+  function env.sound(name, loop)
+    local src = sound_cache[name]
+    if not src then
+      local dir = player.project.dir .. "/sounds/"
+      for _, ext in ipairs({ ".ogg", ".wav", ".mp3", ".flac" }) do
+        if love.filesystem.getInfo(dir .. name .. ext) then
+          src = love.audio.newSource(dir .. name .. ext, loop and "stream" or "static")
+          break
+        end
+      end
+      if not src then error("no sound file called '" .. tostring(name) .. "' (drop one on the window)", 2) end
+      sound_cache[name] = src
+    end
+    local s = loop and src or src:clone()
+    s:setLooping(loop and true or false)
+    s:stop()
+    s:play()
+    player.playing[#player.playing + 1] = s
+  end
+  function env.stop_sound(name)
+    if name and sound_cache[name] then sound_cache[name]:stop() return end
+    if not name then for _, s in pairs(sound_cache) do s:stop() end end
+  end
+
   -- include("enemies/slime") runs another script from your project (see Player:include)
   function env.include(name)
     local results = { player:include(name) } -- (not "return player:include()": that would hide the line number)

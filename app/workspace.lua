@@ -370,6 +370,7 @@ end
 -- art files dropped on the window go into the sprite sheet, and stay linked:
 -- save the file again in Aseprite and Kotatsu picks up the change by itself
 local ART = { aseprite = true, ase = true, png = true }
+local SOUND = { wav = true, ogg = true, mp3 = true, flac = true }
 
 function Workspace:link_art(path, at, bytes)
   local d = self.project.data
@@ -385,7 +386,19 @@ end
 function Workspace:filedropped(file)
   local path = file:getFilename()
   local ext = (path:match("%.(%w+)$") or ""):lower()
-  if not ART[ext] then self:say("Kotatsu can import .aseprite, .ase and .png files"); return end
+  if SOUND[ext] then
+    -- a sound file: copied into sounds/, played in games with sound("name")
+    file:open("r")
+    local bytes = file:read()
+    file:close()
+    local name = (path:match("([^/\\]+)%.%w+$") or "sound"):gsub("[^%w_%-]", "_")
+    love.filesystem.createDirectory(self.project.dir .. "/sounds")
+    love.filesystem.write(self.project.dir .. "/sounds/" .. name .. "." .. ext, bytes)
+    if self.tab ~= "sfx" then self:set_tab("sfx") end
+    self:say(('Added %s.%s. In your game: sound("%s")'):format(name, ext, name))
+    return
+  end
+  if not ART[ext] then self:say("Kotatsu can import .aseprite, .ase and .png pictures, and .wav, .ogg, .mp3 sounds"); return end
   if self.player then self:stop() end
   file:open("r")
   local bytes = file:read()

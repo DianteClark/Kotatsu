@@ -207,6 +207,7 @@ end
 
 function Player:update(dt)
   if self.error then return end
+  self:update_music()
   if self.paused then self.acc = 0; return end
   self.acc = math.min(self.acc + dt, 0.25)
   while self.acc >= STEP do
@@ -406,17 +407,36 @@ function Player:stop_audio()
   for _, s in ipairs(self.playing) do s:stop() end
   self.playing = {}
   if self.music_src then self.music_src:stop(); self.music_src = nil end
+  if self.music_intro then self.music_intro:stop(); self.music_intro = nil end
+  self.music_after_intro = nil
 end
 
 -- music(n): play the song starting at pattern n, looping. music(-1) stops.
 function Player:play_music(n)
   if self.music_src then self.music_src:stop(); self.music_src = nil end
+  if self.music_intro then self.music_intro:stop(); self.music_intro = nil end
+  self.music_after_intro = nil
   if n == nil or n < 0 then return end
-  local order = music.song_from(self.music_data, n)
-  local src = love.audio.newSource(music.render(self.music_data, order), "static")
+  -- an intro (if the song has a loop marker) plays once, then the rest loops
+  local intro, loop = music.parts(self.music_data, n)
+  local src = love.audio.newSource(music.render(self.music_data, loop), "static")
   src:setLooping(true)
-  src:play()
+  if intro then
+    self.music_intro = love.audio.newSource(music.render(self.music_data, intro), "static")
+    self.music_intro:play()
+    self.music_after_intro = src
+  else
+    src:play()
+  end
   self.music_src = src
+end
+
+-- (called every frame) start the looping part when the intro has finished
+function Player:update_music()
+  if self.music_intro and not self.music_intro:isPlaying() then
+    self.music_intro = nil
+    if self.music_after_intro then self.music_after_intro:play(); self.music_after_intro = nil end
+  end
 end
 
 function Player:mouse_pos()

@@ -5,7 +5,7 @@
 --   pitch   0-63   (0 = C2, 12 = C3, 24 = C4 ...)
 --   wave    0-5    see WAVES below
 --   volume  0-7    0 = silent (the note is a rest)
---   effect  0-5    see EFFECTS below
+--   effect  0-7    see EFFECTS below
 --   speed   1-64   how long each note lasts, in 1/120ths of a second (like PICO-8)
 
 local audio = {}
@@ -14,7 +14,7 @@ audio.RATE = 22050
 audio.NOTES = 32
 audio.SLOTS = 64
 audio.WAVES = { "sine", "triangle", "saw", "square", "pulse", "noise" }
-audio.EFFECTS = { "none", "slide", "vibrato", "drop", "fade in", "fade out" }
+audio.EFFECTS = { "none", "slide", "vibrato", "drop", "fade in", "fade out", "arpeggio", "echo" }
 
 local TAU = math.pi * 2
 local NOTE_NAMES = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
@@ -62,7 +62,13 @@ function audio.render(def, master)
   local count = audio.length(def)
   local per_note = math.max(1, math.floor(audio.RATE * (def.speed or 16) / 120))
   local total = math.max(1, count * per_note)
-  local data = love.sound.newSoundData(total, audio.RATE, 16, 1)
+  -- echo notes ring on a little after the end
+  local has_echo = false
+  for i = 1, count do if def.notes[i][4] == 7 then has_echo = true end end
+  local echo_gap = math.floor(audio.RATE * 0.11)
+  if has_echo then total = total + echo_gap * 3 end
+  local buf = {}
+  for i = 0, total - 1 do buf[i] = 0 end
   local phase, state = 0, {}
   local prev_freq = nil
   local prev_vol = 0
@@ -77,18 +83,29 @@ function audio.render(def, master)
       local freq = from + (f - from) * t
       if fx == 2 then freq = freq * (1 + 0.025 * math.sin(k / audio.RATE * TAU * 7)) end
       if fx == 3 then freq = freq * (1 - t * 0.9) end
+      -- arpeggio: hop quickly between the note, 4 and 7 semitones up (a chord, the chiptune way)
+      if fx == 6 then freq = freq * 2 ^ (({ 0, 4, 7 })[math.floor(k / audio.RATE * 30) % 3 + 1] / 12) end
       local v = vol
       if fx == 4 then v = vol * t elseif fx == 5 then v = vol * (1 - t) end
       -- smooth the start of each note a little to avoid clicks
       if k < 40 then v = prev_vol + (v - prev_vol) * (k / 40) end
       phase = phase + freq / audio.RATE
       local sample = vol > 0 and wave_sample(w, phase, state) * v * master or 0
-      data:setSample(s, math.max(-1, math.min(1, sample)))
+      buf[s] = buf[s] + sample
+      -- echo: the same sound again, quieter, three times
+      if fx == 7 and sample ~= 0 then
+        for r = 1, 3 do
+          local at = s + echo_gap * r
+          if at < total then buf[at] = buf[at] + sample * (0.45 ^ r) end
+        end
+      end
       s = s + 1
     end
     if vol > 0 then prev_freq = f end
     prev_vol = (fx == 5) and 0 or vol
   end
+  local data = love.sound.newSoundData(total, audio.RATE, 16, 1)
+  for i = 0, total - 1 do data:setSample(i, math.max(-1, math.min(1, buf[i]))) end
   return data
 end
 

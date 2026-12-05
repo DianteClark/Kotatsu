@@ -3,7 +3,9 @@
 -- music.json:
 --   { "bpm": 110,
 --     "patterns": { "0": [ { "s": 0, "p": 24, "l": 2, "i": 1 }, ... ] },   s = step 0-31, p = pitch 0-63,
---     "song": [0, 0, 1, 2] }                                              l = length in steps, i = instrument
+--     "song": [0, 0, 1, 2],                                              l = length in steps, i = instrument
+--     "loop": 2,                       optional: after the end, go back to the 2nd song slot (so slot 1 is an intro)
+--     "mix": { "2": 0.5 } }            optional: volume per instrument (1 = normal)
 -- Each pattern is 32 steps; 4 steps make one beat.
 
 local audio = require("runtime.audio")
@@ -43,8 +45,9 @@ local function osc(w, phase, noise_state)
 end
 
 -- add one note into the buffer (a Lua array of floats)
-local function add_note(buf, start, note, step_len)
+local function add_note(buf, start, note, step_len, mix)
   local inst = music.INSTRUMENTS[note.i] or music.INSTRUMENTS[1]
+  local level = (mix and mix[note.i]) or 1
   local freq = audio.freq(note.p)
   local held = note.l * step_len
   if inst.drum then
@@ -64,7 +67,7 @@ local function add_note(buf, start, note, step_len)
         v = (math.random() * 2 - 1) * env * env * env
       end
       local i = start + k
-      if i <= #buf then buf[i] = buf[i] + v * inst.vol end
+      if i <= #buf then buf[i] = buf[i] + v * inst.vol * level end
     end
     return
   end
@@ -84,7 +87,7 @@ local function add_note(buf, start, note, step_len)
     end
     phase = phase + freq / RATE
     local i = start + k
-    if i <= #buf then buf[i] = buf[i] + osc(inst.wave, phase) * env * inst.vol end
+    if i <= #buf then buf[i] = buf[i] + osc(inst.wave, phase) * env * inst.vol * level end
   end
 end
 
@@ -98,7 +101,7 @@ function music.render(m, order)
   for slot, pnum in ipairs(order) do
     local base = (slot - 1) * pat_samples
     for _, note in ipairs(m.patterns[pnum] or {}) do
-      add_note(buf, base + math.floor(note.s * step_len * RATE) + 1, note, step_len)
+      add_note(buf, base + math.floor(note.s * step_len * RATE) + 1, note, step_len, m.mix)
     end
   end
   local data = love.sound.newSoundData(total, RATE, 16, 1)
@@ -131,6 +134,11 @@ function music.load(dir, json)
       if n then m.patterns[n] = notes end
     end
     if t.song and #t.song > 0 then m.song = t.song end
+    m.loop = t.loop
+    if t.mix then
+      m.mix = {}
+      for k, v in pairs(t.mix) do m.mix[tonumber(k)] = v end
+    end
   end
   return m
 end
@@ -140,7 +148,26 @@ function music.save(dir, json, m)
   for n, notes in pairs(m.patterns) do
     if #notes > 0 then pats[tostring(n)] = notes end
   end
-  love.filesystem.write(dir .. "/music.json", json.encode({ bpm = m.bpm, patterns = pats, song = m.song }))
+  local mix
+  for i, v in pairs(m.mix or {}) do
+    if v ~= 1 then mix = mix or {}; mix[tostring(i)] = v end
+  end
+  love.filesystem.write(dir .. "/music.json", json.encode({ bpm = m.bpm, patterns = pats, song = m.song,
+                                                            loop = m.loop, mix = mix }))
+end
+
+-- the parts of a song: the intro (played once) and the part that loops. Without a loop marker the whole
+-- song loops. start = the pattern to start from (music(n))
+function music.parts(m, start)
+  local order = music.song_from(m, start)
+  local loop = m.loop
+  local song = m.song or { 0 }
+  if not loop or loop <= 1 or loop > #song or (start and start ~= song[1]) then return nil, order end
+  local intro, rest = {}, {}
+  for i = 1, #song do
+    if i < loop then intro[#intro + 1] = song[i] else rest[#rest + 1] = song[i] end
+  end
+  return intro, rest
 end
 
 return music
