@@ -507,6 +507,12 @@ for q in all(parts) do pset(q.x, q.y, q.c) end
 
 Call `boom(x, y, 9)` when something breaks. Add a tiny screen shake: `camera(rnd(4) - 2, rnd(4) - 2)` for a few frames.
 
+## 30½. Recolouring with pal()
+
+One sprite, many colours: `pal(9, 12)` draws every orange (9) pixel as blue (12) until you call `pal()`.
+Great for team colours, a flash when hit (`pal(9, 7)` for a few frames), or a night-time palette.
+`palt(9, true)` hides orange pixels instead.
+
 ## 31. Talking and dialogue boxes
 
 ```lua
@@ -603,7 +609,7 @@ Export a `.love` (Settings), put it on itch.io, show friends. Feedback is fuel. 
 LOOP     _init() once · _update() 60/s · _draw() after updates
 DRAW     cls(c) pset(x,y,c) line(x0,y0,x1,y1,c) rect/rectfill(x0,y0,x1,y1,c) circ/circfill(x,y,r,c)
          print(s,x,y,c) font("small") text_width(s) spr(n,x,y,[w,h],[fx],[fy]) sspr(...)
-         camera(x,y) clip(x,y,w,h) color(c)
+         camera(x,y) clip(x,y,w,h) color(c) pal(a,b) palt(c,true)
 MAP      map([tx,ty],[sx,sy],[tw,th],[flag],[layer]) mget(x,y) mset(x,y,n) fget(n,f) fset(n,f,on)
          objects([kind]) anim(name)
 INPUT    btn(b) btnp(b)  0← 1→ 2↑ 3↓ 4=O(z) 5=X(x)  key(name) mouse()

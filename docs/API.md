@@ -34,6 +34,8 @@ Plain Lua (LuaJIT / Lua 5.1) plus:
 | `spr(n, x, y, [w, h], [flip_x], [flip_y])` | sprite `n` from `sprites.png` (cells are `sprite_size`, default 16) |
 | `sspr(sx, sy, sw, sh, dx, dy, [dw, dh], [flip_x], [flip_y])` | any part of the sheet, stretched |
 | `color(c)` | default colour for the calls above |
+| `pal(a, b)` | draw colour `a` as colour `b` from now on (shapes, text and sprites). `pal()` resets all swaps |
+| `palt(c, [see_through])` | make colour `c` see-through in sprites (default `true`). `palt()` resets |
 | `camera([x, y])` | offset everything drawn after it |
 | `clip([x, y, w, h])` | only draw inside a rectangle |
 | `screen_width`, `screen_height` | the screen size (480 × 270 by default) |
@@ -129,4 +131,4 @@ Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, 
 
 ## Coming soon
 
-palette swapping.
+a "screen palette" (`pal(a, b, 1)` in PICO-8) isn't supported yet.

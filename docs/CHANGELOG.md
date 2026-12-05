@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0: next steps
+
+- **Downloadable apps:** GitHub Actions builds Kotatsu for Windows (`Kotatsu.exe`), macOS (`Kotatsu.app`) and
+  Linux (AppImage) on every push to main, so nobody needs to install LÖVE. Tags `v*` publish a Release.
+- **Palette swapping:** `pal(a, b)` and `palt(c, true)`, like PICO-8, for shapes, text and sprites.
+- **One-click Windows app export** (Settings, in the Windows download): a folder with your game's `.exe`.
+- Tests for export (52 tests in total).
+
 ## 0.8.0: Milestone 7 (the guide)
 
 - **docs/GUIDE.md: The Kotatsu Guide.** Lua from zero (the loop, variables, maths, ifs, loops, tables,

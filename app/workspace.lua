@@ -338,6 +338,14 @@ function Workspace:draw_settings(W, H)
       self.exported = "Export failed: " .. tostring(path)
     end
   end
+  if export.windows_available() then
+    if ui.button("Export Windows app", x + 388, ey + 26, 150, 32, { style = "accent" }) then
+      self:save_all(true)
+      local ok, dir, exe = pcall(export.windows_app, self.project)
+      self.exported = ok and ("Made %s/%s. Zip that folder to share it: no install needed."):format(dir, exe)
+        or ("Export failed: " .. tostring(dir))
+    end
+  end
   if ui.button("Open exports folder", x + 206, ey + 26, 170, 32) then
     love.filesystem.createDirectory("exports")
     projects.open_in_os(love.filesystem.getSaveDirectory() .. "/exports")

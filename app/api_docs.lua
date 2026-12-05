@@ -16,6 +16,8 @@ return {
   font = { "font([\"default\" | \"small\"])", "Switch the text font: readable 5x8 or tiny 3x5." },
   text_width = { "text_width(text)", "How many pixels wide text is with the current font." },
   color = { "color(colour)", "Set the default colour for drawing." },
+  pal = { "pal([a, b])", "Draw colour a as colour b (shapes, text and sprites). pal() resets." },
+  palt = { "palt([c, see_through])", "Make colour c see-through in sprites. palt() resets." },
   camera = { "camera([x, y])", "Shift everything drawn after this. camera() resets." },
   clip = { "clip([x, y, w, h])", "Only draw inside this rectangle. clip() resets." },
   spr = { "spr(n, x, y, [w, h], [flip_x], [flip_y])", "Draw sprite n from your sprite sheet." },

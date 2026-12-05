@@ -15,9 +15,65 @@ function api.new(player)
   local st = { color = 7, camx = 0, camy = 0, curx = 0, cury = 0 }
   local env = {}
 
+  -- palette swaps: drawpal[c] = the colour actually used when you ask for c; hidden[c] = see-through in sprites
+  local drawpal, hidden, pal_active, pal_sent = {}, {}, false, false
+  local function reset_pal()
+    for i = 0, palette.size - 1 do drawpal[i] = i end
+    pal_active, pal_sent = false, false
+  end
+  local function reset_palt()
+    for i = 0, palette.size - 1 do hidden[i] = false end
+    pal_sent = false
+  end
+  reset_pal()
+  reset_palt()
+  local function update_active()
+    pal_active = false
+    for i = 0, palette.size - 1 do
+      if drawpal[i] ~= i or hidden[i] then pal_active = true end
+    end
+    pal_sent = false
+  end
+
   local function setc(c)
     if c ~= nil then st.color = c end
-    g.setColor(palette.color(st.color))
+    local idx = math.floor(tonumber(st.color) or 0) % palette.size
+    g.setColor(palette.color(drawpal[idx]))
+  end
+
+  -- pal(a, b): draw colour a as colour b.  pal(): reset everything.
+  function env.pal(a, b)
+    if a == nil then reset_pal(); return end
+    a = math.floor(a) % palette.size
+    drawpal[a] = math.floor(b or a) % palette.size
+    update_active()
+  end
+
+  -- palt(c, true): colour c becomes see-through in sprites.  palt(): reset.
+  function env.palt(c, see_through)
+    if c == nil then reset_palt(); update_active(); return end
+    if see_through == nil then see_through = true end
+    hidden[math.floor(c) % palette.size] = see_through and true or false
+    update_active()
+  end
+
+  local function sprite_shader_on()
+    if not pal_active then return false end
+    local sh = player.pal_shader
+    if not pal_sent then
+      local from, to, hide = {}, {}, {}
+      for i = 0, palette.size - 1 do
+        from[#from + 1] = palette.rgb[i]
+        to[#to + 1] = palette.rgb[drawpal[i]]
+        hide[#hide + 1] = hidden[i] and 1 or 0
+      end
+      sh:send("pal_from", unpack(from))
+      sh:send("pal_to", unpack(to))
+      sh:send("pal_hide", unpack(hide))
+      pal_sent = true
+    end
+    g.setShader(sh)
+    return true
   end
   local function px(x) return floor(x - st.camx) end
   local function py(y) return floor(y - st.camy) end
@@ -174,7 +230,9 @@ function api.new(player)
     local ox, oy = 0, 0
     if fx then scx = -scx; ox = sw end
     if fy then scy = -scy; oy = sh end
+    local shaded = sprite_shader_on()
     g.draw(sheet, q, px(dx), py(dy), 0, scx, scy, ox, oy)
+    if shaded then g.setShader() end
   end
 
   -- sprite flags: 8 on/off switches per sprite (set them in the sprite editor) -----

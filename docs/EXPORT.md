@@ -9,7 +9,13 @@ folder (**Open exports folder** takes you there). The file contains your game pl
 Anyone with [LÖVE 11.5](https://love2d.org) can run it by double-clicking it, or with `love my-game.love`.
 In the game, **F11** (or Alt+Enter) switches fullscreen and **Esc** quits.
 
-## 2. Make a standalone app (no LÖVE install needed)
+## 2. One click: Windows app (built in, Windows download only)
+
+In the Windows download of Kotatsu, **Settings → Export Windows app** makes a folder
+`exports/<your-game>-windows/` with `<Your Game>.exe` and the files it needs. Zip that folder and share it;
+players just unzip and double-click. (It uses the plain copy of LÖVE, `love-runtime.exe`, that ships with Kotatsu.)
+
+## 3. Do it by hand (any system)
 
 This uses LÖVE's standard "fusing". You only need the official LÖVE 11.5 download for that system.
 
@@ -31,4 +37,4 @@ Ship `my-game.exe` together with all the `.dll` files from the LÖVE folder and 
 
 ## Coming later
 
-One-click standalone apps from inside Kotatsu (needs the LÖVE binaries bundled with Kotatsu's own release builds).
+One-click Mac and Linux apps, and Android.

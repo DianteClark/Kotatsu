@@ -14,6 +14,24 @@ local Player = {}
 Player.__index = Player
 
 local STEP = 1 / 60
+
+-- recolours sprites for pal() / palt(): finds each pixel's palette colour and swaps or hides it
+local PAL_SHADER = [[
+extern vec3 pal_from[32];
+extern vec3 pal_to[32];
+extern float pal_hide[32];
+vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
+  vec4 px = Texel(tex, tc);
+  if (px.a < 0.5) discard;
+  for (int i = 0; i < 32; i++) {
+    if (distance(px.rgb, pal_from[i]) < 0.02) {
+      if (pal_hide[i] > 0.5) discard;
+      return vec4(pal_to[i], 1.0) * color;
+    }
+  }
+  return px * color;
+}
+]]
 local shared_font
 
 function Player.new(project)
@@ -51,6 +69,7 @@ function Player.new(project)
   love.graphics.clear(0, 0, 0, 1)
   love.graphics.pop()
 
+  self.pal_shader = love.graphics.newShader(PAL_SHADER)
   self.env = api.new(self)
   local src = love.filesystem.read(project.dir .. "/main.lua") or ""
   local fn, err = loadstring(pre.process(src), "=main.lua")

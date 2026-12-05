@@ -7,9 +7,21 @@ Free and open source, forever.
 > sprites (with animations), maps (layers, auto-tiling, objects), sound effects and music, all inside Kotatsu,
 > plus a code limit, a budget meter, export to `.love` files, and **[The Kotatsu Guide](docs/GUIDE.md)**.
 
-## Running it
+## Download
 
-1. Install [LÖVE 11.5](https://love2d.org) (release builds will bundle it, so players and makers won't need this step).
+Grab the latest build from **[Releases](https://github.com/DianteClark/Kotatsu/releases)**: no install needed.
+
+| System | File | How to start |
+|---|---|---|
+| Windows | `Kotatsu-windows.zip` | unzip, run `Kotatsu.exe` (right-click its taskbar icon → *Pin to taskbar*) |
+| macOS | `Kotatsu-macos.zip` | unzip, drag `Kotatsu.app` to Applications. The first time, right-click → *Open* (it isn't signed yet) |
+| Linux | `Kotatsu-linux-x86_64.AppImage` | `chmod +x` it, then run it |
+
+Every push to `main` also builds these (see the *Actions* tab → latest run → *Artifacts*).
+
+## Running from source
+
+1. Install [LÖVE 11.5](https://love2d.org).
 2. From this folder run:
 
 ```

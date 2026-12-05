@@ -91,10 +91,12 @@ The runtime knows nothing about the editors, so it can later be exported on its 
 
 ## Next ideas (after the first 7 milestones)
 
-- Sprite layers + `.aseprite` import; palette swapping (`pal`/`palt`)
+- Sprite layers + `.aseprite` import
 - Command palette, multi-cursor, more code-editor polish
-- One-click standalone apps (bundle LÖVE binaries in Kotatsu's own release builds); Android export
-- Release builds of Kotatsu itself (Windows/Mac/Linux) with installers and taskbar-friendly icons
+- ✅ Release builds of Kotatsu itself (GitHub Actions: Windows exe, macOS app, Linux AppImage)
+- ✅ One-click Windows game export (uses love-runtime.exe shipped in the Windows build)
+- ✅ Palette swapping `pal`/`palt` (sprite recolour via shader; no screen palette yet)
+- One-click Mac/Linux game export; Android export; app icon; code-signing for macOS
 - Splore-like browser for sharing projects; more Events triggers and actions
 - Testing on Windows and macOS (so far only Linux has been tested)
 

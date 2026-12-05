@@ -65,8 +65,8 @@ end
 ]]):format("kotatsu-" .. id, data.name or id, (data.width or 480) * 2, (data.height or 270) * 2)
 end
 
--- returns the save-folder path of the new .love file, its size in bytes
-function export.love_file(project)
+-- the .love contents for a project, as one string
+function export.build_love(project)
   local files = {}
   for _, path in ipairs(RUNTIME) do
     local data = love.filesystem.read(path)
@@ -84,11 +84,55 @@ function export.love_file(project)
   files[#files + 1] = { name = "game/project.json", data = json.encode(data, true) }
   files[#files + 1] = { name = "main.lua", data = BOOT_MAIN }
   files[#files + 1] = { name = "conf.lua", data = boot_conf(project.data, project.id) }
+  return zip.build(files)
+end
+
+-- returns the save-folder path of the new .love file, its size in bytes
+function export.love_file(project)
   love.filesystem.createDirectory("exports")
   local out = "exports/" .. project.id .. ".love"
-  local blob = zip.build(files)
+  local blob = export.build_love(project)
   love.filesystem.write(out, blob)
   return out, #blob
+end
+
+-- One-click Windows app. Only works in the Windows download of Kotatsu, which ships a plain copy of LÖVE
+-- (love-runtime.exe) next to Kotatsu.exe. The game .exe is that runtime with the game's .love glued on the end
+-- (LÖVE's standard "fusing"), plus LÖVE's DLLs.
+local WINDOWS_FILES = { "SDL2.dll", "OpenAL32.dll", "love.dll", "lua51.dll", "mpg123.dll", "msvcp120.dll",
+                        "msvcr120.dll", "license.txt" }
+
+function export.windows_available()
+  if not love.filesystem.isFused() or love.system.getOS() ~= "Windows" then return false end
+  local f = io.open(love.filesystem.getSourceBaseDirectory() .. "/love-runtime.exe", "rb")
+  if f then f:close() return true end
+  return false
+end
+
+local function read_real(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local data = f:read("*a")
+  f:close()
+  return data
+end
+
+-- opts.base lets tests point at a fake LÖVE folder
+function export.windows_app(project, opts)
+  opts = opts or {}
+  local base = opts.base or love.filesystem.getSourceBaseDirectory()
+  local runtime = read_real(base .. "/love-runtime.exe")
+  if not runtime then error("love-runtime.exe not found next to Kotatsu.exe") end
+  local name = (project.data.name or project.id):gsub("[^%w%-_ ]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if name == "" then name = project.id end
+  local dir = "exports/" .. project.id .. "-windows"
+  love.filesystem.createDirectory(dir)
+  love.filesystem.write(dir .. "/" .. name .. ".exe", runtime .. export.build_love(project))
+  for _, f in ipairs(WINDOWS_FILES) do
+    local data = read_real(base .. "/" .. f)
+    if data then love.filesystem.write(dir .. "/" .. f, data) end
+  end
+  return dir, name .. ".exe"
 end
 
 return export
