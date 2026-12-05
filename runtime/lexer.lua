@@ -27,7 +27,7 @@ local function long_bracket(src, i)
   local eqs = src:match("^%[(=*)%[", i)
   if not eqs then return nil end
   local close = "]" .. eqs .. "]"
-  local s, e = src:find(close, i + #eqs + 2, true)
+  local _, e = src:find(close, i + #eqs + 2, true)
   return (e or #src) + 1
 end
 

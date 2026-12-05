@@ -39,7 +39,17 @@ jobs:
           src=$(find love-win -maxdepth 1 -mindepth 1 -type d | head -1)
           mkdir -p Kotatsu
           cp "$src"/*.dll "$src"/license.txt Kotatsu/
-          cat "$src/love.exe" dist/kotatsu.love > Kotatsu/Kotatsu.exe
+          # give Kotatsu.exe its own icon (rcedit, run with Wine). If that fails, the exe keeps LÖVE's icon.
+          cp "$src/love.exe" kotatsu-base.exe
+          (
+            set -e
+            sudo apt-get install -y -qq wine64 wine > /dev/null
+            W=$(command -v wine64 || command -v wine)
+            curl -sSfL -o rcedit.exe "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe"
+            WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" "$W" rcedit.exe kotatsu-base.exe --set-icon assets/icon.ico \
+              --set-version-string ProductName Kotatsu --set-version-string FileDescription Kotatsu
+          ) || { echo "icon step failed, keeping LÖVE's icon"; cp "$src/love.exe" kotatsu-base.exe; }
+          cat kotatsu-base.exe dist/kotatsu.love > Kotatsu/Kotatsu.exe
           # a plain copy of LÖVE, used by Kotatsu's one-click "Export Windows app"
           cp "$src/love.exe" Kotatsu/love-runtime.exe
           cp LICENSE Kotatsu/LICENSE-Kotatsu.txt
@@ -53,12 +63,15 @@ jobs:
           unzip -q love-mac.zip -d love-mac
           mv love-mac/love.app love-mac/Kotatsu.app
           cp dist/kotatsu.love love-mac/Kotatsu.app/Contents/Resources/
+          cp assets/icon.icns love-mac/Kotatsu.app/Contents/Resources/Kotatsu.icns
           python3 - <<'PY'
           import plistlib
           p = "love-mac/Kotatsu.app/Contents/Info.plist"
           with open(p, "rb") as f: d = plistlib.load(f)
           d["CFBundleIdentifier"] = "com.dianteclark.kotatsu"
           d["CFBundleName"] = "Kotatsu"
+          d["CFBundleIconFile"] = "Kotatsu"
+          d.pop("CFBundleIconName", None)   # (otherwise macOS uses LÖVE's icon from Assets.car)
           d.pop("UTExportedTypeDeclarations", None)
           with open(p, "wb") as f: plistlib.dump(d, f)
           PY
@@ -73,6 +86,12 @@ jobs:
           cat squashfs-root/bin/love dist/kotatsu.love > squashfs-root/bin/love-fused
           mv squashfs-root/bin/love-fused squashfs-root/bin/love
           chmod +x squashfs-root/bin/love
+          # Kotatsu's name and icon instead of LÖVE's
+          desk=$(ls squashfs-root/*.desktop | head -1)
+          sed -i -e 's/^Name=.*/Name=Kotatsu/' -e 's/^Icon=.*/Icon=kotatsu/' -e 's/^Comment=.*/Comment=A cozy all-in-one game workshop/' "$desk"
+          rm -f squashfs-root/.DirIcon
+          cp assets/icon.png squashfs-root/kotatsu.png
+          cp assets/icon.png squashfs-root/.DirIcon
           curl -sSfL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
           chmod +x appimagetool
           ARCH=x86_64 ./appimagetool --appimage-extract-and-run squashfs-root dist/Kotatsu-linux-x86_64.AppImage

@@ -70,6 +70,24 @@ function theme.apply(id)
 end
 theme.apply("kotatsu")
 
+-- UI size: 1 = normal. The window must still fit at least 960x560 "UI units", so on a small window
+-- a big setting gets limited (it goes back up when the window is bigger).
+theme.ui_size = 1
+function theme.apply_ui_size(window_w, window_h)
+  local ui = require("ui.ui")
+  local s = math.max(0.75, math.min(theme.ui_size, window_w / 960, window_h / 560))
+  s = math.floor(s * 20 + 0.001) / 20   -- (round down, so the window always keeps its minimum room)
+  if s ~= ui.scale then ui.scale, theme.dpi = s, s end
+end
+
+function theme.set_ui_size(size)
+  theme.ui_size = math.max(0.75, math.min(2, size))
+  local projects = require("app.projects")
+  local st = projects.settings()
+  st.ui_size = theme.ui_size
+  projects.save_settings(st)
+end
+
 -- pick a theme and remember it for next time
 function theme.choose(id)
   theme.apply(id)
@@ -92,10 +110,12 @@ local files = {
   mono = "assets/fonts/DejaVuSansMono.ttf",
 }
 
+-- fonts are made at the real pixel size for the current UI size, so text stays crisp when it's scaled
+theme.dpi = 1
 function theme.font(kind, size)
-  local key = kind .. size
+  local key = kind .. size .. "@" .. theme.dpi
   if not cache[key] then
-    cache[key] = love.graphics.newFont(files[kind], size)
+    cache[key] = love.graphics.newFont(files[kind], size, "normal", theme.dpi)
   end
   return cache[key]
 end

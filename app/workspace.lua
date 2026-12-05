@@ -49,6 +49,7 @@ function Workspace.new(app, project)
   -- every script gets its own editor (made when you first open it); self.code is the one on screen
   self.editors = {}
   self.show_files = true
+  self.files_w = { w = Files.WIDTH }
   self.files = Files.new(project.dir, {
     before = function() self:save_all(true) end,
     open = function(path) self:open_script(path) end,
@@ -241,6 +242,9 @@ function Workspace:commands()
   end)
   add("Open project folder", "", function(ws) projects.open_in_os(love.filesystem.getSaveDirectory() .. "/" .. ws.project.dir) end)
   add("Back to home screen", "", function(ws) ws:save_all(true); ws.app:go_home() end)
+  add("UI bigger", "Ctrl+=", function() theme.set_ui_size(math.floor((theme.ui_size + 0.1) * 10 + 0.5) / 10) end)
+  add("UI smaller", "Ctrl+-", function() theme.set_ui_size(math.floor((theme.ui_size - 0.1) * 10 + 0.5) / 10) end)
+  add("UI normal size", "", function() theme.set_ui_size(1) end)
   for _, t in ipairs(theme.THEMES) do
     add("Theme: " .. t.name, theme.current == t.id and "now" or "", function() theme.choose(t.id) end)
   end
@@ -436,7 +440,7 @@ end
 function Workspace:draw_topbar(W)
   ui.rect("panel", 0, 0, W, TOP)
   ui.rect("line", 0, TOP - 1, W, 1)
-  if ui.button("Home", 10, 8, 70, 32, { style = "ghost" }) then
+  if ui.button("Home", 10, 8, 70, 32, { style = "ghost", tip = "Back to your projects (saves first)" }) then
     self:save_all(true)
     self.app:go_home()
     return
@@ -456,19 +460,21 @@ function Workspace:draw_topbar(W)
   end
 
   for i, t in ipairs(TABS) do
-    if ui.button(t.label, tx + (i - 1) * tw, 0, tw, TOP, { style = "tab", active = self.tab == t.id and not self.player }) then
+    if ui.button(t.label, tx + (i - 1) * tw, 0, tw, TOP, { style = "tab", active = self.tab == t.id and not self.player,
+        tip = t.label .. " (Ctrl+" .. i .. ")" }) then
       self:set_tab(t.id)
     end
   end
 
-  if ui.button("Settings", W - 220, 8, 100, 32, { style = self.settings and "accent" or "ghost" }) then
+  if ui.button("Settings", W - 220, 8, 100, 32, { style = self.settings and "accent" or "ghost",
+      tip = "Code limit, budget meter and exporting your game" }) then
     self.settings = not self.settings
     if self.settings then self.budget_info = self:budget() end
   end
   if self.player then
     if ui.button("Stop", W - 110, 8, 100, 32) then self:stop() end
   else
-    if ui.button("Play", W - 110, 8, 100, 32, { style = "accent" }) then self:play() end
+    if ui.button("Play", W - 110, 8, 100, 32, { style = "accent", tip = "Save and run your game (F5). Esc stops it." }) then self:play() end
   end
 end
 
@@ -630,7 +636,7 @@ function Workspace:draw_settings(W, H)
 end
 
 function Workspace:draw()
-  local W, H = love.graphics.getDimensions()
+  local W, H = ui.width(), ui.height()
   ui.disabled = (self.settings or self.palette.open) and true or false
   ui.rect("bg", 0, 0, W, H)
   local x, y, w, h = 0, TOP, W, H - TOP - STATUS
@@ -639,8 +645,17 @@ function Workspace:draw()
   elseif self.tab == "code" then
     -- the script list on the left (Ctrl+B hides it)
     if self.show_files then
-      self.files:draw(x, y, Files.WIDTH, h, self.code.name)
-      x, w = x + Files.WIDTH, w - Files.WIDTH
+      local fw = self.files_w.w
+      self.files:draw(x, y, fw, h, self.code.name)
+      if ui.collapse_button(false, x + fw - 28, y + 6, true, "Hide the script list (Ctrl+B)") then self.show_files = false end
+      ui.resize_edge(self.files_w, x + fw, y, h, "right", 170, math.min(420, w * 0.4))
+      x, w = x + fw, w - fw
+    else
+      -- folded away: a thin strip with a » to bring it back
+      ui.rect("panel", x, y, 26, h)
+      ui.rect("line", x + 25, y, 1, h)
+      if ui.collapse_button(true, x + 2, y + 6, true, "Show the script list (Ctrl+B)") then self.show_files = true end
+      x, w = x + 26, w - 26
     end
     local err_line = self.last_error and self.last_error.file == self.code.name and self.last_error.line or nil
     self.code.readonly = self.project.data.mode == "events" and self.code.name == "main.lua"

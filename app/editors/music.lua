@@ -177,7 +177,7 @@ function Music:draw(x, y, w, h)
     self.top = math.max(rows - 1, math.min(63, self.top + (ui.wheel > 0 and 3 or -3)))
   end
   self.top = math.max(rows - 1, math.min(63, self.top))
-  love.graphics.setScissor(left, ry, rw + keys_w, rh)
+  ui.scissor(left, ry, rw + keys_w, rh)
   for r = 0, rows - 1 do
     local p = self.top - r
     local yy = ry + r * row_h
@@ -241,7 +241,7 @@ function Music:draw(x, y, w, h)
       ui.rect("text", rx + within * step_w, ry, 2, rh)
     end
   end
-  love.graphics.setScissor()
+  ui.scissor()
   local fs = theme.font("sans", 12)
   ui.text(theme.fit(("pattern %d  ·  %d notes  ·  space: play pattern  ·  shift+space: play song  ·  1-7: instrument"):format(
     self.pattern, #notes), fs, x + w - 220 - left), left, ry + rh + 10, "faint", fs)

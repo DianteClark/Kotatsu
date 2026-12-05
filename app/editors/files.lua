@@ -11,7 +11,7 @@ local scripts = require("app.scripts")
 local Files = {}
 Files.__index = Files
 
-Files.WIDTH = 220
+Files.WIDTH = 240
 local ROW = 24
 
 -- hooks: before() (save everything first), open(path), moved(map of old -> new), removed(list), is_dirty(path), say(msg)
@@ -102,8 +102,9 @@ function Files:draw(x, y, w, h, open_path)
   ui.rect("line", x + w - 1, y, 1, h)
   local f, fs = theme.font("sans", 13), theme.font("sans", 11)
   ui.text("SCRIPTS", x + 12, y + 10, "faint", theme.font("bold", 11))
-  if ui.button("+ Script", x + w - 140, y + 6, 64, 22, { font = fs }) then self:start("file") end
-  if ui.button("+ Folder", x + w - 72, y + 6, 62, 22, { font = fs }) then self:start("folder") end
+  -- (the right 30 pixels of the header are kept for the « button that folds this list away)
+  if ui.button("+ Script", x + w - 166, y + 6, 64, 22, { font = fs, tip = "Make a new script (in the folder you picked)" }) then self:start("file") end
+  if ui.button("+ Folder", x + w - 98, y + 6, 62, 22, { font = fs, tip = "Make a new folder to keep scripts tidy" }) then self:start("folder") end
 
   -- the list (scrolls with the wheel)
   local top, bottom = y + 36, y + h - (self.sel and self.sel ~= "main.lua" and 80 or 46)
@@ -111,7 +112,7 @@ function Files:draw(x, y, w, h, open_path)
   local shown = {}
   for _, e in ipairs(self.list) do if not self:hidden(e) then shown[#shown + 1] = e end end
   self.scroll = math.max(0, math.min(self.scroll, #shown * ROW - (bottom - top)))
-  love.graphics.setScissor(x, top, w, bottom - top)
+  ui.scissor(x, top, w, bottom - top)
   ui.clip(x, top, w, bottom - top)
   for i, e in ipairs(shown) do
     local ry = top + (i - 1) * ROW - self.scroll
@@ -141,7 +142,7 @@ function Files:draw(x, y, w, h, open_path)
       if e.folder then self.closed[e.path] = not self.closed[e.path] else self.hooks.open(e.path) end
     end
   end
-  love.graphics.setScissor()
+  ui.scissor()
   ui.clip()
 
   -- bottom: a name box while making / renaming, or Rename / Delete for the picked thing

@@ -19,7 +19,7 @@ check("frame 2 (compressed) moved right", is_red(hero.frames[2].image:getPixel(6
 check("frame 3 (linked) = frame 1", is_red(hero.frames[3].image:getPixel(2, 2)))
 
 local big = aseprite.read(love.filesystem.read("tests/fixtures/big.aseprite"))
-local r, g, b = big.frames[1].image:getPixel(0, 0)
+local _, g, b = big.frames[1].image:getPixel(0, 0)
 check("indexed colours", big.width == 32 and math.abs(b - 1) < 0.01 and math.abs(g - 173 / 255) < 0.01)
 check("indexed see-through", select(4, big.frames[1].image:getPixel(0, 12)) == 0)
 check("not an aseprite file", not pcall(aseprite.read, "hello there, definitely not a picture"))
@@ -34,7 +34,7 @@ local a = ed.anims.walk
 check("tag became an animation", a and a.start == 40 and a.frames == 3 and a.speed == 8)
 local ox, oy = ed:origin(41)
 local c8 = palette.rgb[8]
-local pr, pg, pb = ed.data:getPixel(ox + 3, oy + 2)
+local pr, pg = ed.data:getPixel(ox + 3, oy + 2)
 check("pixels landed in sprite 41 as palette red", math.abs(pr - c8[1]) < 0.01 and math.abs(pg - c8[2]) < 0.01)
 
 local msg2, info = ed:import_art(love.filesystem.read("tests/fixtures/big.aseprite"), "big.aseprite", { at = 50 })

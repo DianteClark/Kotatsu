@@ -17,12 +17,12 @@ local Map = {}
 Map.__index = Map
 
 local TOOLS = {
-  { id = "brush", key = "b", label = "Brush" },
-  { id = "eraser", key = "e", label = "Eraser" },
-  { id = "fill", key = "g", label = "Fill" },
-  { id = "rect", key = "r", label = "Rect" },
-  { id = "terrain", key = "t", label = "Terrain" },
-  { id = "object", key = "j", label = "Object" },
+  { id = "brush", key = "b", label = "Brush", tip = "Paint the picked tile(s) (B). Drag on the sheet to pick a big stamp." },
+  { id = "eraser", key = "e", label = "Eraser", tip = "Clear tiles (E)" },
+  { id = "fill", key = "g", label = "Fill", tip = "Fill an area with the picked tile (G)" },
+  { id = "rect", key = "r", label = "Rect", tip = "Drag to fill a box with the picked tile (R)" },
+  { id = "terrain", key = "t", label = "Terrain", tip = "Paint auto-tiling ground that joins up by itself (T). Right-click erases." },
+  { id = "object", key = "j", label = "Object", tip = "Place things your code can find with objects(\"type\") (J). Right-click removes." },
 }
 
 function Map.new(project)
@@ -54,6 +54,7 @@ function Map:reload_sheet(data)
     self.sheet = love.graphics.newImage(data)
     self.sheet:setFilter("nearest", "nearest")
   end
+  self.sheet_data, self.tile_colours, self.mini_t = data, nil, 0
   self.cols = math.floor(self.sheet:getWidth() / self.size)
   self.quads = {}
 end
@@ -108,13 +109,146 @@ function Map:push_undo()
   self.redo = {}
 end
 
+-- the whole map (every layer and its size), for undoing a resize
+function Map:full_state()
+  local layers = {}
+  for i, l in ipairs(self.map.layers) do layers[i] = { name = l.name, tiles = copy(l.tiles) } end
+  return { full = true, width = self.map.width, height = self.map.height, layers = layers,
+           objects = copy_objects(self.map.objects) }
+end
+
 function Map:restore(from, to)
   local s = table.remove(from)
   if not s then return end
-  to[#to + 1] = self:state()
-  if self.map.layers[s.layer] then self.map.layers[s.layer].tiles = s.tiles end
+  to[#to + 1] = s.full and self:full_state() or self:state()
+  if s.full then
+    self.map.width, self.map.height, self.map.layers = s.width, s.height, s.layers
+    self.layer = math.min(self.layer, #s.layers)
+  elseif self.map.layers[s.layer] then
+    self.map.layers[s.layer].tiles = s.tiles
+  end
   self.map.objects = s.objects
   self.dirty = true
+end
+
+-- make the map bigger or smaller (tiles keep their place from the top-left; things outside are dropped)
+function Map:resize(nw, nh)
+  nw, nh = math.max(8, math.min(1024, nw)), math.max(8, math.min(1024, nh))
+  if nw == self.map.width and nh == self.map.height then return end
+  self.undo[#self.undo + 1] = self:full_state()
+  self.redo = {}
+  local ow = self.map.width
+  for _, l in ipairs(self.map.layers) do
+    local t = {}
+    for ty = 0, nh - 1 do
+      for tx = 0, nw - 1 do
+        local v = 0
+        if tx < ow and ty < self.map.height then v = l.tiles[ty * ow + tx + 1] or 0 end
+        t[ty * nw + tx + 1] = v
+      end
+    end
+    l.tiles = t
+  end
+  local keep = {}
+  for _, o in ipairs(self.map.objects) do
+    if o.x < nw * self.size and o.y < nh * self.size then keep[#keep + 1] = o end
+  end
+  self.map.objects = keep
+  self.map.width, self.map.height = nw, nh
+  self.dirty = true
+end
+
+-- zoom steps: from a quarter size (see a whole big map) up to six times bigger
+local ZOOMS = { 0.25, 0.5, 1, 2, 3, 4, 6 }
+
+function Map:zoom_by(dir, cx, cy)
+  -- cx, cy: the point on screen that should stay still while zooming (the mouse, or the view's middle)
+  local i = 1
+  for k, z in ipairs(ZOOMS) do if z <= self.zoom + 0.001 then i = k end end
+  local nz = ZOOMS[math.max(1, math.min(#ZOOMS, i + dir))]
+  local v = self.view
+  local wx, wy = self.camx + (cx - v.x) / self.zoom, self.camy + (cy - v.y) / self.zoom
+  self.zoom = nz
+  self.camx, self.camy = wx - (cx - v.x) / self.zoom, wy - (cy - v.y) / self.zoom
+end
+
+-- pick the biggest zoom that shows the whole map, and centre it
+function Map:fit()
+  local v = self.view
+  local mw, mh = self.map.width * self.size, self.map.height * self.size
+  self.zoom = ZOOMS[1]
+  for _, z in ipairs(ZOOMS) do if mw * z <= v.w - 40 and mh * z <= v.h - 40 then self.zoom = z end end
+  self.camx = (mw - v.w / self.zoom) / 2
+  self.camy = (mh - v.h / self.zoom) / 2
+end
+
+-- keep the map from getting lost off-screen: at least a bit of it always stays in view
+function Map:clamp_camera()
+  local v = self.view
+  local mw, mh = self.map.width * self.size, self.map.height * self.size
+  local vw, vh = v.w / self.zoom, v.h / self.zoom
+  local margin = 120 / self.zoom
+  self.camx = math.max(-vw + margin, math.min(mw - margin, self.camx))
+  self.camy = math.max(-vh + margin, math.min(mh - margin, self.camy))
+end
+
+-- a tiny picture of the whole map: one pixel per tile, coloured like the tile's sprite
+function Map:minimap_image()
+  self.mini_t = (self.mini_t or 0) - 1
+  if self.mini and self.mini_t > 0 and self.mini_w == self.map.width and self.mini_h == self.map.height then
+    return self.mini
+  end
+  self.mini_t = 30
+  if not self.tile_colours then
+    self.tile_colours = {}
+    local d = self.sheet_data
+    for n = 0, (self.cols * self.cols) - 1 do
+      local ox, oy = (n % self.cols) * self.size, math.floor(n / self.cols) * self.size
+      local r, g, b, k = 0, 0, 0, 0
+      for yy = oy, oy + self.size - 1, 2 do
+        for xx = ox, ox + self.size - 1, 2 do
+          local pr, pg, pb, pa = d:getPixel(xx, yy)
+          if pa > 0.5 then r, g, b, k = r + pr, g + pg, b + pb, k + 1 end
+        end
+      end
+      self.tile_colours[n] = k > 0 and { r / k, g / k, b / k } or false
+    end
+  end
+  local W, H = self.map.width, self.map.height
+  local img = love.image.newImageData(W, H)
+  local bg = theme.c.bg
+  for ty = 0, H - 1 do
+    for tx = 0, W - 1 do
+      local c
+      for li = #self.map.layers, 1, -1 do
+        if not self.hidden[li] then
+          local n = self.map.layers[li].tiles[ty * W + tx + 1]
+          if n and n ~= 0 and self.tile_colours[n] then c = self.tile_colours[n]; break end
+        end
+      end
+      if c then img:setPixel(tx, ty, c[1], c[2], c[3], 1) else img:setPixel(tx, ty, bg[1], bg[2], bg[3], 1) end
+    end
+  end
+  if self.mini and self.mini_w == W and self.mini_h == H then self.mini:replacePixels(img)
+  else
+    self.mini = love.graphics.newImage(img)
+    self.mini:setFilter("nearest", "nearest")
+  end
+  self.mini_w, self.mini_h = W, H
+  return self.mini
+end
+
+-- where the minimap and scroll bars sit inside the view
+function Map:overlay_layout(x, y, vw, h)
+  local W, H = self.map.width, self.map.height
+  local ms = math.min(200 / W, 120 / H)
+  local mw, mh = math.floor(W * ms), math.floor(H * ms)
+  return {
+    mini = { x = x + vw - mw - 22, y = y + h - mh - 22, w = mw, h = mh, s = ms },
+    vbar = { x = x + vw - 12, y = y + 4, w = 10, h = h - 20 },
+    hbar = { x = x + 4, y = y + h - 12, w = vw - 20, h = 10 },
+    zoom = { x = x + 10, y = y + 10, w = 196, h = 30 },
+  }
 end
 
 -- terrain auto-tiling: tile = base + (N=1, E=2, S=4, W=8 for each matching neighbour)
@@ -197,21 +331,106 @@ function Map:update(dt)
   if love.keyboard.isDown("down") then self.camy = self.camy + speed end
 end
 
+-- zoom buttons, scroll bars and the minimap, drawn over the map view
+function Map:draw_overlays(L, x, y, vw, h)
+  local f = theme.font("sans", 12)
+  local mw, mh = self.map.width * self.size, self.map.height * self.size
+  local view_w, view_h = vw / self.zoom, h / self.zoom
+
+  -- zoom buttons
+  local z = L.zoom
+  ui.rect(theme.a("panel", 0.92), z.x, z.y, z.w, z.h, 8)
+  if ui.button("-", z.x + 4, z.y + 3, 26, 24, { font = f, tip = "Zoom out (Ctrl+wheel)" }) then self:zoom_by(-1, x + vw / 2, y + h / 2) end
+  local pct = self.zoom < 1 and (math.floor(self.zoom * 100) .. "%") or (self.zoom .. "x")
+  ui.text(pct, z.x + 30, z.y + 8, "text", f, "center", 44)
+  if ui.button("+", z.x + 74, z.y + 3, 26, 24, { font = f, tip = "Zoom in (Ctrl+wheel)" }) then self:zoom_by(1, x + vw / 2, y + h / 2) end
+  if ui.button("Fit map", z.x + 106, z.y + 3, 84, 24, { font = f, tip = "Zoom out until the whole map fits" }) then self:fit() end
+
+  -- scroll bars: the thumb shows which part of the map you're looking at; drag it to move
+  local function bar(r, horizontal)
+    ui.rect(theme.a("panel", 0.7), r.x, r.y, r.w, r.h, 4)
+    local total = horizontal and mw or mh
+    local shown = horizontal and view_w or view_h
+    local pos = horizontal and self.camx or self.camy
+    local len = r[horizontal and "w" or "h"]
+    local tl = math.max(24, math.min(len, len * shown / math.max(1, total)))
+    local t0 = (horizontal and r.x or r.y) + (len - tl) * math.max(0, math.min(1, pos / math.max(1, total - shown)))
+    local key = horizontal and "hdrag" or "vdrag"
+    local hover = ui.inside(r.x, r.y, r.w, r.h)
+    if hover and ui.pressed and not ui.consumed then
+      ui.consumed = true
+      self[key] = { m = horizontal and ui.mx or ui.my, pos = pos }
+      -- clicking the track (not the thumb) jumps there
+      local m = horizontal and ui.mx or ui.my
+      if m < t0 or m > t0 + tl then
+        local frac = (m - (horizontal and r.x or r.y) - tl / 2) / math.max(1, len - tl)
+        local np = frac * (total - shown)
+        if horizontal then self.camx = np else self.camy = np end
+        self[key].pos = np
+      end
+    end
+    if self[key] then
+      if not ui.down then self[key] = nil
+      else
+        local d = (horizontal and ui.mx or ui.my) - self[key].m
+        local np = self[key].pos + d * (total - shown) / math.max(1, len - tl)
+        if horizontal then self.camx = np else self.camy = np end
+      end
+    end
+    local active = hover or self[key]
+    if horizontal then ui.rect(active and "dim" or "faint", t0, r.y + 2, tl, r.h - 4, 3)
+    else ui.rect(active and "dim" or "faint", r.x + 2, t0, r.w - 4, tl, 3) end
+  end
+  bar(L.vbar, false)
+  bar(L.hbar, true)
+
+  -- minimap: click or drag on it to jump
+  local m = L.mini
+  ui.rect(theme.a("panel", 0.92), m.x - 4, m.y - 4, m.w + 8, m.h + 8, 6)
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(self:minimap_image(), m.x, m.y, 0, m.w / self.map.width, m.h / self.map.height)
+  local k = m.s / self.size
+  -- the "you are here" box, kept inside the minimap
+  local bx0 = math.max(m.x, m.x + self.camx * k)
+  local by0 = math.max(m.y, m.y + self.camy * k)
+  local bx1 = math.min(m.x + m.w, m.x + (self.camx + view_w) * k)
+  local by1 = math.min(m.y + m.h, m.y + (self.camy + view_h) * k)
+  if bx1 > bx0 and by1 > by0 then ui.border("text", bx0, by0, bx1 - bx0, by1 - by0) end
+  ui.tip("The whole map. Click or drag to jump around.", m.x, m.y, m.w, m.h)
+  if ui.inside(m.x, m.y, m.w, m.h) and ui.pressed and not ui.consumed then ui.consumed = true; self.mdrag = true end
+  if self.mdrag then
+    if not ui.down then self.mdrag = nil
+    else
+      self.camx = (ui.mx - m.x) / k - view_w / 2
+      self.camy = (ui.my - m.y) / k - view_h / 2
+    end
+  end
+end
+
 function Map:draw(x, y, w, h)
   ui.rect("deep", x, y, w, h)
   local font = theme.font("sans", 13)
-  local panel_w = math.min(560, math.floor(w * 0.36))
+  -- the side panel can be resized (drag its edge) or folded away (« »)
+  self.panel = self.panel or { w = math.min(560, math.floor(w * 0.36)) }
+  self.panel.w = math.max(300, math.min(self.panel.w, math.floor(w * 0.6)))
+  local panel_w = self.panel_hidden and 26 or self.panel.w
   local vw = w - panel_w
-  local ts = self.size * self.zoom
+  self.view = { x = x, y = y, w = vw, h = h }
+  if not self.fitted then self.fitted = true; self:fit() end
 
-  -- pan and zoom
-  local over_view = ui.inside(x, y, vw, h)
-  if over_view and ui.wheel ~= 0 then
-    local wx, wy = self.camx + (ui.mx - x) / self.zoom, self.camy + (ui.my - y) / self.zoom
-    self.zoom = math.max(1, math.min(6, self.zoom + (ui.wheel > 0 and 1 or -1)))
-    self.camx, self.camy = wx - (ui.mx - x) / self.zoom, wy - (ui.my - y) / self.zoom
-    ts = self.size * self.zoom
+  -- the minimap, scroll bars and zoom buttons sit on top of the map, so they get the mouse first
+  local L = self:overlay_layout(x, y, vw, h)
+  local function on(r) return ui.inside(r.x, r.y, r.w, r.h) end
+  local over_view = ui.inside(x, y, vw, h) and not (on(L.mini) or on(L.vbar) or on(L.hbar) or on(L.zoom))
+
+  -- wheel scrolls (Shift+wheel sideways), Ctrl+wheel zooms
+  if ui.inside(x, y, vw, h) and ui.wheel ~= 0 then
+    if ui.ctrl() then self:zoom_by(ui.wheel > 0 and 1 or -1, ui.mx, ui.my)
+    elseif ui.shift() then self.camx = self.camx - ui.wheel * 80 / self.zoom
+    else self.camy = self.camy - ui.wheel * 80 / self.zoom end
   end
+  self:clamp_camera()
+  local ts = self.size * self.zoom
   local panning = love.mouse.isDown(3) or (love.keyboard.isDown("space") and ui.down)
   if panning and (over_view or self.pan) then
     if self.pan then
@@ -224,7 +443,7 @@ function Map:draw(x, y, w, h)
   end
 
   -- map view
-  love.graphics.setScissor(x, y, vw, h)
+  ui.scissor(x, y, vw, h)
   local ox, oy = x - self.camx * self.zoom, y - self.camy * self.zoom
   local mw, mh = self.map.width * ts, self.map.height * ts
   ui.rect("bg", ox, oy, mw, mh)
@@ -344,18 +563,27 @@ function Map:draw(x, y, w, h)
     end
     ui.border("accent", ox + mtx * ts, oy + mty * ts, pw * ts, ph * ts)
   end
-  love.graphics.setScissor()
+  self:draw_overlays(L, x, y, vw, h)
+  ui.scissor()
 
   -- side panel: tools and the sheet
   local px = x + vw
   ui.rect("panel", px, y, panel_w, h)
   ui.rect("line", px, y, 1, h)
+  if self.panel_hidden then
+    if ui.collapse_button(true, px + 2, y + 6, false, "Show the tools and tiles") then self.panel_hidden = false end
+    return
+  end
+  ui.resize_edge(self.panel, px, y, h, "left", 300, math.floor(w * 0.6))
+  if ui.collapse_button(false, px + panel_w - 26, y + h - 30, false, "Hide this panel to see more map") then
+    self.panel_hidden = true
+  end
   local bx = px + 16
   local bw = math.floor((panel_w - 32 - 2 * 8) / 3)
   for i, t in ipairs(TOOLS) do
     local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
     if ui.button(t.label .. " " .. t.key:upper(), bx + col * (bw + 8), y + 12 + row * 36, bw, 30,
-        { style = self.tool == t.id and "accent" or "normal", font = theme.font("sans", 13) }) then
+        { style = self.tool == t.id and "accent" or "normal", font = theme.font("sans", 13), tip = t.tip }) then
       self.tool = t.id
     end
   end
@@ -384,9 +612,8 @@ function Map:draw(x, y, w, h)
     ui.text("layers", bx, oy2 + 6, "dim", font)
     local lx = bx + 50
     for li, layer in ipairs(self.map.layers) do
-      local lw = theme.font("sans", 13):getWidth(layer.name) + 34
       local label = layer.name .. (self.hidden[li] and " (off)" or "")
-      lw = theme.font("sans", 13):getWidth(label) + 24
+      local lw = theme.font("sans", 13):getWidth(label) + 24
       if ui.button(label, lx, oy2, lw, 28,
           { style = li == self.layer and "accent" or "normal", font = font }) then
         if li == self.layer then self.hidden[li] = not self.hidden[li] else self.layer = li end
@@ -430,9 +657,24 @@ function Map:draw(x, y, w, h)
   if over_view then
     ui.text(("map x %d  y %d"):format(mtx, mty), bx, info_y + 20, "dim", font)
   end
-  ui.text(("map %dx%d tiles  ·  zoom %dx"):format(self.map.width, self.map.height, self.zoom), bx, info_y + 40, "faint", font)
-  ui.text("Right-click: pick a tile · Wheel: zoom · Space+drag: move around · Click a layer twice to hide it",
-          bx, info_y + 62, "faint", theme.font("sans", 12), "left", x + w - bx - 16)
+  -- map size: - / + change it 16 tiles at a time
+  local f12 = theme.font("sans", 12)
+  ui.text("map size", bx, info_y + 46, "faint", f12)
+  local cx = bx + 60
+  local function size_stepper(label, value, set)
+    if ui.button("-", cx, info_y + 40, 22, 24, { font = f12, tip = "16 tiles smaller" }) then set(value - 16) end
+    ui.text(value .. " " .. label, cx + 22, info_y + 46, "text", f12, "center", 62)
+    if ui.button("+", cx + 84, info_y + 40, 22, 24, { font = f12, tip = "16 tiles bigger" }) then set(value + 16) end
+    cx = cx + 118
+  end
+  size_stepper("wide", self.map.width, function(v) self:resize(v, self.map.height) end)
+  size_stepper("high", self.map.height, function(v) self:resize(self.map.width, v) end)
+  info_y = info_y + 8
+  -- the mouse and key help lives in a tooltip, so it never crowds the panel
+  local help = "Right-click: pick a tile\nWheel: scroll (Shift+wheel: sideways)\nCtrl+wheel: zoom\nSpace+drag or middle-drag: move around\n" ..
+               "Arrows: move around\nClick the active layer again to hide it\nTab: grid on/off\nCtrl+Z / Ctrl+Y: undo / redo"
+  ui.text("ⓘ mouse & keys", bx, info_y + 66, "faint", f12)
+  ui.tip(help, bx, info_y + 62, 120, 22)
 end
 
 return Map

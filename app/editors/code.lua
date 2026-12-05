@@ -584,7 +584,7 @@ function Code:draw(x, y, w, h, err_line)
   local max_scroll = math.max(0, #self.lines * LINE_H - h + LINE_H * 4)
   self.scroll_y = math.max(0, math.min(max_scroll, self.scroll_y))
 
-  love.graphics.setScissor(x, y, w, h)
+  ui.scissor(x, y, w, h)
   love.graphics.setFont(font)
   local top = y + 8
   local first = math.max(1, math.floor(self.scroll_y / LINE_H) + 1)
@@ -604,14 +604,14 @@ function Code:draw(x, y, w, h, err_line)
       if e > #self.lines[i] then ex = ex + cw / 2 end
       ui.rect(theme.a("accent", 0.28), sx, ly - 2, math.max(2, ex - sx), LINE_H)
     end
-    love.graphics.setScissor(tx, y, w - GUTTER, h)
+    ui.scissor(tx, y, w - GUTTER, h)
     local cx = tx - self.scroll_x
     for _, seg in ipairs(self.colored[i] or {}) do
       theme.set(seg[2])
       love.graphics.print(seg[1], cx, ly)
       cx = cx + font:getWidth(seg[1])
     end
-    love.graphics.setScissor(x, y, w, h)
+    ui.scissor(x, y, w, h)
   end
   -- gutter
   ui.rect("bg", x, y, GUTTER - 8, h)
@@ -681,7 +681,7 @@ function Code:draw(x, y, w, h, err_line)
     local doc = DOCS[c.list[c.sel].word]
     if doc then self:draw_tip(doc, px + pw + 6, py, x + w) end
   end
-  love.graphics.setScissor()
+  ui.scissor()
 end
 
 function Code:draw_tip(doc, tx, ty, right)

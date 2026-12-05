@@ -210,7 +210,7 @@ function Events:draw_body(x, y, w, h, workspace)
     self.scroll = self.scroll - ui.wheel * 40
   end
   self.scroll = math.max(0, math.min(self.scroll, math.max(0, (self.content_h or 0) - (y + h - top) + 20)))
-  love.graphics.setScissor(rx - 4, top, rw + 8, y + h - top)
+  ui.scissor(rx - 4, top, rw + 8, y + h - top)
   ui.clip(rx - 4, top, rw + 8, y + h - top)
   local ry = top + 6 - self.scroll
   local remove_rule
@@ -260,7 +260,7 @@ function Events:draw_body(x, y, w, h, workspace)
     self:changed()
   end
   self.content_h = ry + 32 - (top + 6 - self.scroll)
-  love.graphics.setScissor()
+  ui.scissor()
   ui.clip()
   -- a little scroll bar when it doesn't all fit
   local view = y + h - top

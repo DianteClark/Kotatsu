@@ -6,6 +6,7 @@
 --   love . --play                (with --example) start playing it immediately
 --   love . --drop <file>         (with --example) act as if <file> was dragged onto the window
 --   love . --theme <id>          try a colour theme for this run (kotatsu, matcha, midnight, sakura, paper, contrast)
+--   love . --ui-size <n>         try a UI size for this run (1 = normal, 1.5 = half again as big)
 
 -- the downloaded app may have an update waiting: start that instead (see boot.lua)
 if love.filesystem.load("boot.lua")()() then return end
@@ -26,9 +27,22 @@ function app:open_project(p)
   love.window.setTitle("Kotatsu · " .. (p.data.name or p.id))
 end
 
+local TESTS = {
+  "tests/test_preprocess.lua",
+  "tests/test_json.lua",
+  "tests/test_audio.lua",
+  "tests/test_zip.lua",
+  "tests/test_export.lua",
+  "tests/test_palette.lua",
+  "tests/test_events.lua",
+  "tests/test_aseprite.lua",
+  "tests/test_scripts.lua",
+  "tests/test_updater.lua",
+}
+
 local function run_tests()
   local total_fail = 0
-  for _, file in ipairs({ "tests/test_preprocess.lua", "tests/test_json.lua", "tests/test_audio.lua", "tests/test_zip.lua", "tests/test_export.lua", "tests/test_palette.lua", "tests/test_events.lua", "tests/test_aseprite.lua", "tests/test_scripts.lua", "tests/test_updater.lua" }) do
+  for _, file in ipairs(TESTS) do
     local passed, failed = love.filesystem.load(file)()
     print(("%-24s %d passed, %d failed"):format(file, passed, failed))
     total_fail = total_fail + failed
@@ -45,9 +59,11 @@ function love.load(args)
     if a == "--example" then opts.example = args[i + 1] end
     if a == "--drop" then opts.drop = args[i + 1] end
     if a == "--theme" then opts.theme = args[i + 1] end
+    if a == "--ui-size" then opts.ui_size = tonumber(args[i + 1]) end
   end
   if opts.test then return run_tests() end
   require("ui.theme").apply(projects.settings().theme or "kotatsu")
+  require("ui.theme").ui_size = opts.ui_size or projects.settings().ui_size or 1
   if opts.theme then require("ui.theme").apply(opts.theme) end
   app:go_home()
   if opts.example then
@@ -68,13 +84,25 @@ end
 
 function love.draw()
   if not app.screen then return end
+  require("ui.theme").apply_ui_size(love.graphics.getDimensions())
   ui.begin_frame()
+  love.graphics.push()
+  love.graphics.scale(ui.scale)
   app.screen:draw()
+  ui.draw_tooltip()
+  love.graphics.pop()
   ui.end_frame()
 end
 
 function love.keypressed(key, scancode, isrepeat)
   ui.key_event(key, true)
+  -- Ctrl+= / Ctrl+- make everything bigger or smaller, anywhere
+  if ui.ctrl() and (key == "=" or key == "+" or key == "kp+" or key == "-" or key == "kp-") then
+    local theme = require("ui.theme")
+    local d = (key == "-" or key == "kp-") and -0.1 or 0.1
+    theme.set_ui_size(math.floor((theme.ui_size + d) * 10 + 0.5) / 10)
+    return
+  end
   -- the screen gets first look (the command palette lives there)
   if app.screen and app.screen.prekey and app.screen:prekey(key) then return end
   if ui.keypressed(key) then return end

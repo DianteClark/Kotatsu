@@ -13,13 +13,13 @@ local Sprite = {}
 Sprite.__index = Sprite
 
 local TOOLS = {
-  { id = "pencil", key = "b", label = "Pencil" },
-  { id = "eraser", key = "e", label = "Eraser" },
-  { id = "fill", key = "g", label = "Fill" },
-  { id = "line", key = "l", label = "Line" },
-  { id = "rect", key = "r", label = "Rect" },
-  { id = "circle", key = "o", label = "Circle" },
-  { id = "picker", key = "i", label = "Picker" },
+  { id = "pencil", key = "b", label = "Pencil", tip = "Draw pixels (B). Right-click picks a colour." },
+  { id = "eraser", key = "e", label = "Eraser", tip = "Make pixels see-through (E)" },
+  { id = "fill", key = "g", label = "Fill", tip = "Fill an area of one colour (G)" },
+  { id = "line", key = "l", label = "Line", tip = "Drag to draw a straight line (L)" },
+  { id = "rect", key = "r", label = "Rect", tip = "Drag to draw a box (R)" },
+  { id = "circle", key = "o", label = "Circle", tip = "Drag to draw a circle (O)" },
+  { id = "picker", key = "i", label = "Picker", tip = "Click a pixel to use its colour (I)" },
 }
 local FLAG_COLORS = { 8, 9, 10, 11, 12, 13, 14, 15 }
 
@@ -392,7 +392,7 @@ function Sprite:draw(x, y, w, h)
     local by = y + 20 + (i - 1) * 40
     local active = self.tool == t.id
     if ui.button(t.label .. "  " .. t.key:upper(), tools_x, by, tools_w, 32,
-        { style = active and "accent" or "normal", font = theme.font(active and "bold" or "sans", 13) }) then
+        { style = active and "accent" or "normal", font = theme.font(active and "bold" or "sans", 13), tip = t.tip }) then
       self.tool = t.id
     end
   end

@@ -127,7 +127,7 @@ function Home:open(p)
 end
 
 function Home:draw()
-  local W, H = love.graphics.getDimensions()
+  local W, H = ui.width(), ui.height()
   ui.rect("bg", 0, 0, W, H)
 
   -- left column: art, title, main buttons (smaller art on small windows, so nothing overlaps)
@@ -162,6 +162,7 @@ function Home:draw()
   local sy = H - 76
   local fs = theme.font("sans", 12)
   self:draw_theme_picker(lx, sy - 44)
+  self:draw_size_picker(lx, sy - 80)
   if updater.can_update() then
     local on = updater.enabled()
     if ui.button(on and "Check for updates: on" or "Check for updates: off", lx, sy, 190, 28, { font = fs }) then
@@ -197,7 +198,7 @@ function Home:draw()
             theme.font("sans", 15), "left", rw - 40)
     y = y + 100
   else
-    love.graphics.setScissor(rx, y, rw, list_h)
+    ui.scissor(rx, y, rw, list_h)
     if ui.inside(rx, y, rw, list_h) then
       self.scroll = math.max(0, math.min(self.scroll - ui.wheel * 40, math.max(0, #self.list * (card_h + 10) - list_h)))
     end
@@ -226,7 +227,7 @@ function Home:draw()
             self.deleting = nil
             self.list = projects.list()
             ui.clip()
-            love.graphics.setScissor()
+            ui.scissor()
             return
           end
           if ui.button("Keep it", rx + rw - 100, cy + 13, 88, 32, { style = "accent" }) then self.deleting = nil end
@@ -238,19 +239,19 @@ function Home:draw()
           ui.text(theme.fit(("%dx%d · edited %s"):format(p.data.width, p.data.height, when), theme.font("sans", 12), text_w),
                   rx + 22, cy + 33, "dim", theme.font("sans", 12))
           if hover then
-            local fs = theme.font("sans", 12)
-            if ui.button("Rename", rx + rw - 166, cy + 15, 74, 28, { font = fs }) then
+            local fs12 = theme.font("sans", 12)
+            if ui.button("Rename", rx + rw - 166, cy + 15, 74, 28, { font = fs12 }) then
               self.renaming = { id = p.id, box = { text = p.data.name or p.id } }
               ui.focus = self.renaming.box
             end
-            if ui.button("Delete", rx + rw - 86, cy + 15, 70, 28, { font = fs }) then self.deleting = p.id end
+            if ui.button("Delete", rx + rw - 86, cy + 15, 70, 28, { font = fs12 }) then self.deleting = p.id end
           end
-          if hover and ui.clicked(rx, cy, rw, card_h) then ui.clip(); love.graphics.setScissor(); self:open(p); return end
+          if hover and ui.clicked(rx, cy, rw, card_h) then ui.clip(); ui.scissor(); self:open(p); return end
         end
         ui.clip()
       end
     end
-    love.graphics.setScissor()
+    ui.scissor()
     y = y + list_h + 20
   end
 
@@ -297,6 +298,21 @@ function Home:draw_theme_picker(x, y)
     if ui.clicked(cx, y, 28, 28) then theme.choose(t.id) end
   end
   ui.text(hovered or (theme.THEMES_BY_ID[theme.current] or {}).name or "", sx + #theme.THEMES * 34 + 6, y + 8, "faint", fs)
+end
+
+-- "UI size  -  100%  +": makes all of Kotatsu bigger or smaller (Ctrl+= / Ctrl+- do the same anywhere)
+function Home:draw_size_picker(x, y)
+  local fs = theme.font("sans", 12)
+  ui.text("UI size", x, y + 7, "dim", fs)
+  if ui.button("-", x + 52, y, 28, 26, { font = fs, tip = "Smaller (Ctrl+-)" }) then
+    theme.set_ui_size(math.floor((theme.ui_size - 0.1) * 10 + 0.5) / 10)
+  end
+  local pct = math.floor(theme.ui_size * 100 + 0.5) .. "%"
+  if math.abs(ui.scale - theme.ui_size) > 0.01 then pct = pct .. " (window too small)" end
+  if ui.button("+", x + 84, y, 28, 26, { font = fs, tip = "Bigger (Ctrl+=)" }) then
+    theme.set_ui_size(math.floor((theme.ui_size + 0.1) * 10 + 0.5) / 10)
+  end
+  ui.text(pct, x + 120, y + 7, "faint", fs)
 end
 
 function Home:create()

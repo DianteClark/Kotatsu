@@ -186,13 +186,21 @@ end
 
 -- show the game screen inside a rectangle of the editor, scaled up in whole steps
 function Player:present(x, y, w, h)
-  local scale = math.max(1, math.floor(math.min(w / self.W, h / self.H)))
-  if math.min(w / self.W, h / self.H) < 1 then scale = math.min(w / self.W, h / self.H) end
+  -- work in real screen pixels (the editor may be drawing everything bigger or smaller), so every game
+  -- pixel becomes a whole number of screen pixels
+  local x0, y0 = love.graphics.transformPoint(x, y)
+  local x1, y1 = love.graphics.transformPoint(x + w, y + h)
+  w, h = x1 - x0, y1 - y0
+  local fit = math.min(w / self.W, h / self.H)
+  local scale = fit >= 1 and math.floor(fit) or fit
   local dw, dh = self.W * scale, self.H * scale
-  local dx, dy = math.floor(x + (w - dw) / 2), math.floor(y + (h - dh) / 2)
+  local dx, dy = math.floor(x0 + (w - dw) / 2), math.floor(y0 + (h - dh) / 2)
   self.view = { x = dx, y = dy, scale = scale }
+  love.graphics.push()
+  love.graphics.origin()
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(self.canvas, dx, dy, 0, scale, scale)
+  love.graphics.pop()
   return dx, dy, dw, dh
 end
 

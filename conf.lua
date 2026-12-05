@@ -8,5 +8,6 @@ function love.conf(t)
   t.window.minheight = 560
   t.window.resizable = true
   t.window.vsync = 1
+  t.window.icon = "assets/icon.png" -- the cozy kotatsu (window and taskbar)
   t.modules.physics = false
 end

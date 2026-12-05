@@ -16,8 +16,26 @@ function ui.on_mousereleased(x, y, button)
   if button == 1 then pending_release = true end
 end
 
+-- UI size: everything is drawn bigger or smaller by this much (Kotatsu's "UI size" setting).
+-- Widgets work in "UI units"; ui.width()/ui.height() are the window size in those units.
+ui.scale = 1
+function ui.width() return love.graphics.getWidth() / ui.scale end
+function ui.height() return love.graphics.getHeight() / ui.scale end
+
+-- clip drawing to a box given in UI units (nil = stop clipping)
+function ui.scissor(x, y, w, h)
+  if not x then return love.graphics.setScissor() end
+  local s = ui.scale
+  love.graphics.setScissor(math.floor(x * s), math.floor(y * s), math.max(0, math.ceil(w * s)), math.max(0, math.ceil(h * s)))
+end
+function ui.intersect_scissor(x, y, w, h)
+  local s = ui.scale
+  love.graphics.intersectScissor(math.floor(x * s), math.floor(y * s), math.max(0, math.ceil(w * s)), math.max(0, math.ceil(h * s)))
+end
+
 function ui.begin_frame()
   ui.mx, ui.my = love.mouse.getPosition()
+  ui.mx, ui.my = ui.mx / ui.scale, ui.my / ui.scale
   ui.pressed, ui.released = pending_press, pending_release
   pending_press, pending_release = false, false
   ui.down = love.mouse.isDown(1)
@@ -25,8 +43,9 @@ function ui.begin_frame()
 end
 
 function ui.end_frame()
-  local ok, cur = pcall(love.mouse.getSystemCursor, ui.hand and "hand" or "arrow")
+  local ok, cur = pcall(love.mouse.getSystemCursor, ui.cursor or (ui.hand and "hand" or "arrow"))
   if ok and cur then love.mouse.setCursor(cur) end
+  ui.cursor = nil
   ui.wheel = 0
   ui.consumed = false
 end
@@ -43,6 +62,35 @@ end
 function ui.clear_mods() ui.mods = {} end
 function ui.ctrl() local m = ui.mods; return (m.lctrl or m.rctrl or m.lgui or m.rgui) and true or false end
 function ui.shift() local m = ui.mods; return (m.lshift or m.rshift) and true or false end
+
+-- a panel edge you can drag to resize. state = { w = current width }; returns the new width.
+-- side = "right" (the panel is left of the edge) or "left" (the panel is right of the edge)
+function ui.resize_edge(state, x, y, h, side, min_w, max_w)
+  local hover = ui.inside(x - 4, y, 8, h) and not ui.disabled
+  if hover or state.dragging then
+    ui.cursor = "sizewe"
+    ui.rect(theme.a("accent", state.dragging and 0.9 or 0.5), x - 1, y, 2, h)
+  end
+  if hover and ui.pressed and not ui.consumed then
+    ui.consumed = true
+    state.dragging = { mx = ui.mx, w = state.w }
+  end
+  if state.dragging then
+    if not ui.down then state.dragging = nil
+    else
+      local d = ui.mx - state.dragging.mx
+      if side == "left" then d = -d end
+      state.w = math.max(min_w, math.min(max_w, state.dragging.w + d))
+    end
+  end
+  return state.w
+end
+
+-- a small « / » button that folds a panel away and back
+function ui.collapse_button(collapsed, x, y, pointing_left, tip)
+  local label = collapsed ~= pointing_left and "«" or "»"
+  return ui.button(label, x, y, 22, 22, { style = "ghost", font = theme.font("bold", 14), tip = tip })
+end
 
 function ui.inside(x, y, w, h)
   return ui.mx >= x and ui.mx < x + w and ui.my >= y and ui.my < y + h
@@ -86,11 +134,38 @@ function ui.text(str, x, y, color, font, align, width)
   end
 end
 
--- opts: { style = "accent" | "ghost" | "tab", active = bool, font = Font, icon = string }
+-- tooltips: hover something with a tip for a moment and a little note explains it.
+-- Widgets call ui.tip(text, x, y, w, h); the note is drawn on top of everything at the end of the frame.
+local tip_now, tip_last, tip_since = nil, nil, 0
+function ui.tip(text, x, y, w, h)
+  if text and not ui.disabled and ui.inside(x, y, w, h) then tip_now = text end
+end
+
+function ui.draw_tooltip()
+  local t = love.timer.getTime()
+  if tip_now ~= tip_last then tip_last, tip_since = tip_now, t end
+  local text = tip_now
+  tip_now = nil
+  if not text or ui.down or t - tip_since < 0.55 then return end
+  local font = theme.font("sans", 13)
+  local maxw = 320
+  local w, lines = font:getWrap(text, maxw)
+  local tw, th = w + 20, #lines * font:getHeight() + 14
+  local x = math.min(ui.mx + 14, ui.width() - tw - 6)
+  local y = ui.my + 22
+  if y + th > ui.height() - 4 then y = ui.my - th - 8 end
+  ui.rect(theme.hex("000000", 0.25), x + 2, y + 3, tw, th, 6)
+  ui.rect("panel2", x, y, tw, th, 6)
+  ui.border("line", x, y, tw, th, 6)
+  ui.text(text, x + 10, y + 7, "text", font, "left", maxw)
+end
+
+-- opts: { style = "accent" | "ghost" | "tab", active = bool, font = Font, tip = "what it does" }
 function ui.button(label, x, y, w, h, opts)
   opts = opts or {}
   local hover = ui.inside(x, y, w, h)
   if hover then ui.hand = true end
+  if opts.tip then ui.tip(opts.tip, x, y, w, h) end
   local style = opts.style or "normal"
   local bg
   if style == "accent" then
@@ -125,7 +200,7 @@ function ui.textbox(state, x, y, w, h, placeholder)
   local shift = focused and math.max(0, font:getWidth(state.text) + 4 - inner) or 0
   if state.text == "" or not focused then shown = theme.fit(shown, font, inner) end
   local sx, sy, sw, sh = love.graphics.getScissor()
-  love.graphics.intersectScissor(x + 4, y, w - 8, h)
+  ui.intersect_scissor(x + 4, y, w - 8, h)
   ui.text(shown, x + 10 - shift, y + (h - font:getHeight()) / 2, state.text ~= "" and "text" or "faint", font)
   if focused and (love.timer.getTime() * 2) % 2 < 1 then
     local cx = x + 10 + font:getWidth(state.text) + 1 - shift
