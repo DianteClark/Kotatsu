@@ -8,9 +8,10 @@ local ui = {
 }
 
 -- clicks come from LÖVE's mouse events, so even very quick clicks are never missed
-local pending_press, pending_release = false, false
+local pending_press, pending_release, pending_rpress = false, false, false
 function ui.on_mousepressed(x, y, button)
   if button == 1 then pending_press = true end
+  if button == 2 then pending_rpress = true end
 end
 function ui.on_mousereleased(x, y, button)
   if button == 1 then pending_release = true end
@@ -36,8 +37,8 @@ end
 function ui.begin_frame()
   ui.mx, ui.my = love.mouse.getPosition()
   ui.mx, ui.my = ui.mx / ui.scale, ui.my / ui.scale
-  ui.pressed, ui.released = pending_press, pending_release
-  pending_press, pending_release = false, false
+  ui.pressed, ui.released, ui.rpressed = pending_press, pending_release, pending_rpress
+  pending_press, pending_release, pending_rpress = false, false, false
   ui.down = love.mouse.isDown(1)
   ui.hand = false
 end

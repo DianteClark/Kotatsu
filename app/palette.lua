@@ -58,8 +58,9 @@ function palette.filter(commands, query)
 end
 
 -- get_code() gives the code editor that's open right now
-function palette.new(get_commands, get_code)
-  return setmetatable({ get_commands = get_commands, get_code = get_code, open = false }, { __index = palette })
+function palette.new(get_commands, get_code, search)
+  return setmetatable({ get_commands = get_commands, get_code = get_code, search = search, open = false },
+                      { __index = palette })
 end
 
 function palette:show(prefix)
@@ -84,6 +85,12 @@ function palette:results()
     local total = #code.lines
     return { { label = n and ("Go to line %d"):format(math.min(n, total)) or ("Type a line number (1-%d)"):format(total),
                hint = "Code", run = n and function(ws) ws:set_tab("code"); code:goto_line(n) end } }
+  end
+  if q:sub(1, 1) == "#" and self.search then
+    local found = self.search(q:sub(2))
+    if q == "#" then return { { label = "Type some text to find it in every script", hint = "" } } end
+    if #found == 0 then return { { label = "Not found in any script", hint = "" } } end
+    return found
   end
   if q:sub(1, 1) == "@" then
     local list = {}
@@ -138,7 +145,7 @@ function palette:draw(W, H, ws)
   ui.rect(theme.hex("000000", 0.35), 0, 0, W, H)
   ui.rect("panel", x, y, pw, ph, 10)
   ui.border("accent", x, y, pw, ph, 10)
-  ui.textbox(self.box, x + 10, y + 10, pw - 20, 36, "Type a command...   ( :42 jumps to a line,  @ lists functions )")
+  ui.textbox(self.box, x + 10, y + 10, pw - 20, 36, "Type a command...   ( :42 line,  @ functions,  # search all scripts )")
   local f, fs = theme.font("sans", 15), theme.font("sans", 12)
   if #list == 0 then
     ui.text("Nothing matches. Try fewer letters.", x + 20, y + 62, "faint", f)

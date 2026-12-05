@@ -38,6 +38,8 @@ local TESTS = {
   "tests/test_aseprite.lua",
   "tests/test_scripts.lua",
   "tests/test_updater.lua",
+  "tests/test_code_tools.lua",
+  "tests/test_code_editor.lua",
 }
 
 local function run_tests()

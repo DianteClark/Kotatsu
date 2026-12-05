@@ -5,11 +5,15 @@
 -- Ctrl+/ comment or uncomment, Tab / Shift+Tab indent, Ctrl+S save.
 -- Ctrl+F find (Enter / F3 for the next match). Autocomplete pops up as you type: Tab or Enter accepts.
 -- Hover over a Kotatsu function name to see what it does.
+-- Ctrl+H find and replace. Ctrl+D (with a word selected) also selects the next copy: type to change them all.
+-- Ctrl+click (or F12) a name to jump to where it's made. Right-click a line: what does it do?
+-- Click the ▾ next to a function / if / for to fold it away. Typos get a red squiggle as you type.
 
 local ui = require("ui.ui")
 local theme = require("ui.theme")
 local lexer = require("runtime.lexer")
 local DOCS = require("app.api_docs")
+local tools = require("app.code_tools")
 
 local Code = {}
 Code.__index = Code
@@ -42,6 +46,8 @@ function Code:load()
   self.cx, self.cy = 0, 1
   self.ax, self.ay = nil, nil
   self.scroll_y, self.scroll_x = 0, 0
+  self.folds, self.multi = {}, nil
+  self.check_at = 0
 end
 
 function Code:set_text(text)
@@ -133,6 +139,70 @@ function Code:changed()
   self.dirty = true
   self:rehighlight()
   self.keep_visible = true
+  self.check_at = love.timer.getTime() + 0.5     -- look for typos once typing pauses
+  if #self.lines ~= self.folded_count then self.folds = {} end
+  self.rows = nil
+end
+
+-- folding -------------------------------------------------------------------------
+-- a line that opens a block (function, if ... then, for/while ... do, repeat) can be folded:
+-- its body (down to the matching end, found by indentation) is hidden
+local OPEN_BLOCK = { "then%s*$", "do%s*$", "function[^%)]*%)%s*$", "repeat%s*$", "{%s*$" }
+local function indent_of(l) return #(l:match("^%s*")) end
+
+function Code:fold_end(i)
+  local l = self.lines[i]
+  if not l or not l:match("%S") then return nil end
+  local code = l:gsub("%-%-.*$", "")
+  local opens = false
+  for _, pat in ipairs(OPEN_BLOCK) do if code:match(pat) then opens = true end end
+  if not opens then return nil end
+  local ind = indent_of(l)
+  for j = i + 1, #self.lines do
+    if self.lines[j]:match("%S") and indent_of(self.lines[j]) <= ind then
+      return j - 1 > i and j - 1 or nil
+    end
+  end
+  return nil
+end
+
+-- the lines you can see (folded ones left out), as a list of line numbers
+function Code:visible_rows()
+  if self.rows then return self.rows end
+  local rows, i = {}, 1
+  while i <= #self.lines do
+    rows[#rows + 1] = i
+    local e = self.folds[i] and self:fold_end(i)
+    if e then i = e + 1 else i = i + 1 end
+  end
+  self.rows, self.row_of = rows, {}
+  for r, l in ipairs(rows) do self.row_of[l] = r end
+  self.folded_count = #self.lines
+  return rows
+end
+
+function Code:toggle_fold(i)
+  if self.folds[i] then self.folds[i] = nil
+  else
+    local e = self:fold_end(i)
+    if e then
+      self.folds[i] = true
+      -- the cursor can't hide inside a fold: move it to the folded line
+      if self.cy > i and self.cy <= e then self.cy, self.cx = i, #self.lines[i]; self.ax, self.ay = nil, nil end
+    end
+  end
+  self.rows = nil
+end
+
+-- if the cursor ends up inside a folded block (find, go to line...), open that fold
+function Code:unfold_cursor()
+  self:visible_rows()
+  if self.row_of[self.cy] then return end
+  for i in pairs(self.folds) do
+    local e = self:fold_end(i)
+    if e and self.cy > i and self.cy <= e then self.folds[i] = nil end
+  end
+  self.rows = nil
 end
 
 function Code:has_selection()
@@ -267,9 +337,115 @@ function Code:find_next(from_start)
   self.find.missing = true
 end
 
+-- replace the current match, then go to the next one
+function Code:replace_one()
+  local f = self.find
+  if not (f and f.replace) or self.readonly then return end
+  local sel = self:selected_text()
+  if sel ~= "" and sel:lower() == f.text:lower() then
+    self:push_undo("replace")
+    self:insert(f.replace.text)
+    self:changed()
+  end
+  self:find_next()
+end
+
+-- replace every match in this script; returns how many
+function Code:replace_all()
+  local f = self.find
+  if not (f and f.replace) or f.text == "" or self.readonly then return 0 end
+  local q, with, n = f.text:lower(), f.replace.text, 0
+  self:push_undo("replace")
+  for y, l in ipairs(self.lines) do
+    local out, i = {}, 1
+    while true do
+      local a, b = l:lower():find(q, i, true)
+      if not a then break end
+      out[#out + 1] = l:sub(i, a - 1) .. with
+      i, n = b + 1, n + 1
+    end
+    out[#out + 1] = l:sub(i)
+    self.lines[y] = table.concat(out)
+  end
+  self.cx = math.min(self.cx, #self.lines[self.cy])
+  self.ax, self.ay = nil, nil
+  if n > 0 then self:changed() end
+  return n
+end
+
+-- drop some code in on its own lines, above the cursor's line (used by the recipe drawer)
+function Code:insert_block(text)
+  if self.readonly then return end
+  self:push_undo("recipe")
+  self.ax, self.ay = nil, nil
+  self.cx = 0
+  self:insert(text:gsub("\n$", "") .. "\n\n")
+  self:changed()
+end
+
 -- keyboard ------------------------------------------------------------------------
+-- "edit all copies" (Ctrl+D): extra single-line ranges that change together with the selection
+function Code:multi_ranges()
+  local list = {}
+  local y1, x1, y2, x2
+  if self:has_selection() then y1, x1, y2, x2 = self:sel_range() end
+  if y1 and y1 == y2 then list[1] = { y = y1, x1 = x1, x2 = x2, main = true }
+  else list[1] = { y = self.cy, x1 = self.cx, x2 = self.cx, main = true } end
+  for _, r in ipairs(self.multi or {}) do list[#list + 1] = { y = r.y, x1 = r.x1, x2 = r.x2 } end
+  -- last in the text first, so earlier positions don't move while we edit
+  table.sort(list, function(a, b) return a.y > b.y or (a.y == b.y and a.x1 > b.x1) end)
+  return list
+end
+
+function Code:select_next_copy()
+  local text = self:selected_text()
+  if text == "" or text:find("\n") then return false end
+  self.multi = self.multi or {}
+  local taken = {}
+  local y1, x1 = self:sel_range()
+  taken[y1 .. ":" .. x1] = true
+  local ly, lx = y1, x1
+  for _, r in ipairs(self.multi) do taken[r.y .. ":" .. r.x1] = true; ly, lx = r.y, r.x1 end
+  -- look after the last copy, wrapping round to the top
+  for k = 0, #self.lines do
+    local y = (ly - 1 + k) % #self.lines + 1
+    local from = (k == 0) and lx + 2 or 1
+    local a = self.lines[y]:find(text, from, true)
+    while a and taken[y .. ":" .. (a - 1)] do a = self.lines[y]:find(text, a + 1, true) end
+    if a then
+      table.insert(self.multi, { y = y, x1 = a - 1, x2 = a - 1 + #text })
+      return true
+    end
+  end
+  return false
+end
+
 function Code:textinput(t)
   if self.readonly then return end
+  if self.multi then
+    -- type into every copy at once
+    local ranges = self:multi_ranges()
+    self:push_undo("multi")
+    local main_line, main_c
+    for _, r in ipairs(ranges) do
+      local l = self.lines[r.y]
+      self.lines[r.y] = l:sub(1, r.x1) .. t .. l:sub(r.x2 + 1)
+    end
+    -- carets after the typed text; earlier copies on the same line shift the later ones
+    local shift = {}
+    local ordered = {}
+    for i = #ranges, 1, -1 do ordered[#ordered + 1] = ranges[i] end
+    self.multi = {}
+    for _, r in ipairs(ordered) do
+      local d = shift[r.y] or 0
+      local c = r.x1 + d + #t
+      if r.main then main_line, main_c = r.y, c else table.insert(self.multi, { y = r.y, x1 = c, x2 = c }) end
+      shift[r.y] = d + #t - (r.x2 - r.x1)
+    end
+    self.cy, self.cx, self.ax, self.ay = main_line, main_c, nil, nil
+    self:changed()
+    return
+  end
   self:push_undo("type")
   self:insert(t)
   self:changed()
@@ -281,6 +457,53 @@ local OPENERS = { "then%s*$", "do%s*$", "else%s*$", "function[^%)]*%)%s*$", "{%s
 function Code:keypressed(key)
   local ctrl = ui.ctrl()
   local shift = ui.shift()
+  self.explain = nil
+  -- "edit all copies" mode: backspace deletes in every copy; most other keys leave the mode
+  if self.multi then
+    if key == "backspace" and not self.readonly then
+      local ranges = self:multi_ranges()
+      self:push_undo("multi")
+      local shift_by, ordered = {}, {}
+      for _, r in ipairs(ranges) do
+        local l = self.lines[r.y]
+        if r.x2 > r.x1 then self.lines[r.y] = l:sub(1, r.x1) .. l:sub(r.x2 + 1); r.removed = r.x2 - r.x1
+        elseif r.x1 > 0 then self.lines[r.y] = l:sub(1, r.x1 - 1) .. l:sub(r.x1 + 1); r.x1 = r.x1 - 1; r.removed = 1
+        else r.removed = 0 end
+      end
+      for i = #ranges, 1, -1 do ordered[#ordered + 1] = ranges[i] end
+      self.multi = {}
+      for _, r in ipairs(ordered) do
+        local d = shift_by[r.y] or 0
+        local c = r.x1 + d
+        if r.main then self.cy, self.cx = r.y, c else table.insert(self.multi, { y = r.y, x1 = c, x2 = c }) end
+        shift_by[r.y] = d - r.removed
+      end
+      self.ax, self.ay = nil, nil
+      self:changed()
+      return
+    end
+    if not (ctrl and key == "d") then
+      self.multi = nil
+      if key == "escape" then return end
+    end
+  end
+  if ctrl and key == "d" and self:has_selection() and not self:selected_text():find("\n") then
+    self:select_next_copy()
+    return
+  end
+  if ctrl and key == "h" and not self.readonly then
+    self.find = self.find or { text = "" }
+    self.find.replace = self.find.replace or { text = "" }
+    local sel = self:selected_text()
+    if sel ~= "" and not sel:find("\n") then self.find.text = sel end
+    ui.focus = self.find
+    return
+  end
+  if key == "f12" and self.on_goto then
+    local word = self.lines[self.cy]:sub(1, self.cx):match("[%w_]*$") .. (self.lines[self.cy]:sub(self.cx + 1):match("^[%w_]*") or "")
+    if word ~= "" then self.on_goto(word) end
+    return
+  end
   -- autocomplete popup gets first go at the keys
   if self.complete then
     if key == "down" then self.complete.sel = self.complete.sel % #self.complete.list + 1; return end
@@ -320,8 +543,11 @@ function Code:keypressed(key)
     if vertical and not self.want_x then self.want_x = self.cx end
     if key == "left" then self:move_left()
     elseif key == "right" then self:move_right()
-    elseif key == "up" then self.cy = math.max(1, self.cy - 1)
-    elseif key == "down" then self.cy = math.min(#self.lines, self.cy + 1)
+    elseif key == "up" or key == "down" then
+      local rows = self:visible_rows()
+      local r = self.row_of[self.cy] or 1
+      r = key == "up" and math.max(1, r - 1) or math.min(#rows, r + 1)
+      self.cy = rows[r]
     elseif key == "pageup" then self.cy = math.max(1, self.cy - page)
     elseif key == "pagedown" then self.cy = math.min(#self.lines, self.cy + page)
     elseif key == "home" then
@@ -506,14 +732,17 @@ function Code:goto_line(n)
   self.cy = math.max(1, math.min(n or 1, #self.lines))
   self.cx = #(self.lines[self.cy]:match("^%s*"))
   self.ax, self.ay = nil, nil
+  self.multi = nil
+  self:unfold_cursor()
   self.center_on_cursor = true
 end
 
 -- drawing and mouse ---------------------------------------------------------------
 function Code:pos_from_mouse(x0, y0, font)
   local cw = font:getWidth("M")
-  local row = math.floor((ui.my - y0 + self.scroll_y) / LINE_H) + 1
-  row = math.max(1, math.min(#self.lines, row))
+  local rows = self:visible_rows()
+  local r = math.floor((ui.my - y0 + self.scroll_y) / LINE_H) + 1
+  local row = rows[math.max(1, math.min(#rows, r))]
   local col = math.floor((ui.mx - x0 + self.scroll_x) / cw + 0.5)
   col = math.max(0, math.min(#self.lines[row], col))
   return col, row
@@ -522,9 +751,29 @@ end
 function Code:draw(x, y, w, h, err_line)
   local font = theme.font("mono", 15)
   local cw = font:getWidth("M")
+  -- look for typos a moment after typing stops
+  if self.check_at and love.timer.getTime() >= self.check_at then
+    self.check_at = nil
+    self.syntax = tools.check(self:text(), self.name or "main.lua")
+  end
+  -- a strip at the bottom explains the typo, if there is one
+  if self.syntax then
+    local sh = 28
+    h = h - sh
+    ui.rect("errbg", x, y + h, w, sh)
+    ui.rect("bad", x, y + h, 3, sh)
+    local msg = ("Line %d: %s"):format(self.syntax.line, self.syntax.message)
+    local f13 = theme.font("sans", 13)
+    ui.text(theme.fit(msg, f13, w - 140), x + 14, y + h + 7, "text", f13)
+    if ui.button("Show me", x + w - 96, y + h + 3, 84, 22, { font = theme.font("sans", 12), tip = "Jump to the typo" }) then
+      self:goto_line(self.syntax.line)
+    end
+  end
   self.view_h = h
   ui.rect("bg", x, y, w, h)
   local tx = x + GUTTER
+  self:unfold_cursor()
+  local rows = self:visible_rows()
 
   -- mouse: click to place the cursor, drag to select, wheel to scroll
   if ui.inside(x, y, w, h) then
@@ -532,8 +781,28 @@ function Code:draw(x, y, w, h, err_line)
     if ui.wheel ~= 0 then
       self.scroll_y = self.scroll_y - ui.wheel * LINE_H * 3
     end
+    -- right-click: explain this line in plain English
+    if ui.rpressed and ui.inside(tx, y, w - GUTTER, h) then
+      local _, row = self:pos_from_mouse(tx, y + 8, font)
+      self.explain = { line = row, text = tools.explain(self.lines[row]), x = ui.mx, y = ui.my }
+    end
+    -- the fold arrows in the gutter
+    if ui.pressed and ui.inside(x, y, 18, h) and not ui.consumed then
+      local _, row = self:pos_from_mouse(tx, y + 8, font)
+      if self:fold_end(row) or self.folds[row] then ui.consumed = true; self:toggle_fold(row) end
+    end
     if ui.clicked(x, y, w, h) then
+      self.explain = nil
+      self.multi = nil
       local col, row = self:pos_from_mouse(tx, y + 8, font)
+      -- Ctrl+click a name: jump to where it's made
+      if ui.ctrl() and self.on_goto then
+        local line = self.lines[row]
+        local s0 = col
+        while s0 > 0 and line:sub(s0, s0):match("[%w_]") do s0 = s0 - 1 end
+        local word = line:sub(s0 + 1):match("^[%a_][%w_]*")
+        if word then self.on_goto(word); return end
+      end
       local now = love.timer.getTime()
       if self.last_click and now - self.last_click < 0.35 and row == self.cy then
         -- double click: select the word under the mouse
@@ -568,11 +837,12 @@ function Code:draw(x, y, w, h, err_line)
   end
 
   -- keep the cursor on screen after edits / key moves
+  local cur_row = self.row_of[self.cy] or 1
   if self.center_on_cursor then
-    self.scroll_y = (self.cy - 1) * LINE_H - h / 2
+    self.scroll_y = (cur_row - 1) * LINE_H - h / 2
     self.center_on_cursor = false
   elseif self.keep_visible then
-    local cy_px = (self.cy - 1) * LINE_H
+    local cy_px = (cur_row - 1) * LINE_H
     if cy_px < self.scroll_y then self.scroll_y = cy_px end
     if cy_px + LINE_H * 2 > self.scroll_y + h then self.scroll_y = cy_px + LINE_H * 2 - h end
     local cx_px = font:getWidth(self.lines[self.cy]:sub(1, self.cx))
@@ -581,18 +851,19 @@ function Code:draw(x, y, w, h, err_line)
     if cx_px > self.scroll_x + text_w then self.scroll_x = cx_px - text_w + 40 end
     self.keep_visible = false
   end
-  local max_scroll = math.max(0, #self.lines * LINE_H - h + LINE_H * 4)
+  local max_scroll = math.max(0, #rows * LINE_H - h + LINE_H * 4)
   self.scroll_y = math.max(0, math.min(max_scroll, self.scroll_y))
 
   ui.scissor(x, y, w, h)
   love.graphics.setFont(font)
   local top = y + 8
   local first = math.max(1, math.floor(self.scroll_y / LINE_H) + 1)
-  local last = math.min(#self.lines, first + math.ceil(h / LINE_H) + 1)
+  local last = math.min(#rows, first + math.ceil(h / LINE_H) + 1)
   local sel = self:has_selection() and { self:sel_range() }
 
-  for i = first, last do
-    local ly = top + (i - 1) * LINE_H - self.scroll_y
+  for r = first, last do
+    local i = rows[r]
+    local ly = top + (r - 1) * LINE_H - self.scroll_y
     if i == self.cy and not sel then ui.rect("curline", x, ly - 2, w, LINE_H) end
     if i == err_line then ui.rect(theme.a("bad", 0.18), x, ly - 2, w, LINE_H) end
     -- selection
@@ -604,6 +875,15 @@ function Code:draw(x, y, w, h, err_line)
       if e > #self.lines[i] then ex = ex + cw / 2 end
       ui.rect(theme.a("accent", 0.28), sx, ly - 2, math.max(2, ex - sx), LINE_H)
     end
+    -- the other copies being edited together (Ctrl+D)
+    for _, m in ipairs(self.multi or {}) do
+      if m.y == i then
+        local sx = tx - self.scroll_x + font:getWidth(self.lines[i]:sub(1, m.x1))
+        local ex = tx - self.scroll_x + font:getWidth(self.lines[i]:sub(1, m.x2))
+        ui.rect(theme.a("accent", 0.28), sx, ly - 2, math.max(2, ex - sx), LINE_H)
+        ui.rect("accent", ex, ly - 1, 2, LINE_H - 2)
+      end
+    end
     ui.scissor(tx, y, w - GUTTER, h)
     local cx = tx - self.scroll_x
     for _, seg in ipairs(self.colored[i] or {}) do
@@ -611,20 +891,54 @@ function Code:draw(x, y, w, h, err_line)
       love.graphics.print(seg[1], cx, ly)
       cx = cx + font:getWidth(seg[1])
     end
+    if self.folds[i] then
+      -- a folded block shows a little "…" you can click to open again
+      local fx = cx + 8
+      ui.rect("panel2", fx, ly + 1, 34, LINE_H - 4, 4)
+      ui.text("…", fx, ly - 1, "dim", font, "center", 34)
+      if ui.clicked(fx, ly, 34, LINE_H) then self:toggle_fold(i) end
+    end
+    -- a red squiggle under a typo
+    if self.syntax and self.syntax.line == i then
+      local l = self.lines[i]
+      local s0 = tx - self.scroll_x + font:getWidth(l:match("^%s*"))
+      local e0 = math.max(s0 + cw * 3, tx - self.scroll_x + font:getWidth(l))
+      theme.set("bad")
+      love.graphics.setLineWidth(1.5)
+      local pts = {}
+      for px = s0, e0, 3 do pts[#pts + 1] = px; pts[#pts + 1] = ly + LINE_H - 3 + ((px - s0) / 3 % 2 == 0 and 0 or 2) end
+      if #pts >= 4 then love.graphics.line(pts) end
+      love.graphics.setLineWidth(1)
+    end
     ui.scissor(x, y, w, h)
   end
-  -- gutter
+  -- gutter: line numbers, fold arrows, typo dots
   ui.rect("bg", x, y, GUTTER - 8, h)
-  for i = first, last do
-    local ly = top + (i - 1) * LINE_H - self.scroll_y
-    ui.text(tostring(i), x, ly, (i == err_line and "bad") or (i == self.cy and "dim") or "faint",
-            font, "right", GUTTER - 18)
+  for r = first, last do
+    local i = rows[r]
+    local ly = top + (r - 1) * LINE_H - self.scroll_y
+    local bad = i == err_line or (self.syntax and self.syntax.line == i)
+    ui.text(tostring(i), x, ly, (bad and "bad") or (i == self.cy and "dim") or "faint", font, "right", GUTTER - 18)
+    if self.folds[i] then ui.text("▸", x + 2, ly, "accent", theme.font("sans", 13))
+    elseif ui.inside(x, y, GUTTER, h) and self:fold_end(i) then ui.text("▾", x + 2, ly, "faint", theme.font("sans", 13)) end
   end
   -- find bar
   if self.find then
     local fw = 360
     local fx, fy = x + w - fw - 16, y + 8
-    ui.rect("panel2", fx, fy, fw, 40, 8)
+    local fh = self.find.replace and 76 or 40
+    ui.rect("panel2", fx, fy, fw, fh, 8)
+    if self.find.replace then
+      local fs12 = theme.font("sans", 12)
+      ui.textbox(self.find.replace, fx + 8, fy + 42, 170, 28, "replace with…")
+      if ui.button("Replace", fx + 184, fy + 42, 70, 28, { font = fs12, tip = "Change this match, then go to the next" }) then
+        self:replace_one()
+      end
+      if ui.button("All", fx + 258, fy + 42, 44, 28, { font = fs12, tip = "Change every match in this script" }) then
+        self.replaced = self:replace_all()
+      end
+      if self.replaced then ui.text(self.replaced .. " changed", fx + 8, fy + fh + 2, "good", fs12) end
+    end
     ui.textbox(self.find, fx + 8, fy + 6, 230, 28, "find…")
     if self.find.committed then
       self.find.committed = false
@@ -633,8 +947,11 @@ function Code:draw(x, y, w, h, err_line)
       ui.focus = self.find
     end
     if ui.button("Next", fx + 246, fy + 6, 52, 28, { font = theme.font("sans", 12) }) then self:find_next() end
-    if ui.button("x", fx + 304, fy + 6, 44, 28, { font = theme.font("sans", 12) }) then self.find = nil; ui.focus = nil end
-    if self.find and self.find.missing then ui.text("not found", fx + 8, fy + 42, "bad", theme.font("sans", 12)) end
+    if ui.button("x", fx + 304, fy + 6, 44, 28, { font = theme.font("sans", 12) }) then
+      self.find, self.replaced = nil, nil
+      ui.focus = nil
+    end
+    if self.find and self.find.missing then ui.text("not found", fx + 8, fy + fh + 2, "bad", theme.font("sans", 12)) end
   end
 
   -- hover help for Kotatsu functions
@@ -657,7 +974,7 @@ function Code:draw(x, y, w, h, err_line)
 
   -- cursor
   if (love.timer.getTime() * 2) % 2 < 1.3 then
-    local cy_px = top + (self.cy - 1) * LINE_H - self.scroll_y
+    local cy_px = top + ((self.row_of[self.cy] or 1) - 1) * LINE_H - self.scroll_y
     local cx_px = tx - self.scroll_x + font:getWidth(self.lines[self.cy]:sub(1, self.cx))
     if cx_px >= tx - 1 then ui.rect("accent", cx_px, cy_px - 1, 2, LINE_H - 2) end
   end
@@ -666,7 +983,7 @@ function Code:draw(x, y, w, h, err_line)
   if self.complete then
     local c = self.complete
     local px = tx - self.scroll_x + font:getWidth(self.lines[self.cy]:sub(1, self.cx - #c.prefix))
-    local py = top + self.cy * LINE_H - self.scroll_y + 2
+    local py = top + (self.row_of[self.cy] or 1) * LINE_H - self.scroll_y + 2
     local pw = 220
     local ph = #c.list * 24 + 8
     if py + ph > y + h then py = py - ph - LINE_H - 4 end
@@ -680,6 +997,30 @@ function Code:draw(x, y, w, h, err_line)
     end
     local doc = DOCS[c.list[c.sel].word]
     if doc then self:draw_tip(doc, px + pw + 6, py, x + w) end
+  end
+  -- while editing several copies at once, say so (some may be off screen)
+  if self.multi and #self.multi > 0 then
+    local f12 = theme.font("bold", 12)
+    local msg = ("Editing %d copies at once  ·  Ctrl+D: one more  ·  Esc: stop"):format(#self.multi + 1)
+    local bw = f12:getWidth(msg) + 24
+    ui.rect("accent", x + w - bw - 16, y + h - 34, bw, 26, 13)
+    ui.text(msg, x + w - bw - 16, y + h - 28, "on_accent", f12, "center", bw)
+  end
+  -- "what does this line do?" (right-click)
+  if self.explain then
+    local e = self.explain
+    local f = theme.font("sans", 14)
+    local bw = math.min(460, w - 40)
+    local _, wrapped = f:getWrap(e.text, bw - 28)
+    local bh = 40 + #wrapped * f:getHeight() + 16
+    local bx = math.min(e.x, x + w - bw - 10)
+    local by = math.min(e.y + 10, y + h - bh - 10)
+    ui.rect(theme.hex("000000", 0.25), bx + 3, by + 4, bw, bh, 10)
+    ui.rect("panel2", bx, by, bw, bh, 10)
+    ui.border("accent", bx, by, bw, bh, 10)
+    ui.text(("What line %d does"):format(e.line), bx + 14, by + 10, "accent2", theme.font("bold", 14))
+    ui.text(e.text, bx + 14, by + 36, "text", f, "left", bw - 28)
+    if ui.pressed and not ui.inside(bx, by, bw, bh) then self.explain = nil end
   end
   ui.scissor()
 end

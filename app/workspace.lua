@@ -18,6 +18,9 @@ local EventsEditor = require("app.editors.events")
 local events = require("app.events")
 local palette = require("app.palette")
 local Files = require("app.editors.files")
+local code_tools = require("app.code_tools")
+local recipes = require("app.recipes")
+local DOCS = require("app.api_docs")
 local scripts = require("app.scripts")
 
 local Workspace = {}
@@ -66,7 +69,8 @@ function Workspace.new(app, project)
   self.events = EventsEditor.new(project, function() self.editors["main.lua"]:load() end)
   self.token_cache = {}
   self:count_tokens()
-  self.palette = palette.new(function() return self:commands() end, function() return self.code end)
+  self.palette = palette.new(function() return self:commands() end, function() return self.code end,
+    function(q) return self:search_commands(q) end)
   return self
 end
 
@@ -76,12 +80,87 @@ function Workspace:open_script(path, line)
     if not love.filesystem.getInfo(self.project.dir .. "/" .. path) then self:say("Can't find " .. path); return end
     local ed = CodeEditor.new(self.project.dir .. "/" .. path)
     ed.name = path
+    ed.on_goto = function(word) self:goto_definition(word) end
     self.editors[path] = ed
   end
+  -- remember it as an open tab
+  self.open_tabs = self.open_tabs or {}
+  local found = false
+  for _, p in ipairs(self.open_tabs) do if p == path then found = true end end
+  if not found then table.insert(self.open_tabs, path) end
   self.code = self.editors[path]
   self.files.sel = path
   if self.tab ~= "code" then self:set_tab("code") end
   if line then self.code:goto_line(line) end
+end
+
+-- every script's lines: open editors (with unsaved changes) or straight from disk
+function Workspace:all_script_lines()
+  local out = {}
+  for _, p in ipairs(scripts.paths(self.project.dir)) do
+    if self.editors[p] then out[p] = self.editors[p].lines
+    else
+      local t = {}
+      for l in ((love.filesystem.read(self.project.dir .. "/" .. p) or "") .. "\n"):gmatch("(.-)\n") do t[#t + 1] = l end
+      out[p] = t
+    end
+  end
+  return out
+end
+
+-- Ctrl+click / F12 on a name: open the script where it's made
+function Workspace:goto_definition(word)
+  local path, line = code_tools.find_definition(self:all_script_lines(), word)
+  if path then
+    self:open_script(path, line)
+  elseif DOCS[word] then
+    self:say(word .. " is one of Kotatsu's own commands: " .. DOCS[word][2])
+  else
+    self:say("Couldn't find where " .. word .. " is made")
+  end
+end
+
+-- close a script's tab (it's saved first; the script itself stays)
+function Workspace:close_tab(path)
+  if self.editors[path] then self.editors[path]:save() end
+  for i, p in ipairs(self.open_tabs) do
+    if p == path then
+      table.remove(self.open_tabs, i)
+      if self.code.name == path then
+        self:open_script(self.open_tabs[math.max(1, i - 1)] or "main.lua")
+      end
+      return
+    end
+  end
+end
+
+-- the row of open scripts above the code
+function Workspace:draw_script_tabs(x, y, w)
+  local f = theme.font("sans", 13)
+  ui.rect("panel", x, y, w, 30)
+  ui.rect("line", x, y + 29, w, 1)
+  local tx = x
+  for _, p in ipairs(self.open_tabs) do
+    local ed = self.editors[p]
+    local name = p:match("[^/]+$")
+    local tw = math.min(180, f:getWidth(name) + 46)
+    if tx + tw > x + w then break end
+    local active = self.code.name == p
+    if active then ui.rect("bg", tx, y, tw, 30); ui.rect("accent", tx, y, tw, 2) end
+    ui.text(theme.fit(name, f, tw - 40), tx + 12, y + 7, active and "text" or "dim", f)
+    ui.tip(p, tx, y, tw - 24, 30)
+    if ui.clicked(tx, y, tw - 24, 30) then self:open_script(p) end
+    if p ~= "main.lua" then
+      if ui.button("x", tx + tw - 26, y + 5, 20, 20, { style = "ghost", font = theme.font("sans", 11),
+          tip = "Close this tab (the script stays)" }) then
+        self:close_tab(p)
+        return
+      end
+    end
+    if ed and ed.dirty then theme.set("accent"); love.graphics.circle("fill", tx + tw - 16, y + 15, 3) end
+    ui.rect("line", tx + tw - 1, y + 6, 1, 18)
+    tx = tx + tw
+  end
 end
 
 function Workspace:scripts_moved(moved)
@@ -90,6 +169,7 @@ function Workspace:scripts_moved(moved)
     if ed then
       self.editors[from] = nil
       self.editors[to] = ed
+      for i, t in ipairs(self.open_tabs or {}) do if t == from then self.open_tabs[i] = to end end
       ed.path, ed.name = self.project.dir .. "/" .. to, to
       ed:load()
     end
@@ -103,6 +183,7 @@ function Workspace:scripts_removed(list)
     if self.editors[p] == self.code then self.code = nil end
     self.editors[p] = nil
     self.token_cache[p] = nil
+    for i = #(self.open_tabs or {}), 1, -1 do if self.open_tabs[i] == p then table.remove(self.open_tabs, i) end end
   end
   if not self.code then self:open_script("main.lua") end
   self:count_tokens()
@@ -141,6 +222,16 @@ end
 
 local function ws_links(ws) return ws.project.data.art_links or {} end
 
+-- "#text" in the palette: every line in every script with that text
+function Workspace:search_commands(q)
+  local out = {}
+  for _, r in ipairs(code_tools.search(self:all_script_lines(), q, 100)) do
+    out[#out + 1] = { label = r.text, hint = r.path .. ":" .. r.line,
+                      run = function(ws) ws:open_script(r.path, r.line) end }
+  end
+  return out
+end
+
 -- every command the palette can run
 function Workspace:commands()
   local list = {}
@@ -164,6 +255,22 @@ function Workspace:commands()
       add("Open " .. path, "script", function(ws) ws:open_script(path) end)
     end
     add("Go to function...", "@", function(ws) ws:set_tab("code"); ws.palette:show("@") end)
+    add("Search all scripts...", "#", function(ws) ws:set_tab("code"); ws.palette:show("#") end)
+    key("code", "Find and replace", "Ctrl+H", "h", { "lctrl" })
+    add("Explain this line", "right-click", function(ws)
+      ws:set_tab("code")
+      local c = ws.code
+      c.explain = { line = c.cy, text = code_tools.explain(c.lines[c.cy]), x = 400, y = 200 }
+    end)
+    add("Go to definition", "F12 / Ctrl+click", function(ws) ws:press("code", "f12") end)
+    for _, r in ipairs(recipes) do
+      add("Recipe: " .. r.name, "insert", function(ws)
+        ws:set_tab("code")
+        if ws.code.readonly then ws:say("This script is read-only (code-free mode)"); return end
+        ws.code:insert_block(r.code)
+        ws:say("Added \"" .. r.name .. "\": " .. r.about)
+      end)
+    end
   end
   per_tab.sprites = function()
     for _, t in ipairs({ { "Pencil", "b" }, { "Eraser", "e" }, { "Fill", "g" }, { "Line", "l" }, { "Rectangle", "r" },
@@ -658,6 +765,11 @@ function Workspace:draw()
       x, w = x + 26, w - 26
     end
     local err_line = self.last_error and self.last_error.file == self.code.name and self.last_error.line or nil
+    -- tabs for the scripts you have open
+    if #self.open_tabs > 1 then
+      self:draw_script_tabs(x, y, w)
+      y, h = y + 30, h - 30
+    end
     self.code.readonly = self.project.data.mode == "events" and self.code.name == "main.lua"
     if self.code.readonly then
       ui.rect("panel2", x, y, w, 40)

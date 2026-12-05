@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.12.0 (in progress): the big upgrade
+
+### Comfort (step 1)
+- **UI size:** make all of Kotatsu bigger or smaller (home screen, command palette, Ctrl+= / Ctrl+-).
+  Text stays crisp and games stay pixel-perfect at any size.
+- **Tooltips:** hover a button or tool to see what it does and its shortcut.
+- **Map:** zoom from 25% to 6x, **Fit map**, the wheel scrolls (Ctrl+wheel zooms), scroll bars, a
+  clickable **minimap**, and **map size** you can change (with undo). The side panel folds away and resizes.
+- **Script list** folds away (« ») and resizes.
+- **App icon:** a pixel-art kotatsu with a sleepy cat (window, taskbar, Windows .exe, Mac app, AppImage).
+
+### Code (step 2)
+- **Tabs** for the scripts you have open.
+- **Typo squiggles** while you type, with a friendly note ("The 'if' on line 4 needs 'then'") and Show me.
+- **Explain this line:** right-click a line to read what it does in plain English.
+- **Go to definition:** Ctrl+click or F12 on a name, across all scripts.
+- **Fold** functions, ifs and loops (▾ in the margin).
+- **Find and replace** (Ctrl+H) and **search all scripts** (# in the command palette).
+- **Edit all copies:** Ctrl+D with a word selected adds the next copy; type to change them all.
+- **Recipe drawer:** 14 ready-made, commented helpers (type "recipe" in the command palette).
+- Code scrub with luacheck; fixed a crash found by the new editor tests.
+
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 
 - **Updates inside Kotatsu:** the home screen tells you when a new version is out. **Update now** downloads

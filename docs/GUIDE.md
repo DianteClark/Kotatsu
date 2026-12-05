@@ -224,6 +224,8 @@ with `main.lua` and a starter. Everything is saved as plain files you can open w
   - Mac: `~/Library/Application Support/kotatsu/projects`
   - Linux: `~/.local/share/kotatsu/projects`
 - **Themes:** the coloured dots at the bottom left of the home screen change Kotatsu's colours.
+- **UI size:** make everything bigger or smaller (also **Ctrl+=** / **Ctrl+-** anywhere).
+- **Hover** any button for a moment to see what it does.
 - **Updates:** when a new Kotatsu is out, the home screen says so. **Update now**, then **Restart now**.
 
 ## 12. Code
@@ -237,7 +239,22 @@ include("enemies/slime")   -- runs slime.lua in the enemies folder
 ```
 
 A good habit: one script per "thing" (player, enemies, levels) or per scene (title, play, game over).
-**Ctrl+B** hides the list when you want more room.
+**Ctrl+B** (or the « button) hides the list when you want more room; drag its edge to make it wider.
+Scripts you open get **tabs** along the top.
+
+**Helpers that make code friendlier:**
+
+- **Right-click any line** to read what it does in plain English.
+- A **red squiggle** appears under a typo a moment after you stop typing, with a note at the bottom
+  saying what's wrong ("The 'function' on line 3 needs an 'end'"). **Show me** jumps to it.
+- **Ctrl+click** (or **F12**) a name to jump to where it's made, even in another script.
+- Click the **▾** next to a `function`, `if` or `for` to **fold** it away; click **…** to open it again.
+- **Ctrl+H** finds and replaces. In the command palette, **#word** searches every script.
+- **Ctrl+D** with a word selected also selects the next copy of it. Press it a few times, then type:
+  every copy changes at once. Esc stops.
+- **Recipes:** in the command palette, type "recipe" to drop in a ready-made, commented helper
+  (moving, jumping, walls, shooting, hitting, chasing, camera, sparkles, shake, talking, scenes,
+  high score, timers, blinking).
 
 Type, select with Shift or the mouse, Ctrl+C/X/V, Ctrl+Z/Y. Lines snap to the right indent; `end` and `else`
 snap back when you press Enter. **Autocomplete** pops up as you type (Tab to accept). **Hover** a function to
@@ -264,7 +281,13 @@ Pick a sprite on the sheet (right), draw it big (left). Tools: **B** pencil, **E
 ## 14. Map
 
 Pick tiles on the sheet (drag for a multi-tile stamp) and paint. **B** brush, **E** eraser, **G** fill,
-**R** rectangle, **T** terrain, **J** objects. Right-click picks a tile. Wheel zooms; middle-drag pans.
+**R** rectangle, **T** terrain, **J** objects. Right-click picks a tile.
+
+- **Moving around:** the wheel scrolls (Shift+wheel sideways), **Ctrl+wheel** zooms, Space+drag moves.
+  The **minimap** in the corner shows the whole map: click or drag on it to jump. **Fit map** zooms out
+  until everything fits (down to 25%).
+- **Map size:** the - / + under the tiles change it 16 tiles at a time (undo works).
+- The « » button folds the side panel away for more room; drag its edge to resize it.
 
 - **Layers:** **+** adds one (e.g. "deco" for flowers behind everything).
 - **Terrain:** draw 16 tiles in a row (see Chapter 25), pick the first, **Make terrain**, then paint.
