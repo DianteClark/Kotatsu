@@ -66,5 +66,7 @@ return {
   fetch = { "fetch(name)", "Load a saved value, or nil the first time." },
   printh = { "printh(...)", "Print to the console, for debugging." },
   screen_width = { "screen_width", "The width of the game screen in pixels." },
+  map_width = { "map_width", "How many tiles wide the map is. In pixels: map_width * 16." },
+  map_height = { "map_height", "How many tiles high the map is. In pixels: map_height * 16." },
   screen_height = { "screen_height", "The height of the game screen in pixels." },
 }

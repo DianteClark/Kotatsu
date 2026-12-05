@@ -4,6 +4,7 @@
 --   love . --test                run the test suite and quit
 --   love . --example <name>      open a bundled example straight away
 --   love . --play                (with --example) start playing it immediately
+--   love . --drop <file>         (with --example) act as if <file> was dragged onto the window
 
 local ui = require("ui.ui")
 local Home = require("app.home")
@@ -23,7 +24,7 @@ end
 
 local function run_tests()
   local total_fail = 0
-  for _, file in ipairs({ "tests/test_preprocess.lua", "tests/test_json.lua", "tests/test_audio.lua", "tests/test_zip.lua", "tests/test_export.lua" }) do
+  for _, file in ipairs({ "tests/test_preprocess.lua", "tests/test_json.lua", "tests/test_audio.lua", "tests/test_zip.lua", "tests/test_export.lua", "tests/test_palette.lua", "tests/test_events.lua", "tests/test_aseprite.lua" }) do
     local passed, failed = love.filesystem.load(file)()
     print(("%-24s %d passed, %d failed"):format(file, passed, failed))
     total_fail = total_fail + failed
@@ -38,6 +39,7 @@ function love.load(args)
     if a == "--test" then opts.test = true end
     if a == "--play" then opts.play = true end
     if a == "--example" then opts.example = args[i + 1] end
+    if a == "--drop" then opts.drop = args[i + 1] end
   end
   if opts.test then return run_tests() end
   app:go_home()
@@ -45,6 +47,11 @@ function love.load(args)
     local p = projects.from_example(opts.example)
     app:open_project(p)
     if opts.play then app.screen:play() end
+    if opts.drop then
+      local path = opts.drop
+      app.screen:filedropped({ getFilename = function() return path end, open = function() end, close = function() end,
+        read = function() local f = assert(io.open(path, "rb")); local d = f:read("*a"); f:close(); return d end })
+    end
   end
 end
 
@@ -61,6 +68,8 @@ end
 
 function love.keypressed(key, scancode, isrepeat)
   ui.key_event(key, true)
+  -- the screen gets first look (the command palette lives there)
+  if app.screen and app.screen.prekey and app.screen:prekey(key) then return end
   if ui.keypressed(key) then return end
   if ui.focus then return end            -- typing in a text box: don't trigger shortcuts
   if app.screen and app.screen.keypressed then app.screen:keypressed(key, isrepeat) end
@@ -77,6 +86,10 @@ function love.quit()
   if app.screen and app.screen.save_all then app.screen:save_all(true) end
 end
 function love.wheelmoved(_, dy) ui.on_wheel(dy) end
+-- dragging a file onto the window (an .aseprite or .png goes into the sprite sheet)
+function love.filedropped(file)
+  if app.screen and app.screen.filedropped then app.screen:filedropped(file) end
+end
 function love.mousepressed(x, y, b) ui.on_mousepressed(x, y, b) end
 function love.mousereleased(x, y, b) ui.on_mousereleased(x, y, b) end
 

@@ -36,7 +36,9 @@ function assets.load_sprite_info(dir)
   if t then
     for k, v in pairs(t.flags or {}) do flags[tonumber(k)] = v end
     for name, a in pairs(t.anims or {}) do
-      anims[name] = { start = a.start or 1, frames = math.max(1, a.frames or 1), speed = math.max(1, a.speed or 8) }
+      anims[name] = { start = a.start or 1, frames = math.max(1, a.frames or 1), speed = math.max(1, a.speed or 8),
+                      -- big sprites (made of several cells) jump `step` cells per frame and are w x h cells
+                      step = a.step, w = a.w, h = a.h }
     end
   end
   return flags, anims

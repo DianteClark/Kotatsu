@@ -4,7 +4,8 @@
     "move": "platformer",
     "speed": 2,
     "jump": 6,
-    "camera": false
+    "camera": false,
+    "lives": 3
   },
   "looks": {
     "coin": "coin"
@@ -42,12 +43,15 @@
       ]
     },
     {
-      "when": "score",
-      "arg": 11,
+      "when": "cleared",
+      "arg": "coin",
       "actions": [
         {
           "do": "say",
           "arg": "you got them all!"
+        },
+        {
+          "do": "shake"
         }
       ]
     },

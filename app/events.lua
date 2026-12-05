@@ -15,6 +15,9 @@ events.WHEN = {
   { id = "touch", label = "player touches", arg = "text", default = "coin" },
   { id = "button", label = "button pressed", arg = "number", default = 5, min = 0, max = 5 },
   { id = "score", label = "score reaches", arg = "number", default = 10, min = 1, max = 999 },
+  { id = "timer", label = "every N seconds", arg = "number", default = 3, min = 1, max = 60 },
+  { id = "fall", label = "player falls off" },
+  { id = "cleared", label = "none left of", arg = "text", default = "coin" },
 }
 events.DO = {
   { id = "score", label = "add to score", arg = "number", default = 1, min = -99, max = 99 },
@@ -24,6 +27,9 @@ events.DO = {
   { id = "say", label = "say", arg = "text", default = "hello!" },
   { id = "bounce", label = "bounce up" },
   { id = "restart", label = "restart game" },
+  { id = "respawn", label = "back to start" },
+  { id = "lives", label = "add to lives", arg = "number", default = -1, min = -9, max = 9 },
+  { id = "shake", label = "shake screen" },
 }
 
 function events.find(list, id)
@@ -33,7 +39,7 @@ end
 
 function events.default()
   return {
-    player = { look = 1, move = "platformer", speed = 2, jump = 6, camera = true },
+    player = { look = 1, move = "platformer", speed = 2, jump = 6, camera = true, lives = 3 },
     looks = {},
     background = 12,
     rules = {
@@ -63,7 +69,9 @@ local function look_expr(look)
   return ("anim(%q)"):format(tostring(look))
 end
 
-local function action_lines(actions, indent, in_touch)
+-- where: "touch" (inside the touching loop), "start" (inside _init) or nil
+local function action_lines(actions, indent, where)
+  local in_touch, in_start = where == "touch", where == "start"
   local out = {}
   for _, a in ipairs(actions) do
     local d, arg = a["do"], a.arg
@@ -74,7 +82,14 @@ local function action_lines(actions, indent, in_touch)
     elseif d == "music" then out[#out + 1] = ("music(%d)"):format(arg or 0)
     elseif d == "say" then out[#out + 1] = ("say(%q)"):format(tostring(arg or ""))
     elseif d == "bounce" then out[#out + 1] = "p.dy = -jump_power * 0.8"
-    elseif d == "restart" then out[#out + 1] = "_init()"; out[#out + 1] = "return"
+    elseif d == "restart" then
+      if in_start then out[#out + 1] = "-- (restart game does nothing when the game is just starting)"
+      else out[#out + 1] = "_init()"; out[#out + 1] = "do return end -- stop here: the game starts over" end
+    elseif d == "respawn" then out[#out + 1] = "p.x, p.y, p.dx, p.dy = start.x, start.y, 0, 0"
+    elseif d == "lives" then
+      out[#out + 1] = ("lives += %d"):format(arg or -1)
+      if not in_start then out[#out + 1] = "if lives <= 0 then _init() return end -- out of lives: start over" end
+    elseif d == "shake" then out[#out + 1] = "shake = 12"
     end
   end
   if #out == 0 then out[1] = "-- (no actions yet)" end
@@ -82,8 +97,17 @@ local function action_lines(actions, indent, in_touch)
   return table.concat(out, "\n")
 end
 
+-- does any rule use this action?
+local function uses(e, what)
+  for _, r in ipairs(e.rules) do
+    for _, a in ipairs(r.actions) do if a["do"] == what then return true end end
+  end
+  return false
+end
+
 function events.generate(e)
   local p = e.player
+  local has_lives, has_shake = uses(e, "lives"), uses(e, "shake")
   local L = {}
   local function add(s) L[#L + 1] = s end
   add("-- made in the Events tab (code-free mode).")
@@ -97,9 +121,12 @@ function events.generate(e)
   add("  score = 0")
   add("  msg, msg_t = \"\", 0")
   add("  reached = {}")
+  add("  ticks = 0")
+  if has_lives then add(("  lives = %d"):format(p.lives or 3)) end
+  if has_shake then add("  shake = 0") end
   add("  -- the player starts where you put the \"player\" object in the map")
-  add("  local spawn = objects(\"player\")[1] or { x = 32, y = 32 }")
-  add("  p = { x = spawn.x, y = spawn.y, dx = 0, dy = 0, face = 1, ground = false }")
+  add("  start = objects(\"player\")[1] or { x = 32, y = 32 }")
+  add("  p = { x = start.x, y = start.y, dx = 0, dy = 0, face = 1, ground = false }")
   add("  -- every other object from the map")
   add("  things = {}")
   add("  for o in all(objects()) do")
@@ -108,7 +135,7 @@ function events.generate(e)
   for _, r in ipairs(e.rules) do
     if r.when == "start" then
       add("  -- WHEN game starts")
-      add(action_lines(r.actions, "  "))
+      add(action_lines(r.actions, "  ", "start"))
     end
   end
   add("end")
@@ -122,7 +149,17 @@ function events.generate(e)
   add("  msg, msg_t = text, 150")
   add("end")
   add("")
+  add("-- how many things of one type are left?")
+  add("function count_type(kind)")
+  add("  local n = 0")
+  add("  for o in all(things) do")
+  add("    if o.type == kind then n += 1 end")
+  add("  end")
+  add("  return n")
+  add("end")
+  add("")
   add("function _update()")
+  add("  ticks += 1")
   if p.move == "topdown" then
     add("  -- top-down movement: arrows move in four directions, walls stop you")
     add("  p.dx, p.dy = 0, 0")
@@ -163,7 +200,7 @@ function events.generate(e)
     for _, r in ipairs(touch) do
       add(("      -- WHEN player touches %q"):format(tostring(r.arg)))
       add(("      if o.type == %q then"):format(tostring(r.arg)))
-      add(action_lines(r.actions, "        ", true))
+      add(action_lines(r.actions, "        ", "touch"))
       add("      end")
     end
     add("    end")
@@ -183,17 +220,45 @@ function events.generate(e)
       add(("    reached[%d] = true"):format(r.arg or 10))
       add(action_lines(r.actions, "    "))
       add("  end")
+    elseif r.when == "timer" then
+      local n = r.arg or 3
+      add("")
+      add(("  -- WHEN every %d second(s): the game runs 60 ticks a second"):format(n))
+      add(("  if ticks %% %d == 0 then"):format(n * 60))
+      add(action_lines(r.actions, "    "))
+      add("  end")
+    elseif r.when == "fall" then
+      add("")
+      add("  -- WHEN the player falls off the bottom of the map")
+      add("  if p.y > map_height * 16 then")
+      add(action_lines(r.actions, "    "))
+      add("    -- still down there? put them back at the start so this doesn't repeat forever")
+      add("    if p.y > map_height * 16 then p.x, p.y, p.dy = start.x, start.y, 0 end")
+      add("  end")
+    elseif r.when == "cleared" then
+      local kind = tostring(r.arg or "coin")
+      add("")
+      add(("  -- WHEN there are no %q things left (only once)"):format(kind))
+      add(("  if not reached[%q] and count_type(%q) == 0 then"):format("none:" .. kind, kind))
+      add(("    reached[%q] = true"):format("none:" .. kind))
+      add(action_lines(r.actions, "    "))
+      add("  end")
     end
   end
   add("")
   add("  if msg_t > 0 then msg_t -= 1 end")
+  if has_shake then add("  if shake > 0 then shake -= 1 end") end
   add("end")
   add("")
   add("function _draw()")
   add(("  cls(%d)"):format(e.background or 12))
+  local shake_add = has_shake and " + rnd(shake) - shake / 2" or ""
   if p.camera then
     add("  -- the camera follows the player")
-    add("  camera(max(0, p.x - screen_width / 2), max(0, p.y - screen_height / 2))")
+    add(("  camera(max(0, p.x - screen_width / 2)%s, max(0, p.y - screen_height / 2)%s)"):format(shake_add, shake_add))
+  elseif has_shake then
+    add("  -- a little wobble when the screen shakes")
+    add("  camera(rnd(shake) - shake / 2, rnd(shake) - shake / 2)")
   end
   add("  map()")
   add("  for o in all(things) do")
@@ -215,6 +280,10 @@ function events.generate(e)
   add("  spr(look, p.x, p.y, 1, 1, p.face < 0)")
   add("  camera()")
   add("  print(\"score: \" .. score, 8, 8, 7)")
+  if has_lives then
+    add("  -- one little heart per life")
+    add("  for i = 1, lives do circfill(screen_width - 12 * i, 12, 4, 8) end")
+  end
   add("  if msg_t > 0 then")
   add("    local w = text_width(msg) + 16")
   add("    rectfill(240 - w / 2, 220, 240 + w / 2, 240, 1)")

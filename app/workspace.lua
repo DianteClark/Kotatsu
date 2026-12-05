@@ -1,7 +1,7 @@
 -- The workspace: one tab per area of a project, plus Play / Stop.
 --
 -- Ctrl+S saves everything. Pressing Play (or F5) saves first, then runs the game.
--- Ctrl+1..5 switch tabs. Esc stops the game.
+-- Ctrl+1..6 switch tabs. Esc stops the game. Ctrl+Shift+P opens the command palette.
 
 local ui = require("ui.ui")
 local theme = require("ui.theme")
@@ -16,6 +16,7 @@ local MusicEditor = require("app.editors.music")
 local export = require("app.export")
 local EventsEditor = require("app.editors.events")
 local events = require("app.events")
+local palette = require("app.palette")
 
 local Workspace = {}
 Workspace.__index = Workspace
@@ -50,7 +51,181 @@ function Workspace.new(app, project)
   self.music = MusicEditor.new(project)
   self.events = EventsEditor.new(project, function() self.code:load() end)
   self.tokens = pre.count_tokens(self.code:text())
+  self.palette = palette.new(function() return self:commands() end, self.code)
   return self
+end
+
+-- press a shortcut for an editor, as if the keys were held down (lets the palette reuse every shortcut)
+function Workspace:press(tab, key, mods)
+  if tab and self.tab ~= tab then self:set_tab(tab) end
+  local saved = ui.mods
+  ui.mods = {}
+  for _, m in ipairs(mods or {}) do ui.mods[m] = true end
+  local ed = self:editor()
+  if ed and ed.keypressed then ed:keypressed(key) end
+  ui.mods = saved
+end
+
+local function ws_links(ws) return ws.project.data.art_links or {} end
+
+-- every command the palette can run
+function Workspace:commands()
+  local list = {}
+  local function add(label, hint, run) list[#list + 1] = { label = label, hint = hint, run = run } end
+  local function key(tab, label, hint, k, mods)
+    add(label, hint, function(ws) ws:press(tab, k, mods) end)
+  end
+  -- each tab's own commands; the tab you're on comes first, the rest still work (they switch tab)
+  local per_tab = {}
+  per_tab.code = function()
+    key("code", "Find in code", "Ctrl+F", "f", { "lctrl" })
+    key("code", "Find next", "F3", "f3")
+    key("code", "Comment / uncomment line", "Ctrl+/", "/", { "lctrl" })
+    key("code", "Duplicate line", "Ctrl+D", "d", { "lctrl" })
+    key("code", "Select all code", "Ctrl+A", "a", { "lctrl" })
+    add("Go to line...", ":", function(ws) ws:set_tab("code"); ws.palette:show(":") end)
+    add("Go to function...", "@", function(ws) ws:set_tab("code"); ws.palette:show("@") end)
+  end
+  per_tab.sprites = function()
+    for _, t in ipairs({ { "Pencil", "b" }, { "Eraser", "e" }, { "Fill", "g" }, { "Line", "l" }, { "Rectangle", "r" },
+                         { "Circle", "o" }, { "Colour picker", "i" } }) do
+      key("sprites", "Sprite tool: " .. t[1], t[2]:upper(), t[2])
+    end
+    key("sprites", "Flip sprite left-right", "H", "h")
+    key("sprites", "Flip sprite up-down", "V", "v")
+    key("sprites", "Previous sprite", "[", "[")
+    key("sprites", "Next sprite", "]", "]")
+    key("sprites", "Copy sprite", "Ctrl+C", "c", { "lctrl" })
+    key("sprites", "Paste sprite", "Ctrl+V", "v", { "lctrl" })
+    add("Import Aseprite / PNG file", "drag it in", function(ws)
+      ws:set_tab("sprites")
+      ws:say("Drag an .aseprite or .png file onto this window. It goes in at the selected sprite.")
+    end)
+    for i, l in ipairs(ws_links(self)) do
+      local name = l.path:match("[^/\\]+$")
+      add("Re-import " .. name, "sprite " .. l.at, function(ws)
+        l.hash = nil; ws:set_tab("sprites"); ws:check_art_links()
+      end)
+      add("Stop watching " .. name, "", function(ws)
+        table.remove(ws.project.data.art_links, i); projects.save_data(ws.project); ws:say("Unlinked " .. name)
+      end)
+    end
+  end
+  per_tab.map = function()
+    for _, t in ipairs({ { "Brush", "b" }, { "Eraser", "e" }, { "Fill", "g" }, { "Rectangle", "r" }, { "Terrain", "t" },
+                         { "Object", "j" } }) do
+      key("map", "Map tool: " .. t[1], t[2]:upper(), t[2])
+    end
+    key("map", "Show / hide map grid", "Tab", "tab")
+  end
+  per_tab.sfx = function()
+    key("sfx", "Play sound", "Space", "space")
+    key("sfx", "Previous sound", "[", "[")
+    key("sfx", "Next sound", "]", "]")
+    key("sfx", "Copy sound", "Ctrl+C", "c", { "lctrl" })
+    key("sfx", "Paste sound", "Ctrl+V", "v", { "lctrl" })
+  end
+  per_tab.music = function()
+    key("music", "Play / stop music", "Space", "space")
+    key("music", "Copy pattern", "Ctrl+C", "c", { "lctrl" })
+    key("music", "Paste pattern", "Ctrl+V", "v", { "lctrl" })
+  end
+  if per_tab[self.tab] then per_tab[self.tab]() end
+  if self.tab ~= "events" then
+    key(self.tab, "Undo", "Ctrl+Z", "z", { "lctrl" })
+    key(self.tab, "Redo", "Ctrl+Y", "y", { "lctrl" })
+  end
+  -- everywhere
+  add("Play game", "F5", function(ws) ws:play() end)
+  add("Save everything", "Ctrl+S", function(ws) ws:save_all() end)
+  for i, t in ipairs(TABS) do
+    add("Go to " .. t.label, "Ctrl+" .. i, function(ws) ws:set_tab(t.id) end)
+  end
+  add("Open settings", "", function(ws) ws.settings = true; ws.budget_info = ws:budget() end)
+  add("Export .love file", "", function(ws)
+    ws:save_all(true)
+    local ok, path = pcall(export.love_file, ws.project)
+    ws:say(ok and ("Exported " .. path) or ("Export failed: " .. tostring(path)))
+  end)
+  if export.windows_available() then
+    add("Export Windows app", "", function(ws)
+      ws:save_all(true)
+      local ok, dir = pcall(export.windows_app, ws.project)
+      ws:say(ok and ("Exported " .. dir) or ("Export failed: " .. tostring(dir)))
+    end)
+  end
+  add("Toggle code limit", "", function(ws)
+    local d = ws.project.data
+    d.limits = d.limits or { enabled = false, tokens = 8192 }
+    d.limits.enabled = not d.limits.enabled
+    projects.save_data(ws.project)
+    ws:say(d.limits.enabled and ("Code limit on: " .. d.limits.tokens .. " tokens") or "Code limit off")
+  end)
+  add("Open project folder", "", function(ws) projects.open_in_os(love.filesystem.getSaveDirectory() .. "/" .. ws.project.dir) end)
+  add("Back to home screen", "", function(ws) ws:save_all(true); ws.app:go_home() end)
+  for _, t in ipairs(TABS) do
+    if t.id ~= self.tab and per_tab[t.id] then per_tab[t.id]() end
+  end
+  return list
+end
+
+-- art files dropped on the window go into the sprite sheet, and stay linked:
+-- save the file again in Aseprite and Kotatsu picks up the change by itself
+local ART = { aseprite = true, ase = true, png = true }
+
+function Workspace:link_art(path, at, bytes)
+  local d = self.project.data
+  d.art_links = d.art_links or {}
+  local hash = love.data.encode("string", "hex", love.data.hash("md5", bytes))
+  for _, l in ipairs(d.art_links) do
+    if l.path == path then l.at, l.hash = at, hash; projects.save_data(self.project); return end
+  end
+  table.insert(d.art_links, { path = path, at = at, hash = hash })
+  projects.save_data(self.project)
+end
+
+function Workspace:filedropped(file)
+  local path = file:getFilename()
+  local ext = (path:match("%.(%w+)$") or ""):lower()
+  if not ART[ext] then self:say("Kotatsu can import .aseprite, .ase and .png files"); return end
+  if self.player then self:stop() end
+  file:open("r")
+  local bytes = file:read()
+  file:close()
+  if self.tab ~= "sprites" then self:set_tab("sprites") end
+  local msg, info = self.sprites:import_art(bytes, path)
+  if not msg then self:say(info); return end
+  self:link_art(path, info.at, bytes)
+  self:say(msg)
+end
+
+-- look for linked art files that changed (called every second or so while the Sprites tab is open)
+function Workspace:check_art_links()
+  for _, l in ipairs(self.project.data.art_links or {}) do
+    local f = io.open(l.path, "rb")
+    if f then
+      local bytes = f:read("*a")
+      f:close()
+      local hash = love.data.encode("string", "hex", love.data.hash("md5", bytes))
+      if hash ~= l.hash then
+        local name = l.path:match("[^/\\]+$")
+        local msg = self.sprites:import_art(bytes, l.path, { at = l.at })
+        l.hash = hash
+        projects.save_data(self.project)
+        self:say(msg and ("Updated from " .. name) or ("Couldn't update from " .. name))
+      end
+    end
+  end
+end
+
+-- runs before text boxes see the key
+function Workspace:prekey(key)
+  if key == "p" and ui.ctrl() and ui.shift() or key == "f1" then
+    if self.palette.open then self.palette:close() else self:stop(); self.settings = false; self.palette:show() end
+    return true
+  end
+  if self.palette.open then return self.palette:keypressed(key, self) end
+  return false
 end
 
 function Workspace:editor()
@@ -162,6 +337,9 @@ function Workspace:update(dt)
     self.player:update(dt)
   elseif self.tab == "map" then
     self.map:update(dt)
+  elseif self.tab == "sprites" and self.project.data.art_links then
+    self.art_t = (self.art_t or 0) + dt
+    if self.art_t > 1 then self.art_t = 0; self:check_art_links() end
   end
   if self.toast_t > 0 then self.toast_t = self.toast_t - dt end
 end
@@ -356,7 +534,7 @@ end
 
 function Workspace:draw()
   local W, H = love.graphics.getDimensions()
-  ui.disabled = self.settings and true or false
+  ui.disabled = (self.settings or self.palette.open) and true or false
   ui.rect("bg", 0, 0, W, H)
   local x, y, w, h = 0, TOP, W, H - TOP - STATUS
   if self.player then
@@ -392,6 +570,7 @@ function Workspace:draw()
   self:draw_topbar(W)
   ui.disabled = false
   if self.settings then self:draw_settings(W, H) end
+  self.palette:draw(W, H, self)
 end
 
 function Workspace:keypressed(key)

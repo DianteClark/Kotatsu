@@ -224,6 +224,10 @@ Type, select with Shift or the mouse, Ctrl+C/X/V, Ctrl+Z/Y. Lines snap to the ri
 snap back when you press Enter. **Autocomplete** pops up as you type (Tab to accept). **Hover** a function to
 see what it does. **Ctrl+F** finds. **Ctrl+/** comments lines in or out. **Ctrl+D** duplicates a line.
 
+**Can't remember a shortcut? Press Ctrl+Shift+P** (or F1). It's the *command palette*: type a few letters
+("exp lov", "flip", "grid") and press Enter. Two tricks: `:30` jumps to line 30, and `@` lists every
+function in your code, so `@draw` takes you straight to `_draw`. It works on every tab.
+
 ## 13. Sprites
 
 Pick a sprite on the sheet (right), draw it big (left). Tools: **B** pencil, **E** eraser, **G** fill,
@@ -233,6 +237,10 @@ Pick a sprite on the sheet (right), draw it big (left). Tools: **B** pencil, **E
 - **Animations:** pick the first frame → **+ New** → set frames and speed. Draw the next frames to its right.
   **Onion skin** shows the previous frame faintly.
 - **Sprite 0 is the empty map tile**, so start drawing at sprite 1.
+- **Drawing in Aseprite?** Drag the `.aseprite` file (or a `.png`) onto the Kotatsu window. Each frame goes
+  into an empty spot on the sheet, colours snap to the palette, and each **tag** becomes an animation with the
+  same name. Keep Aseprite open: every time you save there, Kotatsu updates the sprites by itself.
+  A 32×32 picture takes 2×2 cells: draw it with `spr(n, x, y, 2, 2)`.
 
 ## 14. Map
 
@@ -445,6 +453,9 @@ if p.dx == 0 then spr(1, p.x, p.y) end      -- standing still: a single frame
 
 Your own timing: `anim("walk", my_counter)`.
 
+Big animations (say a 32×32 slime from Aseprite) work the same, just say how many cells wide and high:
+`spr(anim("bounce"), x, y, 2, 2)`.
+
 ## 27. Camera and big levels
 
 ```lua
@@ -537,6 +548,17 @@ Typewriter effect: show `sub(text, 1, flr(chars))` and grow `chars` each frame.
 Open **Coin Meadow (code-free)**. The Events tab says: *WHEN player touches "coin" → DO remove it, add 1 to
 score, play sound 3*. Press **Show me the code** and find those exact lines. Each block = a few lines of Lua.
 When you outgrow blocks, press **Switch to code** and keep going by hand.
+
+Click any orange WHEN block or DO block to pick a different one from the list. Some favourites:
+
+| Idea | WHEN | DO |
+|---|---|---|
+| A win message | none left of `coin` | say "you win!" · shake screen |
+| Spikes hurt | player touches `spike` | add to lives -1 · back to start |
+| Falling into a pit | player falls off | add to lives -1 (back to start happens by itself) |
+| A ticking world | every 5 seconds | play sound 2 |
+
+Lives start at the number on the left (3) and show as little hearts; at 0 the game starts over.
 
 ## 33. Recipes by genre
 

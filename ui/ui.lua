@@ -48,9 +48,16 @@ function ui.inside(x, y, w, h)
   return ui.mx >= x and ui.mx < x + w and ui.my >= y and ui.my < y + h
 end
 
+-- limit clicks to a box (for scrolling lists, so hidden buttons can't be clicked); nil to stop
+function ui.clip(x, y, w, h)
+  ui.clip_rect = x and { x, y, w, h } or nil
+end
+
 -- a click that lands on this rectangle (only one widget can take each click)
 function ui.clicked(x, y, w, h)
   if ui.disabled then return false end
+  local c = ui.clip_rect
+  if c and not (ui.mx >= c[1] and ui.mx < c[1] + c[3] and ui.my >= c[2] and ui.my < c[2] + c[4]) then return false end
   if ui.pressed and not ui.consumed and ui.inside(x, y, w, h) then
     ui.consumed = true
     return true

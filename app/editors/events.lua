@@ -80,7 +80,48 @@ function Events:stepper(x, y, value, lo, hi, set)
   return x + 86
 end
 
+-- a little pick-list that opens under a WHEN / DO block
+function Events:draw_menu(x, y, w, h)
+  local m = self.menu
+  local f = theme.font("sans", 13)
+  local rowh, mw = 26, 170
+  local mh = #m.list * rowh + 8
+  local mx, my = m.x, m.y
+  if my + mh > y + h then my = math.max(y, y + h - mh) end
+  ui.rect(theme.hex("000000", 0.3), mx + 3, my + 3, mw, mh, 8)
+  ui.rect("panel2", mx, my, mw, mh, 8)
+  ui.border("accent", mx, my, mw, mh, 8)
+  for i, c in ipairs(m.list) do
+    local iy = my + 4 + (i - 1) * rowh
+    local hover = ui.inside(mx + 4, iy, mw - 8, rowh)
+    if hover then ui.rect("hover", mx + 4, iy, mw - 8, rowh, 5); ui.hand = true end
+    ui.text(c.label, mx + 14, iy + 5, c.id == m.current and "accent" or "text", f)
+    if ui.clicked(mx + 4, iy, mw - 8, rowh) then
+      self.menu = nil
+      m.pick(c)
+      return
+    end
+  end
+  -- clicking anywhere else closes it
+  if ui.pressed and not ui.consumed then ui.consumed = true; self.menu = nil end
+end
+
+function Events:keypressed(key)
+  if key == "escape" then self.menu = nil end
+end
+
 function Events:draw(x, y, w, h, workspace)
+  -- the open pick-list takes the click before anything under it
+  local menu_open = self.menu ~= nil
+  if menu_open then ui.disabled = true end
+  self:draw_body(x, y, w, h, workspace)
+  if menu_open then
+    ui.disabled = false
+    if self.menu then self:draw_menu(x, y, w, h) end
+  end
+end
+
+function Events:draw_body(x, y, w, h, workspace)
   ui.rect("bg", x, y, w, h)
   local f, fb = theme.font("sans", 13), theme.font("bold", 14)
 
@@ -133,6 +174,10 @@ function Events:draw(x, y, w, h, workspace)
       { style = p.camera and "accent" or "normal", font = f }) then p.camera = not p.camera; self:changed() end
   ui.text("background", lx + 190, py + 5, "dim", f)
   self:stepper(lx + 270, py, self.e.background, 0, 31, function(v) self.e.background = v end)
+  py = py + 36
+  ui.text("lives", lx + 16, py + 5, "dim", f)
+  self:stepper(lx + 110, py, p.lives or 3, 1, 9, function(v) p.lives = v end)
+  ui.text("(used by \"add to lives\")", lx + 200, py + 5, "faint", theme.font("sans", 11))
 
   py = py + 54
   ui.text("Things in your map", lx + 16, py, "accent2", fb)
@@ -158,18 +203,26 @@ function Events:draw(x, y, w, h, workspace)
   local rw = x + w - rx - 20
   ui.text("Rules", rx, y + 22, "text", theme.font("bold", 18))
   ui.text("WHEN something happens, DO these things, top to bottom.", rx + 70, y + 26, "faint", f)
-  local ry = y + 56
+  -- the rules scroll with the mouse wheel when there are lots of them
+  local top = y + 50
+  self.scroll = self.scroll or 0
+  if ui.inside(rx, top, rw, y + h - top) and ui.wheel ~= 0 and not self.menu then
+    self.scroll = self.scroll - ui.wheel * 40
+  end
+  self.scroll = math.max(0, math.min(self.scroll, math.max(0, (self.content_h or 0) - (y + h - top) + 20)))
+  love.graphics.setScissor(rx - 4, top, rw + 8, y + h - top)
+  ui.clip(rx - 4, top, rw + 8, y + h - top)
+  local ry = top + 6 - self.scroll
   local remove_rule
   for ri, r in ipairs(self.e.rules) do
     local card_h = 44 + #r.actions * 32 + 36
     ui.rect("panel", rx, ry, rw, card_h, 10)
     ui.text("WHEN", rx + 14, ry + 14, "accent", theme.font("bold", 13))
     local when = events.find(events.WHEN, r.when)
-    if ui.button(when.label, rx + 64, ry + 9, 140, 26, { style = "accent", font = f }) then
-      local _, i = events.find(events.WHEN, r.when)
-      local nxt = events.WHEN[i % #events.WHEN + 1]
-      r.when, r.arg = nxt.id, nxt.default
-      self:changed()
+    if ui.button(when.label .. "  v", rx + 64, ry + 9, 140, 26, { style = "accent", font = f }) then
+      self.menu = { x = rx + 64, y = ry + 37, list = events.WHEN, current = r.when, pick = function(c)
+        if c.id ~= r.when then r.when, r.arg = c.id, c.default; self:changed() end
+      end }
     end
     if when.arg == "text" then
       self:text_field("w" .. ri, r, "arg", rx + 212, ry + 9, 140)
@@ -182,11 +235,10 @@ function Events:draw(x, y, w, h, workspace)
     for ai, a in ipairs(r.actions) do
       ui.text("DO", rx + 40, ay + 6, "good", theme.font("bold", 12))
       local act = events.find(events.DO, a["do"])
-      if ui.button(act.label, rx + 64, ay, 140, 26, { font = f }) then
-        local _, i = events.find(events.DO, a["do"])
-        local nxt = events.DO[i % #events.DO + 1]
-        a["do"], a.arg = nxt.id, nxt.default
-        self:changed()
+      if ui.button(act.label .. "  v", rx + 64, ay, 140, 26, { font = f }) then
+        self.menu = { x = rx + 64, y = ay + 28, list = events.DO, current = a["do"], pick = function(c)
+          if c.id ~= a["do"] then a["do"], a.arg = c.id, c.default; self:changed() end
+        end }
       end
       if act.arg == "text" then
         self:text_field("a" .. ri .. "_" .. ai, a, "arg", rx + 212, ay, 220)
@@ -201,12 +253,21 @@ function Events:draw(x, y, w, h, workspace)
       table.insert(r.actions, { ["do"] = "score", arg = 1 }); self:changed()
     end
     ry = ry + card_h + 10
-    if ry > y + h - 60 then break end
   end
   if remove_rule then table.remove(self.e.rules, remove_rule); self:changed() end
-  if ry < y + h - 50 and ui.button("+ Rule", rx, ry, 100, 32, { style = "accent" }) then
+  if ui.button("+ Rule", rx, ry, 100, 32, { style = "accent" }) then
     table.insert(self.e.rules, { when = "touch", arg = "coin", actions = { { ["do"] = "remove" } } })
     self:changed()
+  end
+  self.content_h = ry + 32 - (top + 6 - self.scroll)
+  love.graphics.setScissor()
+  ui.clip()
+  -- a little scroll bar when it doesn't all fit
+  local view = y + h - top
+  if self.content_h > view then
+    local bh = math.max(30, view * view / self.content_h)
+    local by = top + (view - bh) * (self.scroll / math.max(1, self.content_h - view + 20))
+    ui.rect("line", rx + rw + 6, by, 5, bh, 2)
   end
 end
 

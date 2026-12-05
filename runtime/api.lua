@@ -90,6 +90,8 @@ function api.new(player)
 
   -- screen ----------------------------------------------------------------------
   env.screen_width, env.screen_height = player.W, player.H
+  -- the map's size in tiles (like screen_width, but for the map)
+  env.map_width, env.map_height = player.map and player.map.width or 0, player.map and player.map.height or 0
 
   function env.cls(c)
     g.clear(palette.color(c or 0))
@@ -307,7 +309,7 @@ function api.new(player)
     local a = player.anims[name]
     if not a then error("no animation called '" .. tostring(name) .. "' (make one in the Sprites tab)", 2) end
     frame = frame or player.frame
-    return a.start + math.floor(frame / a.speed) % a.frames
+    return a.start + (math.floor(frame / a.speed) % a.frames) * (a.step or 1)
   end
 
   -- objects placed in the map editor (spawn points, coins, doors...) -------------

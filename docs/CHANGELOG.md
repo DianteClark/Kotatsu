@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.10.0: palette, Aseprite, more Events
+
+- **Command palette:** press **Ctrl+Shift+P** (or **F1**) anywhere and type a few letters of what you want:
+  "exp lov" finds *Export .love file*. Every editor's shortcuts are in it. Type `:42` to jump to line 42,
+  or `@` to list the functions in your code and jump to one.
+- **Aseprite import:** drag an `.aseprite`, `.ase` or `.png` file onto the window. Visible layers are
+  flattened, every frame lands in the sprite sheet (in empty space, never over your drawings), colours
+  snap to the palette, and **Aseprite tags become animations**. Big sprites work too (e.g. 32×32 = 2×2
+  cells, drawn with `spr(n, x, y, 2, 2)`).
+- **Live link:** after you drop a file, save it again in Aseprite and Kotatsu updates the sprites by
+  itself (while the Sprites tab is open). The command palette can re-import or stop watching it.
+- **Bigger animations:** animations remember their size, so `spr(anim("slime"), x, y, 2, 2)` steps
+  through 2×2 frames.
+- **More Events blocks:**
+  - WHEN: every N seconds · player falls off · none left of *(type)*
+  - DO: back to start · add to lives (with hearts on screen; 0 lives restarts) · shake screen
+  - WHEN / DO blocks now open a pick-list instead of clicking through every choice.
+  - Lots of rules? The rules list scrolls.
+- New API: `map_width`, `map_height` (the map's size in tiles).
+- Fixed: a "restart game" action followed by more actions wrote broken Lua; "restart game" inside
+  "game starts" no longer loops forever.
+- Coin Meadow (code-free) now cheers and shakes the screen when every coin is gone.
+- Tests: 97 in total (palette, Events code for every block, a game running every block for 10 seconds,
+  Aseprite files with hidden layers/groups, compressed and linked frames, indexed colours, drag-and-drop
+  and live re-import).
+
 ## 0.9.0: next steps
 
 - **Downloadable apps:** GitHub Actions builds Kotatsu for Windows (`Kotatsu.exe`), macOS (`Kotatsu.app`) and

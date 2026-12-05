@@ -29,7 +29,11 @@ window, offline, lightweight, and 100% free (MIT).
 | Sheet | `sprites.png`, 256×256, cells of `sprite_size` (16). Sprite 0 is the empty map tile |
 | Saving | Explicit (Ctrl+S) plus automatic on Play, Home and quit |
 | Indentation | 2 spaces; tabs become spaces when a file is opened |
-| Animations | Named runs of consecutive sprites in sprites.json (`start`, `frames`, `speed` in game frames) |
+| Animations | Named runs of consecutive sprites in sprites.json (`start`, `frames`, `speed` in game frames). Optional `step`, `w`, `h` for multi-cell frames (from Aseprite imports) |
+| Aseprite import | Our own reader (lib/aseprite.lua): visible normal layers flattened (hidden groups hide children), raw/zlib/linked cels, RGBA/grey/indexed. Tilemap cels and blend modes other than normal are ignored. Colours snap to the 32-colour palette. Tags → animations |
+| Import placement | Selected sprite if that space is empty, else the first empty space that fits. Never paints over drawings unless re-importing a linked file into its own spot |
+| Art links | project.json `art_links`: [{ path (absolute), at, hash (md5) }]. Checked once a second while the Sprites tab is open |
+| Command palette | Ctrl+Shift+P / F1. Commands are workspace actions plus every editor shortcut (replayed as fake key presses so nothing is duplicated). `:N` = go to line, `@` = functions |
 | Auto-tiling | 4-bit neighbour mask (N1 E2 S4 W8) over 16 consecutive tiles; terrains listed in map.json |
 | Objects | map.json `objects`: { x, y (pixels, tile-snapped), type }. `objects()` returns copies |
 | Limits | Only the code token limit for now (per project). Other areas stay unlimited, as the owner asked |
@@ -91,13 +95,14 @@ The runtime knows nothing about the editors, so it can later be exported on its 
 
 ## Next ideas (after the first 7 milestones)
 
-- Sprite layers + `.aseprite` import
-- Command palette, multi-cursor, more code-editor polish
+- ✅ `.aseprite` import with live link (layers are flattened; editing layers inside Kotatsu is still an idea)
+- ✅ Command palette. Still to do: multi-cursor, more code-editor polish
 - ✅ Release builds of Kotatsu itself (GitHub Actions: Windows exe, macOS app, Linux AppImage)
 - ✅ One-click Windows game export (uses love-runtime.exe shipped in the Windows build)
 - ✅ Palette swapping `pal`/`palt` (sprite recolour via shader; no screen palette yet)
 - One-click Mac/Linux game export; Android export; app icon; code-signing for macOS
-- Splore-like browser for sharing projects; more Events triggers and actions
+- ✅ More Events triggers and actions (timer, fall, none left, lives, back to start, shake)
+- Splore-like browser for sharing projects; Events for enemies that move
 - Testing on Windows and macOS (so far only Linux has been tested)
 
 ## Testing approach

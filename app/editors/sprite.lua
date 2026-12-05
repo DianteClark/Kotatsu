@@ -92,6 +92,151 @@ end
 
 function Sprite:refresh() self.image:replacePixels(self.data) end
 
+-- importing art ----------------------------------------------------------------------
+-- Drop an .aseprite / .ase / .png file on the window. Each frame goes into the sheet starting at the
+-- sprite you have selected. Aseprite tags become animations. Colours snap to the nearest palette colour.
+local function nearest_colour(r, g, b)
+  local best, bd = 0, math.huge
+  for i = 0, palette.size - 1 do
+    local p = palette.rgb[i]
+    local d = (p[1] - r) ^ 2 + (p[2] - g) ^ 2 + (p[3] - b) ^ 2
+    if d < bd then best, bd = i, d end
+  end
+  return best
+end
+
+-- which sprites have nothing drawn in them? (empty[n] = true)
+function Sprite:empty_cells()
+  local empty, size, cols = {}, self.size, self:cols()
+  for n = 0, self:count() - 1 do
+    local ox, oy = (n % cols) * size, math.floor(n / cols) * size
+    local blank = true
+    for y = oy, oy + size - 1 do
+      for x = ox, ox + size - 1 do
+        local _, _, _, a = self.data:getPixel(x, y)
+        if a > 0 then blank = false; break end
+      end
+      if not blank then break end
+    end
+    empty[n] = blank
+  end
+  return empty
+end
+
+-- read the picture(s) out of a file's bytes
+function Sprite.read_art(bytes, filename)
+  if filename:lower():match("%.png$") then
+    local img = love.image.newImageData(love.filesystem.newFileData(bytes, "art.png"))
+    return { width = img:getWidth(), height = img:getHeight(), frames = { { image = img, duration = 100 } }, tags = {} }
+  end
+  return require("lib.aseprite").read(bytes)
+end
+
+-- opts.at = first sprite number (default: the selected one, but never sprite 0)
+-- returns a friendly message, or nil + an error message
+function Sprite:import_art(bytes, filename, opts)
+  opts = opts or {}
+  local ok, art = pcall(Sprite.read_art, bytes, filename)
+  if not ok then return nil, "Couldn't read " .. filename .. ": " .. tostring(art):gsub("^.-:%d+: ", "") end
+  local size, cols = self.size, self:cols()
+  local cw, ch = math.ceil(art.width / size), math.ceil(art.height / size)
+  local nf = #art.frames
+
+  -- where would each frame go if we start at sprite `at`? (nil when it doesn't fit)
+  -- big frames sit side by side in blocks; one-cell frames just follow each other
+  local function layout(at)
+    local c0, r0 = at % cols, math.floor(at / cols)
+    if c0 + cw > cols then return nil, "wide" end
+    local per_row = (cw == 1 and ch == 1) and math.huge or math.floor((cols - c0) / cw)
+    local cells = {}
+    for k = 1, nf do
+      if per_row == math.huge then cells[k] = at + k - 1
+      else cells[k] = (r0 + math.floor((k - 1) / per_row) * ch) * cols + c0 + ((k - 1) % per_row) * cw end
+    end
+    if cells[nf] + (ch - 1) * cols + (cw - 1) >= self:count() then return nil, "room" end
+    return cells, per_row
+  end
+  -- is every cell the art would cover still empty?
+  local empty = self:empty_cells()
+  local function free(cells)
+    for _, c in ipairs(cells) do
+      for dy = 0, ch - 1 do
+        for dx = 0, cw - 1 do
+          if not empty[c + dy * cols + dx] then return false end
+        end
+      end
+    end
+    return true
+  end
+
+  local at = opts.at
+  if not at then
+    -- the selected sprite if there's space there, otherwise the first empty spot that fits
+    local here = layout(math.max(1, self.current))
+    if here and free(here) then at = math.max(1, self.current)
+    else
+      for n = 1, self:count() - 1 do
+        local cells = layout(n)
+        if cells and free(cells) then at = n; break end
+      end
+    end
+    if not at then
+      return nil, ("No empty space left for %d frame(s) of %dx%d. Clear some sprites first"):format(nf, art.width, art.height)
+    end
+  end
+  local cells, per_row = layout(at)
+  if not cells then
+    return nil, per_row == "wide" and ("%s is %d cells wide: pick a sprite further left"):format(filename, cw)
+      or ("Not enough room for %d frame(s) of %dx%d: pick an earlier sprite"):format(nf, art.width, art.height)
+  end
+  local function cell_of(k) return cells[k] end
+
+  self:push_undo()
+  for k, fr in ipairs(art.frames) do
+    local ox, oy = self:origin(cell_of(k))
+    for y = 0, ch * size - 1 do
+      for x = 0, cw * size - 1 do
+        local r, g, b, a = 0, 0, 0, 0
+        if x < art.width and y < art.height then r, g, b, a = fr.image:getPixel(x, y) end
+        if a < 0.5 then
+          self.data:setPixel(ox + x, oy + y, 0, 0, 0, 0)
+        else
+          local c = palette.rgb[nearest_colour(r, g, b)]
+          self.data:setPixel(ox + x, oy + y, c[1], c[2], c[3], 1)
+        end
+      end
+    end
+  end
+
+  -- tags -> animations (a file with frames but no tags gets one animation named after it)
+  local base = filename:gsub("^.*[/\\]", ""):gsub("%.%w+$", ""):gsub("[^%w_]", "_")
+  local tags = art.tags
+  if #tags == 0 and #art.frames > 1 then tags = { { name = base, from = 1, to = #art.frames } } end
+  local made = {}
+  for _, t in ipairs(tags) do
+    local total = 0
+    for f = t.from, t.to do total = total + ((art.frames[f] or {}).duration or 100) end
+    local n = t.to - t.from + 1
+    local speed = math.max(1, math.floor(total / n * 60 / 1000 + 0.5))
+    local step = (per_row == math.huge) and 1 or cw
+    if per_row ~= math.huge and n > per_row then step = nil end -- frames wrap to a new row: can't animate by steps
+    if step then
+      self.anims[t.name] = { start = cell_of(t.from), frames = n, speed = speed,
+                             step = step > 1 and step or nil, w = cw > 1 and cw or nil, h = ch > 1 and ch or nil }
+      made[#made + 1] = t.name
+      self.anim_sel, self.anim_name = t.name, { text = t.name }
+    end
+  end
+
+  self:refresh()
+  self.dirty = true
+  self.current = at
+  local msg = ("Imported %d frame(s) into sprite %d"):format(#art.frames, at)
+  if cw > 1 or ch > 1 then msg = msg .. (" (draw with spr(%d, x, y, %d, %d))"):format(at, cw, ch) end
+  if #made > 0 then msg = msg .. ". Animations: " .. table.concat(made, ", ") end
+  return msg, { at = at, frames = #art.frames, w = cw, h = ch }
+end
+
 -- pixel helpers (x, y inside the current sprite) ----------------------------------
 function Sprite:get(x, y)
   local ox, oy = self:origin()
@@ -374,7 +519,8 @@ function Sprite:draw(x, y, w, h)
     local row = math.floor((ui.my - sy) / cell)
     self.current = row * self:cols() + col
   end
-  ui.text("sprite sheet  ·  click to pick  ·  sprite 0 is the empty map tile", sheet_x, sy + self.data:getHeight() * sheet_scale + 8,
+  ui.text("sprite sheet  ·  click to pick  ·  sprite 0 is the empty map tile\ndrop .aseprite or .png files on the window to import them",
+          sheet_x, sy + self.data:getHeight() * sheet_scale + 8,
           "faint", theme.font("sans", 12))
 end
 
@@ -450,15 +596,19 @@ function Sprite:draw_anims(x, y, w, h)
     return
   end
   -- live preview
-  local frame = a.start + math.floor(love.timer.getTime() * 60 / a.speed) % a.frames
-  local pv = 2
+  local frame = a.start + (math.floor(love.timer.getTime() * 60 / a.speed) % a.frames) * (a.step or 1)
+  local cw, chh = a.w or 1, a.h or 1
+  local pv = 2 / math.max(cw, chh)
   local px0, py0 = self:origin(frame)
-  local pxs = x + w - 130 - self.size * pv - 12
+  local pw, ph = self.size * cw, self.size * chh
+  local pxs = x + w - 130 - self.size * 2 - 12
   love.graphics.setColor(1, 1, 1)
-  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, self.size, self.size, 2, 2), pxs, y - 2, 0, pv, pv)
-  love.graphics.draw(self.image, love.graphics.newQuad(px0, py0, self.size, self.size, self.data:getWidth(),
+  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, pw, ph, 2, 2), pxs, y - 2, 0, pv, pv)
+  love.graphics.draw(self.image, love.graphics.newQuad(px0, py0, pw, ph, self.data:getWidth(),
     self.data:getHeight()), pxs, y - 2, 0, pv, pv)
-  ui.text('spr(anim("' .. self.anim_sel .. '"), x, y)', x + 10, ry + 34, "faint", theme.font("mono", 12))
+  local call = (cw > 1 or chh > 1) and ('spr(anim("%s"), x, y, %d, %d)'):format(self.anim_sel, cw, chh)
+    or ('spr(anim("%s"), x, y)'):format(self.anim_sel)
+  ui.text(call, x + 10, ry + 34, "faint", theme.font("mono", 12))
 end
 
 function Sprite:apply_point(px, py, first)
