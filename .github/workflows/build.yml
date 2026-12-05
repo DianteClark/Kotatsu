@@ -1,0 +1,90 @@
+# Builds downloadable Kotatsu apps (no LÖVE install needed) every time main changes.
+# Download them from the run's "Artifacts" section, or from Releases when a v* tag is pushed.
+name: Build Kotatsu
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  LOVE_VERSION: "11.5"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq love xvfb > /dev/null || true
+          SDL_AUDIODRIVER=dummy xvfb-run -a love . --test
+
+      - name: Make kotatsu.love
+        run: |
+          mkdir -p dist
+          zip -9 -q -r dist/kotatsu.love . -x '.git/*' '.github/*' 'dist/*' 'docs/*' 'tests/*'
+          ls -la dist
+
+      - name: Windows build
+        run: |
+          curl -sSfL -o love-win.zip "https://github.com/love2d/love/releases/download/${LOVE_VERSION}/love-${LOVE_VERSION}-win64.zip"
+          unzip -q love-win.zip -d love-win
+          src=$(find love-win -maxdepth 1 -mindepth 1 -type d | head -1)
+          mkdir -p Kotatsu
+          cp "$src"/*.dll "$src"/license.txt Kotatsu/
+          cat "$src/love.exe" dist/kotatsu.love > Kotatsu/Kotatsu.exe
+          # a plain copy of LÖVE, used by Kotatsu's one-click "Export Windows app"
+          cp "$src/love.exe" Kotatsu/love-runtime.exe
+          cp LICENSE Kotatsu/LICENSE-Kotatsu.txt
+          cp docs/GUIDE.md Kotatsu/GUIDE.md
+          zip -9 -q -r dist/Kotatsu-windows.zip Kotatsu
+          rm -rf Kotatsu
+
+      - name: macOS build
+        run: |
+          curl -sSfL -o love-mac.zip "https://github.com/love2d/love/releases/download/${LOVE_VERSION}/love-${LOVE_VERSION}-macos.zip"
+          unzip -q love-mac.zip -d love-mac
+          mv love-mac/love.app love-mac/Kotatsu.app
+          cp dist/kotatsu.love love-mac/Kotatsu.app/Contents/Resources/
+          python3 - <<'PY'
+          import plistlib
+          p = "love-mac/Kotatsu.app/Contents/Info.plist"
+          with open(p, "rb") as f: d = plistlib.load(f)
+          d["CFBundleIdentifier"] = "com.dianteclark.kotatsu"
+          d["CFBundleName"] = "Kotatsu"
+          d.pop("UTExportedTypeDeclarations", None)
+          with open(p, "wb") as f: plistlib.dump(d, f)
+          PY
+          cd love-mac && zip -9 -q -y -r ../dist/Kotatsu-macos.zip Kotatsu.app
+
+      - name: Linux build (AppImage)
+        continue-on-error: true
+        run: |
+          curl -sSfL -o love.AppImage "https://github.com/love2d/love/releases/download/${LOVE_VERSION}/love-${LOVE_VERSION}-x86_64.AppImage"
+          chmod +x love.AppImage
+          ./love.AppImage --appimage-extract > /dev/null
+          cat squashfs-root/bin/love dist/kotatsu.love > squashfs-root/bin/love-fused
+          mv squashfs-root/bin/love-fused squashfs-root/bin/love
+          chmod +x squashfs-root/bin/love
+          curl -sSfL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run squashfs-root dist/Kotatsu-linux-x86_64.AppImage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kotatsu-builds
+          path: dist/*
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
