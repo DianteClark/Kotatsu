@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0: Milestone 1 (first usable version)
+
+- **New game font:** Spleen 5×8 (BSD 2-Clause), readable with real lowercase. The old 3×5 font is still there:
+  `font("small")`. New `text_width(text)` helper.
+- **Code editor** (Code tab): type right in Kotatsu. Selection with mouse or Shift, copy/cut/paste, undo/redo,
+  auto-indent after `then`/`do`/`function`, `end`/`else` snap back on Enter, Ctrl+/ comments, Ctrl+D duplicate
+  line, Tab/Shift+Tab indent, double-click selects a word, line and column in the status bar.
+- **Sprite editor** (Sprites tab): pencil, eraser, fill, line, rectangle, circle, eyedropper; 32-colour palette;
+  click the sheet to pick a sprite; 8 flags per sprite; flip H/V, copy/paste a sprite, undo/redo.
+- **Map editor** (Map tab): brush, eraser, fill, rectangle; drag on the sheet for multi-tile stamps; right-click
+  picks a tile; zoom with the wheel; pan with middle mouse, Space+drag or arrows; a dashed box shows one screen.
+- New API: `map`, `mget`, `mset`, `fget`, `fset`, `font`, `text_width`.
+- **Saving:** Ctrl+S saves everything, Play saves first, closing the window saves too. An orange dot means
+  unsaved changes. Live reload still works when main.lua changes outside Kotatsu.
+- Quick shortcuts and clicks are never missed (keys and clicks are now read from events).
+- New example: **Pixel Pal** (made live while testing this milestone).
+- Fix: copying very large maps for undo.
+
 ## 0.1.0: Milestone 0 (foundation)
 
 - App shell on LÖVE 11.5 with a cozy theme and a small immediate-mode UI kit.

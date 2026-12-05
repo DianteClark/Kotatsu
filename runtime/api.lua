@@ -2,6 +2,7 @@
 -- Built fresh for each run, so games are sandboxed from the editor.
 
 local palette = require("runtime.palette")
+local fontinfo = require("runtime.font").info
 local json = require("lib.json")
 
 local api = {}
@@ -125,14 +126,31 @@ function api.new(player)
 
   function env.print(s, x, y, c)
     s = tostring(s)
+    local fi = fontinfo[player.font_name] or fontinfo.default
+    local lines = 1
+    for _ in s:gmatch("\n") do lines = lines + 1 end
     if y == nil then            -- print(s) or print(s, colour): use the text cursor
       c = x
       x, y = st.curx, st.cury
-      st.cury = st.cury + 6
+      st.cury = st.cury + fi.h * lines
     end
     setc(c)
     g.print(s, px(x), py(y))
-    return x + #s * 4
+    return x + #s * fi.w
+  end
+
+  -- switch the text font: "default" (5x8, readable) or "small" (3x5, tiny)
+  function env.font(name)
+    name = name or "default"
+    if not fontinfo[name] then error("unknown font '" .. tostring(name) .. "' (use \"default\" or \"small\")", 2) end
+    player.font_name = name
+    g.setFont(player.fonts[name])
+  end
+
+  -- how wide a piece of text is in pixels, with the current font
+  function env.text_width(s)
+    local fi = fontinfo[player.font_name] or fontinfo.default
+    return #tostring(s) * fi.w
   end
 
   -- sprites -------------------------------------------------------------------
@@ -157,6 +175,73 @@ function api.new(player)
     if fx then scx = -scx; ox = sw end
     if fy then scy = -scy; oy = sh end
     g.draw(sheet, q, px(dx), py(dy), 0, scx, scy, ox, oy)
+  end
+
+  -- sprite flags: 8 on/off switches per sprite (set them in the sprite editor) -----
+  function env.fget(n, f)
+    local bits = player.flags[n] or 0
+    if f == nil then return bits end
+    return math.floor(bits / 2 ^ f) % 2 == 1
+  end
+
+  function env.fset(n, f, v)
+    if v == nil then player.flags[n] = f; return end       -- fset(n, all_bits)
+    local bits = player.flags[n] or 0
+    local on = math.floor(bits / 2 ^ f) % 2 == 1
+    if v and not on then bits = bits + 2 ^ f elseif (not v) and on then bits = bits - 2 ^ f end
+    player.flags[n] = bits
+  end
+
+  -- map ---------------------------------------------------------------------------
+  local function layer_of(l)
+    local m = player.map
+    if type(l) == "string" then
+      for _, layer in ipairs(m.layers) do if layer.name == l then return layer end end
+    end
+    return m.layers[l or 1] or m.layers[1]
+  end
+
+  function env.mget(x, y, layer)
+    local m = player.map
+    x, y = floor(x), floor(y)
+    if x < 0 or y < 0 or x >= m.width or y >= m.height then return 0 end
+    return layer_of(layer).tiles[y * m.width + x + 1] or 0
+  end
+
+  function env.mset(x, y, v, layer)
+    local m = player.map
+    x, y = floor(x), floor(y)
+    if x < 0 or y < 0 or x >= m.width or y >= m.height then return end
+    layer_of(layer).tiles[y * m.width + x + 1] = v
+  end
+
+  -- map(tile_x, tile_y, screen_x, screen_y, tiles_wide, tiles_high, [flag], [layer])
+  -- like PICO-8: draws part of the map; with [flag], only tiles whose sprite has that flag
+  function env.map(cx, cy, sx, sy, cw, ch, flag, layer)
+    local m = player.map
+    cx, cy, sx, sy = floor(cx or 0), floor(cy or 0), sx or 0, sy or 0
+    cw, ch = cw or m.width, ch or m.height
+    local size = player.sprite_size
+    local tiles = layer_of(layer).tiles
+    -- only draw what can be on screen
+    local x0 = math.max(0, floor((st.camx - sx) / size))
+    local y0 = math.max(0, floor((st.camy - sy) / size))
+    local x1 = math.min(cw - 1, x0 + ceil(player.W / size) + 1)
+    local y1 = math.min(ch - 1, y0 + ceil(player.H / size) + 1)
+    for ty = y0, y1 do
+      local my = cy + ty
+      if my >= 0 and my < m.height then
+        for tx = x0, x1 do
+          local mx = cx + tx
+          if mx >= 0 and mx < m.width then
+            local n = tiles[my * m.width + mx + 1] or 0
+            if n ~= 0 and (flag == nil or env.fget(n, flag)) then
+              env.spr(n, sx + tx * size, sy + ty * size)
+            end
+          end
+        end
+      end
+    end
   end
 
   -- input ---------------------------------------------------------------------

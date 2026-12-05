@@ -5,6 +5,7 @@ local pre = require("runtime.preprocess")
 local api = require("runtime.api")
 local Input = require("runtime.input")
 local font = require("runtime.font")
+local assets = require("runtime.assets")
 
 local Player = {}
 Player.__index = Player
@@ -20,8 +21,9 @@ function Player.new(project)
   self.sprite_size = project.data.sprite_size or 16
   self.canvas = love.graphics.newCanvas(self.W, self.H)
   self.canvas:setFilter("nearest", "nearest")
-  shared_font = shared_font or font.build()
-  self.font = shared_font
+  shared_font = shared_font or { default = font.build_default(), small = font.build_small() }
+  self.fonts = shared_font
+  self.font_name = "default"
   self.input = Input.new()
   self.frame, self.acc = 0, 0
   self.logs = {}
@@ -30,12 +32,11 @@ function Player.new(project)
   self.focused = true
   self.dirty = true
 
-  -- sprite sheet (optional)
-  local sheet_path = project.dir .. "/sprites.png"
-  if love.filesystem.getInfo(sheet_path) then
-    local ok, img = pcall(love.graphics.newImage, sheet_path)
-    if ok then img:setFilter("nearest", "nearest"); self.sheet = img end
-  end
+  -- sprite sheet, sprite flags and map (all optional)
+  self.sheet = love.graphics.newImage(assets.load_sheet_data(project.dir))
+  self.sheet:setFilter("nearest", "nearest")
+  self.flags = assets.load_flags(project.dir)
+  self.map = assets.load_map(project.dir)
 
   -- start with a clean black screen
   love.graphics.push("all")
@@ -108,7 +109,7 @@ function Player:render()
   love.graphics.push("all")
   love.graphics.setCanvas(self.canvas)
   love.graphics.origin()
-  love.graphics.setFont(self.font)
+  love.graphics.setFont(self.fonts[self.font_name] or self.fonts.default)
   love.graphics.setLineStyle("rough")
   love.graphics.setPointSize(1)
   self:call(draw)

@@ -1,4 +1,4 @@
-# Kotatsu game API (v0.1)
+# Kotatsu game API (v0.2)
 
 Your game is a `main.lua` with up to three functions. Kotatsu calls them for you:
 
@@ -28,7 +28,9 @@ Plain Lua (LuaJIT / Lua 5.1) plus:
 | `line(x0, y0, x1, y1, [c])` | |
 | `rect(x0, y0, x1, y1, [c])` / `rectfill(...)` | corners are inclusive, like PICO-8 |
 | `circ(x, y, r, [c])` / `circfill(...)` | |
-| `print(text, [x, y], [c])` | 3×5 pixel font; returns the x after the text. `print(text)` uses a text cursor |
+| `print(text, [x, y], [c])` | returns the x after the text. `print(text)` uses a text cursor |
+| `font([name])` | `"default"`: readable 5×8 font (Spleen) · `"small"`: tiny 3×5 font |
+| `text_width(text)` | width in pixels with the current font (5 px per letter by default, 4 with `"small"`) |
 | `spr(n, x, y, [w, h], [flip_x], [flip_y])` | sprite `n` from `sprites.png` (cells are `sprite_size`, default 16) |
 | `sspr(sx, sy, sw, sh, dx, dy, [dw, dh], [flip_x], [flip_y])` | any part of the sheet, stretched |
 | `color(c)` | default colour for the calls above |
@@ -38,6 +40,25 @@ Plain Lua (LuaJIT / Lua 5.1) plus:
 
 Colours are numbers 0–31. **0–15 are the PICO-8 colours** (0 black, 7 white, 8 red, 9 orange, 10 yellow,
 11 green, 12 blue...), and 16–31 add darker and warmer shades.
+
+## Map
+
+Paint maps in the **Map** tab. Tiles are sprite numbers; **0 means empty**.
+
+| Function | Notes |
+|---|---|
+| `map([tile_x, tile_y], [screen_x, screen_y], [tiles_wide, tiles_high], [flag], [layer])` | draw (part of) the map, like PICO-8. With `flag`, only tiles whose sprite has that flag |
+| `mget(x, y)` | which tile is at map cell x, y |
+| `mset(x, y, n)` | change a map cell while the game runs (doesn't change the saved map) |
+
+## Sprite flags
+
+Each sprite has 8 on/off flags (the coloured dots in the Sprite tab), handy for "solid", "deadly" and so on.
+
+| Function | Notes |
+|---|---|
+| `fget(n, [f])` | is flag `f` (0–7) on for sprite `n`? Without `f`, all flags as a number |
+| `fset(n, f, on)` | turn a flag on or off while the game runs |
 
 ## Input
 
@@ -72,4 +93,4 @@ Colours are numbers 0–31. **0–15 are the PICO-8 colours** (0 black, 7 white,
 
 ## Coming soon
 
-`sfx`, `music` (they exist now but do nothing), `map`, `mget`, `mset`, palette swapping.
+`sfx`, `music` (they exist now but do nothing), palette swapping, map layers in the editor.
