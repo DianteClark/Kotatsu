@@ -1,0 +1,14 @@
+{
+  "about": "A space shooter made only with Events blocks: shooting, enemy waves, lives. Press 'Show me the code' to read it.",
+  "height": 270,
+  "kotatsu": "0.12.0",
+  "limits": {
+    "enabled": false,
+    "tokens": 8192
+  },
+  "mode": "events",
+  "name": "Shmup (code-free)",
+  "palette": "kotatsu32",
+  "sprite_size": 16,
+  "width": 480
+}

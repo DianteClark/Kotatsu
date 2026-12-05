@@ -18,6 +18,8 @@ events.WHEN = {
   { id = "timer", label = "every N seconds", arg = "number", default = 3, min = 1, max = 60 },
   { id = "fall", label = "player falls off" },
   { id = "cleared", label = "none left of", arg = "text", default = "coin" },
+  { id = "hit", label = "bullet hits", arg = "text", default = "alien" },
+  { id = "var", label = "variable reaches", arg = "text", default = "keys", arg2 = "number", default2 = 3, min2 = -99, max2 = 999 },
 }
 events.DO = {
   { id = "score", label = "add to score", arg = "number", default = 1, min = -99, max = 99 },
@@ -30,6 +32,18 @@ events.DO = {
   { id = "respawn", label = "back to start" },
   { id = "lives", label = "add to lives", arg = "number", default = -1, min = -9, max = 9 },
   { id = "shake", label = "shake screen" },
+  { id = "spawn", label = "make a", arg = "text", default = "alien" },
+  { id = "addvar", label = "add to variable", arg = "text", default = "keys", arg2 = "number", default2 = 1, min2 = -99, max2 = 99 },
+  { id = "teleport", label = "move player to", arg = "text", default = "door" },
+}
+
+-- how things in the map can move (the Events tab's "moves" button)
+events.MOVES = {
+  { id = "still", label = "stays still" },
+  { id = "patrol", label = "walks back and forth" },
+  { id = "chase", label = "chases the player" },
+  { id = "fall", label = "flies down" },
+  { id = "float", label = "bobs up and down" },
 }
 
 function events.find(list, id)
@@ -39,7 +53,8 @@ end
 
 function events.default()
   return {
-    player = { look = 1, move = "platformer", speed = 2, jump = 6, camera = true, lives = 3 },
+    player = { look = 1, move = "platformer", speed = 2, jump = 6, camera = true, lives = 3, shoot = false },
+    moves = {},     -- object type -> { move = "patrol", speed = 1 }
     looks = {},
     background = 12,
     rules = {
@@ -55,6 +70,7 @@ function events.load(dir)
   local d = events.default()
   for k, v in pairs(d) do if e[k] == nil then e[k] = v end end
   for k, v in pairs(d.player) do if e.player[k] == nil then e.player[k] = v end end
+  e.moves = e.moves or {}
   return e
 end
 
@@ -97,6 +113,12 @@ local function action_lines(actions, indent, where)
       out[#out + 1] = ("lives += %d"):format(arg or -1)
       if not in_start then out[#out + 1] = "if lives <= 0 then _init() return end -- out of lives: start over" end
     elseif d == "shake" then out[#out + 1] = "shake = 12"
+    elseif d == "spawn" then
+      out[#out + 1] = ("spawn(%q)  -- a new one appears at the top of the screen"):format(tostring(arg or "alien"))
+    elseif d == "addvar" then
+      out[#out + 1] = ("vars[%q] = (vars[%q] or 0) + %d"):format(tostring(arg or "keys"), tostring(arg or "keys"), a.arg2 or 1)
+    elseif d == "teleport" then
+      out[#out + 1] = ("teleport(%q)"):format(tostring(arg or "door"))
     end
   end
   if #out == 0 then out[1] = "-- (no actions yet)" end
@@ -121,6 +143,17 @@ function events.generate(e, size)
   local YT = math.floor(S / 4)                      -- 4: top edge (top-down)
   local F1, F2 = math.floor(S * 3 / 16), S - math.floor(S / 4)   -- 3, 12: where the feet are
   local has_lives, has_shake = uses(e, "lives"), uses(e, "shake")
+  local has_teleport = uses(e, "teleport")
+  local shoots = p.shoot
+  -- named variables used anywhere (shown on screen under the score)
+  local var_names, seen_var = {}, {}
+  for _, r in ipairs(e.rules) do
+    local function note(name) if name and not seen_var[name] then seen_var[name] = true; var_names[#var_names + 1] = name end end
+    if r.when == "var" then note(tostring(r.arg)) end
+    for _, a in ipairs(r.actions) do if a["do"] == "addvar" then note(tostring(a.arg)) end end
+  end
+  table.sort(var_names)
+  local moves = e.moves or {}
   local L = {}
   local function add(s) L[#L + 1] = s end
   add("-- made in the Events tab (code-free mode).")
@@ -137,13 +170,15 @@ function events.generate(e, size)
   add("  ticks = 0")
   if has_lives then add(("  lives = %d"):format(p.lives or 3)) end
   if has_shake then add("  shake = 0") end
+  if #var_names > 0 then add("  vars = {}   -- your named variables (Events: \"add to variable\")") end
+  if shoots then add("  bullets, reload = {}, 0") end
   add("  -- the player starts where you put the \"player\" object in the map")
   add("  start = objects(\"player\")[1] or { x = 32, y = 32 }")
   add("  p = { x = start.x, y = start.y, dx = 0, dy = 0, face = 1, ground = false }")
   add("  -- every other object from the map")
   add("  things = {}")
   add("  for o in all(objects()) do")
-  add("    if o.type != \"player\" then add(things, o) end")
+  add("    if o.type != \"player\" then o.y0 = o.y; add(things, o) end")
   add("  end")
   for _, r in ipairs(e.rules) do
     if r.when == "start" then
@@ -162,6 +197,26 @@ function events.generate(e, size)
   add("  msg, msg_t = text, 150")
   add("end")
   add("")
+  if uses(e, "spawn") then
+    add("-- a new thing of this type, somewhere along the top of the screen")
+    add("function spawn(kind)")
+    add(("  add(things, { type = kind, x = flr(rnd(screen_width - %d)), y = -%d, y0 = -%d })"):format(S, S, S))
+    add("end")
+    add("")
+  end
+  if has_teleport then
+    add("-- move the player onto the first thing of this type (doors!)")
+    add("function teleport(kind)")
+    add("  for o in all(things) do")
+    add("    if o.type == kind then")
+    add("      p.x, p.y, p.dx, p.dy = o.x, o.y, 0, 0")
+    add("      p.cool = 30   -- half a second before touching works again (so doors don't bounce you back)")
+    add("      return")
+    add("    end")
+    add("  end")
+    add("end")
+    add("")
+  end
   add("-- how many things of one type are left?")
   add("function count_type(kind)")
   add("  local n = 0")
@@ -173,7 +228,15 @@ function events.generate(e, size)
   add("")
   add("function _update()")
   add("  ticks += 1")
-  if p.move == "topdown" then
+  if p.move == "shooter" then
+    add("  -- shooter movement: arrows move anywhere on the screen (no walls)")
+    add("  if btn(0) then p.x -= move_speed end")
+    add("  if btn(1) then p.x += move_speed end")
+    add("  if btn(2) then p.y -= move_speed end")
+    add("  if btn(3) then p.y += move_speed end")
+    add(("  p.x = mid(0, p.x, screen_width - %d)"):format(S))
+    add(("  p.y = mid(0, p.y, screen_height - %d)"):format(S))
+  elseif p.move == "topdown" then
     add("  -- top-down movement: arrows move in four directions, walls stop you")
     add("  p.dx, p.dy = 0, 0")
     add("  if btn(0) then p.dx = -move_speed; p.face = -1 end")
@@ -204,13 +267,88 @@ function events.generate(e, size)
     add("  end")
     add(("  if p.dy < 0 and (solid(p.x + %d, p.y) or solid(p.x + %d, p.y)) then p.dy = 0 end"):format(F1, F2))
   end
+  -- things that move by themselves
+  local moving_types = {}
+  for t, m in pairs(moves) do if m.move and m.move ~= "still" then moving_types[#moving_types + 1] = t end end
+  table.sort(moving_types)
+  if #moving_types > 0 then
+    add("")
+    add("  -- things that move by themselves")
+    add("  for o in all(things) do")
+    for i, t in ipairs(moving_types) do
+      local m, sp = moves[t].move, moves[t].speed or 1
+      add(("    %sif o.type == %q then"):format(i == 1 and "" or "else", t))
+      if m == "patrol" then
+        add(("      -- walks back and forth, turning at walls%s"):format(p.move == "platformer" and " and edges" or ""))
+        add("      o.dir = o.dir or 1")
+        add(("      o.x += o.dir * %s"):format(sp))
+        local edge = p.move == "platformer" and (" or not solid(o.x + (o.dir > 0 and %d or 0), o.y + %d)"):format(S - 1, S) or ""
+        add(("      if solid(o.x + (o.dir > 0 and %d or 0), o.y + %d)%s then o.dir = -o.dir end"):format(S - 1, S / 2, edge))
+      elseif m == "chase" then
+        add("      -- heads towards the player")
+        add(("      if o.x < p.x then o.x += %s elseif o.x > p.x then o.x -= %s end"):format(sp, sp))
+        if p.move ~= "platformer" then
+          add(("      if o.y < p.y then o.y += %s elseif o.y > p.y then o.y -= %s end"):format(sp, sp))
+        end
+      elseif m == "fall" then
+        add("      -- flies down the screen, and is gone when it reaches the bottom")
+        add(("      o.y += %s"):format(sp))
+        add("      if o.y > screen_height + 16 then del(things, o) end")
+      elseif m == "float" then
+        add("      -- bobs gently up and down around where it started")
+        add(("      o.y = (o.y0 or o.y) + sin(ticks / %d) * 6"):format(math.max(20, math.floor(120 / sp))))
+      end
+    end
+    add("    end")
+    add("  end")
+  end
+  if shoots then
+    add("")
+    local up = p.move == "shooter"
+    add(up and "  -- X shoots upwards" or "  -- X shoots the way you're facing")
+    add("  reload = max(0, reload - 1)")
+    add("  if btn(5) and reload == 0 then")
+    if up then
+      add(("    add(bullets, { x = p.x + %d, y = p.y, dx = 0, dy = -6 })"):format(S / 2 - 1))
+    else
+      add(("    add(bullets, { x = p.x + %d, y = p.y + %d, dx = p.face * 6, dy = 0 })"):format(S / 2 - 1, S / 2 - 1))
+    end
+    add("    reload = 10")
+    add("  end")
+    add("  for b in all(bullets) do")
+    add("    b.x += b.dx")
+    add("    b.y += b.dy")
+    add("    -- gone when it leaves the screen (or hits a wall)")
+    add("    local sx, sy = b.x - (cam_x or 0), b.y - (cam_y or 0)")
+    add("    if sx < -8 or sx > screen_width + 8 or sy < -8 or sy > screen_height + 8 or solid(b.x, b.y) then")
+    add("      del(bullets, b)")
+    add("    end")
+    local hits = {}
+    for _, r in ipairs(e.rules) do if r.when == "hit" then hits[#hits + 1] = r end end
+    if #hits > 0 then
+      add("    for o in all(things) do")
+      add(("      if b.x > o.x - 2 and b.x < o.x + %d and b.y > o.y - 4 and b.y < o.y + %d then"):format(S + 1, S + 1))
+      for _, r in ipairs(hits) do
+        add(("        -- WHEN a bullet hits %q"):format(tostring(r.arg)))
+        add(("        if o.type == %q then"):format(tostring(r.arg)))
+        add("          del(bullets, b)")
+        add(action_lines(r.actions, "          ", "touch"))
+        add("        end")
+      end
+      add("      end")
+      add("    end")
+    end
+    add("  end")
+  end
+  if has_teleport then add("  if (p.cool or 0) > 0 then p.cool -= 1 end") end
+
   -- touch rules
   local touch = {}
   for _, r in ipairs(e.rules) do if r.when == "touch" then touch[#touch + 1] = r end end
   if #touch > 0 then
     add("")
     add("  -- touching things")
-    add("  for o in all(things) do")
+    add(has_teleport and "  for o in all(things) do if (p.cool or 0) == 0 then" or "  for o in all(things) do")
     add(("    if abs(o.x - p.x) < %d and abs(o.y - p.y) < %d then"):format(math.floor(S * 3 / 4), S + 1))
     for _, r in ipairs(touch) do
       add(("      -- WHEN player touches %q"):format(tostring(r.arg)))
@@ -219,7 +357,7 @@ function events.generate(e, size)
       add("      end")
     end
     add("    end")
-    add("  end")
+    add(has_teleport and "  end end" or "  end")
   end
   for _, r in ipairs(e.rules) do
     if r.when == "button" then
@@ -250,6 +388,14 @@ function events.generate(e, size)
       add("    -- still down there? put them back at the start so this doesn't repeat forever")
       add(("    if p.y > map_height * %d then p.x, p.y, p.dy = start.x, start.y, 0 end"):format(S))
       add("  end")
+    elseif r.when == "var" then
+      local name, n = tostring(r.arg or "keys"), r.arg2 or 3
+      add("")
+      add(("  -- WHEN variable %s reaches %d (only once)"):format(name, n))
+      add(("  if not reached[%q] and (vars[%q] or 0) >= %d then"):format("var:" .. name .. ":" .. n, name, n))
+      add(("    reached[%q] = true"):format("var:" .. name .. ":" .. n))
+      add(action_lines(r.actions, "    "))
+      add("  end")
     elseif r.when == "cleared" then
       local kind = tostring(r.arg or "coin")
       add("")
@@ -270,7 +416,8 @@ function events.generate(e, size)
   local shake_add = has_shake and " + rnd(shake) - shake / 2" or ""
   if p.camera then
     add("  -- the camera follows the player")
-    add(("  camera(max(0, p.x - screen_width / 2)%s, max(0, p.y - screen_height / 2)%s)"):format(shake_add, shake_add))
+    add("  cam_x, cam_y = max(0, p.x - screen_width / 2), max(0, p.y - screen_height / 2)")
+    add(("  camera(cam_x%s, cam_y%s)"):format(shake_add, shake_add))
   elseif has_shake then
     add("  -- a little wobble when the screen shakes")
     add("  camera(rnd(shake) - shake / 2, rnd(shake) - shake / 2)")
@@ -287,6 +434,9 @@ function events.generate(e, size)
   end
   if #types == 0 then add("    -- (pick looks for your objects in the Events tab)") end
   add("  end")
+  if shoots then
+    add("  for b in all(bullets) do rectfill(b.x, b.y, b.x + 2, b.y + 4, 10) end")
+  end
   add("  -- the player, flipped when facing left")
   add(("  local look = %s"):format(look_expr(p.look)))
   if type(p.look) ~= "number" then
@@ -295,6 +445,9 @@ function events.generate(e, size)
   add("  spr(look, p.x, p.y, 1, 1, p.face < 0)")
   add("  camera()")
   add("  print(\"score: \" .. score, 8, 8, 7)")
+  for i, name in ipairs(var_names) do
+    add(("  print(%q .. (vars[%q] or 0), 8, %d, 7)"):format(name .. ": ", name, 8 + i * 12))
+  end
   if has_lives then
     add("  -- one little heart per life")
     add("  for i = 1, lives do circfill(screen_width - 12 * i, 12, 4, 8) end")

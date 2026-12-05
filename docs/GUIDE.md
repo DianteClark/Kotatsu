@@ -660,6 +660,11 @@ Click any orange WHEN block or DO block to pick a different one from the list. S
 
 Lives start at the number on the left (3) and show as little hearts; at 0 the game starts over.
 
+**Action games without code:** open **Shmup (code-free)**. The player moves like a **Shooter** with
+**Shooting on**; aliens **fly down** and the UFO **chases** you (set under "Things in your map").
+*every 1 second → make a alien* sends the waves; *bullet hits alien → remove it, add 10 to score*.
+Doors: put two objects, say `door_a` and `door_b`, then *player touches door_a → move player to door_b*.
+
 ## 33. Recipes by genre
 
 | Genre | Start from | Key recipes |

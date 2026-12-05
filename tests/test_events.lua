@@ -57,4 +57,47 @@ end
 check("every block runs without errors", pl.error == nil)
 if pl.error then print(pl.error.message, pl.error.line) end
 pl:stop_audio()
+-- shooting + every way of moving, in each movement style, compiles and runs
+for _, style in ipairs({ "shooter", "platformer", "topdown" }) do
+  local e3 = events.default()
+  e3.player.move, e3.player.shoot = style, true
+  e3.moves = {}
+  for i, m in ipairs(events.MOVES) do e3.moves["thing" .. i] = { move = m.id, speed = 1 } end
+  e3.moves.coin = { move = "patrol", speed = 2 }
+  e3.rules = {
+    { when = "timer", arg = 1, actions = { { ["do"] = "spawn", arg = "thing4" } } },
+    { when = "hit", arg = "coin", actions = { { ["do"] = "remove" }, { ["do"] = "addvar", arg = "gems", arg2 = 2 } } },
+    { when = "var", arg = "gems", arg2 = 4, actions = { { ["do"] = "say", arg = "rich!" } } },
+    { when = "touch", arg = "coin", actions = { { ["do"] = "teleport", arg = "coin" } } },
+  }
+  local ok3, src3 = compiles(e3)
+  check(style .. ": shooting + moves compile", ok3)
+  if ok3 then
+    events.save(proj.dir, e3)
+    local pl3 = Player.new(proj)
+    -- pretend X is held now and then (instead of reading the real keyboard)
+    local f = 0
+    pl3.input.update = function(inp)
+      f = f + 1
+      for i = 0, 5 do inp.held[i] = false; inp.frames[i] = 0 end
+      inp.held[5] = (f % 20 < 10)
+      inp.frames[5] = inp.held[5] and 1 or 0
+    end
+    local most_bullets = 0
+    for _ = 1, 300 do
+      pl3:tick(); pl3:render()
+      if pl3.error then break end
+      most_bullets = math.max(most_bullets, #(pl3.env.bullets or {}))
+    end
+    check(style .. ": X shoots", most_bullets > 0)
+    check(style .. ": runs 5 seconds", pl3.error == nil)
+    if pl3.error then print(pl3.error.message, pl3.error.line) end
+    check(style .. ": spawned things", pl3.env.things and #pl3.env.things > 0)
+    pl3:stop_audio()
+  end
+  if style == "shooter" then
+    check("shooter bullets go up", src3:find("dy = -6", 1, true) ~= nil)
+    check("variables shown", src3:find('print("gems: "', 1, true) ~= nil)
+  end
+end
 return passed, failed

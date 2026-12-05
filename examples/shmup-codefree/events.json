@@ -1,0 +1,158 @@
+{
+  "player": {
+    "look": 1,
+    "move": "shooter",
+    "speed": 3,
+    "jump": 6,
+    "camera": false,
+    "lives": 3,
+    "shoot": true
+  },
+  "looks": {
+    "alien": 2,
+    "ufo": 3
+  },
+  "moves": {
+    "alien": {
+      "move": "fall",
+      "speed": 2
+    },
+    "ufo": {
+      "move": "chase",
+      "speed": 1
+    }
+  },
+  "background": 0,
+  "rules": [
+    {
+      "when": "start",
+      "actions": [
+        {
+          "do": "say",
+          "arg": "defend the kotatsu! arrows move, x shoots"
+        }
+      ]
+    },
+    {
+      "when": "button",
+      "arg": 5,
+      "actions": [
+        {
+          "do": "sfx",
+          "arg": 0
+        }
+      ]
+    },
+    {
+      "when": "timer",
+      "arg": 1,
+      "actions": [
+        {
+          "do": "spawn",
+          "arg": "alien"
+        }
+      ]
+    },
+    {
+      "when": "timer",
+      "arg": 4,
+      "actions": [
+        {
+          "do": "spawn",
+          "arg": "ufo"
+        }
+      ]
+    },
+    {
+      "when": "hit",
+      "arg": "alien",
+      "actions": [
+        {
+          "do": "remove"
+        },
+        {
+          "do": "score",
+          "arg": 10
+        },
+        {
+          "do": "sfx",
+          "arg": 1
+        }
+      ]
+    },
+    {
+      "when": "hit",
+      "arg": "ufo",
+      "actions": [
+        {
+          "do": "remove"
+        },
+        {
+          "do": "score",
+          "arg": 25
+        },
+        {
+          "do": "sfx",
+          "arg": 1
+        },
+        {
+          "do": "shake"
+        }
+      ]
+    },
+    {
+      "when": "touch",
+      "arg": "alien",
+      "actions": [
+        {
+          "do": "remove"
+        },
+        {
+          "do": "sfx",
+          "arg": 2
+        },
+        {
+          "do": "shake"
+        },
+        {
+          "do": "lives",
+          "arg": -1
+        }
+      ]
+    },
+    {
+      "when": "touch",
+      "arg": "ufo",
+      "actions": [
+        {
+          "do": "remove"
+        },
+        {
+          "do": "sfx",
+          "arg": 2
+        },
+        {
+          "do": "shake"
+        },
+        {
+          "do": "lives",
+          "arg": -1
+        }
+      ]
+    },
+    {
+      "when": "score",
+      "arg": 300,
+      "actions": [
+        {
+          "do": "say",
+          "arg": "you saved the kotatsu!"
+        },
+        {
+          "do": "sfx",
+          "arg": 3
+        }
+      ]
+    }
+  ]
+}

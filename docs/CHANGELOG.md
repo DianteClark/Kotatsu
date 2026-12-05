@@ -72,6 +72,17 @@
 - **Sound files:** drop .wav / .ogg / .mp3 on the window. They go in the project's sounds/ folder and
   play with `sound("name")` (`sound("theme", true)` loops; `stop_sound()`). Listed in the SFX tab.
 
+### Code-free games (step 7)
+- **Shooter** movement (move anywhere, like a space shooter) and **Shooting** (X fires bullets; up in a
+  shooter, the way you face otherwise).
+- **Things that move:** each kind of thing can stay still, walk back and forth (turning at walls and
+  edges), chase the player, fly down, or bob up and down, at a speed you pick.
+- New blocks: WHEN **bullet hits** (thing), **variable reaches** (name, number); DO **make a** (thing:
+  appears at the top of the screen, great for enemy waves), **add to variable** (name, number; shown on
+  screen), **move player to** (thing: doors, with a short pause so two doors don't bounce you back).
+- Rules can be **moved up / down** and **copied** (▲ ▼ ❐).
+- New example: **Shmup (code-free)**: a space shooter with waves, shooting and lives, all from blocks.
+
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 
 - **Updates inside Kotatsu:** the home screen tells you when a new version is out. **Update now** downloads
