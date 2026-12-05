@@ -60,15 +60,28 @@ function love.draw()
 end
 
 function love.keypressed(key, scancode, isrepeat)
+  ui.key_event(key, true)
   if ui.keypressed(key) then return end
   if app.screen and app.screen.keypressed then app.screen:keypressed(key, isrepeat) end
 end
 
-function love.textinput(t) ui.textinput(t) end
+function love.textinput(t)
+  if ui.ctrl() then return end      -- Ctrl+1 etc. are shortcuts, not typing
+  if ui.focus then ui.textinput(t)
+  elseif app.screen and app.screen.textinput then app.screen:textinput(t) end
+end
+
+function love.quit()
+  -- never lose work: save everything when the window closes
+  if app.screen and app.screen.save_all then app.screen:save_all(true) end
+end
 function love.wheelmoved(_, dy) ui.on_wheel(dy) end
 function love.mousepressed(x, y, b) ui.on_mousepressed(x, y, b) end
 function love.mousereleased(x, y, b) ui.on_mousereleased(x, y, b) end
 
+function love.keyreleased(key) ui.key_event(key, false) end
+
 function love.focus(f)
+  if not f then ui.clear_mods() end
   if app.screen and app.screen.player then app.screen.player.focused = f end
 end

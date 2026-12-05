@@ -1,0 +1,392 @@
+-- The sprite editor: draw sprites pixel by pixel, pick them from the sheet, set flags.
+--
+-- Tools (keys): B pencil, E eraser, G fill, L line, R rectangle, O circle, I eyedropper.
+-- Left mouse draws, right mouse picks a colour. [ and ] change sprite.
+-- Ctrl+C / Ctrl+V copy and paste a sprite, Ctrl+Z / Ctrl+Y undo and redo, H / V flip.
+
+local ui = require("ui.ui")
+local theme = require("ui.theme")
+local palette = require("runtime.palette")
+local assets = require("runtime.assets")
+
+local Sprite = {}
+Sprite.__index = Sprite
+
+local TOOLS = {
+  { id = "pencil", key = "b", label = "Pencil" },
+  { id = "eraser", key = "e", label = "Eraser" },
+  { id = "fill", key = "g", label = "Fill" },
+  { id = "line", key = "l", label = "Line" },
+  { id = "rect", key = "r", label = "Rect" },
+  { id = "circle", key = "o", label = "Circle" },
+  { id = "picker", key = "i", label = "Picker" },
+}
+local FLAG_COLORS = { 8, 9, 10, 11, 12, 13, 14, 15 }
+
+function Sprite.new(project)
+  local self = setmetatable({ project = project }, Sprite)
+  self.size = project.data.sprite_size or 16
+  self.data = assets.load_sheet_data(project.dir)
+  self.image = love.graphics.newImage(self.data)
+  self.image:setFilter("nearest", "nearest")
+  self.flags = assets.load_flags(project.dir)
+  self.current = 1                -- sprite 0 is the "empty" tile in maps, so start at 1
+  self.color = 7
+  self.tool = "pencil"
+  self.undo, self.redo = {}, {}
+  self.dirty = false
+  self.checker = self:make_checker()
+  return self
+end
+
+function Sprite:make_checker()
+  local d = love.image.newImageData(2, 2)
+  local a, b = { 0.16, 0.14, 0.19, 1 }, { 0.2, 0.18, 0.23, 1 }
+  d:setPixel(0, 0, unpack(a)); d:setPixel(1, 1, unpack(a))
+  d:setPixel(1, 0, unpack(b)); d:setPixel(0, 1, unpack(b))
+  local img = love.graphics.newImage(d)
+  img:setFilter("nearest", "nearest")
+  img:setWrap("repeat", "repeat")
+  return img
+end
+
+function Sprite:cols() return math.floor(self.data:getWidth() / self.size) end
+function Sprite:count() return self:cols() * math.floor(self.data:getHeight() / self.size) end
+function Sprite:origin(n)
+  n = n or self.current
+  return (n % self:cols()) * self.size, math.floor(n / self:cols()) * self.size
+end
+
+function Sprite:save()
+  if not self.dirty then return false end
+  assets.save_sheet_data(self.project.dir, self.data)
+  assets.save_flags(self.project.dir, self.flags)
+  self.dirty = false
+  return true
+end
+
+-- undo ------------------------------------------------------------------------------
+function Sprite:push_undo()
+  self.undo[#self.undo + 1] = { data = self.data:clone(), flags = self:copy_flags() }
+  if #self.undo > 60 then table.remove(self.undo, 1) end
+  self.redo = {}
+end
+
+function Sprite:copy_flags()
+  local t = {}
+  for k, v in pairs(self.flags) do t[k] = v end
+  return t
+end
+
+function Sprite:restore(from, to)
+  local s = table.remove(from)
+  if not s then return end
+  to[#to + 1] = { data = self.data:clone(), flags = self:copy_flags() }
+  self.data, self.flags = s.data, s.flags
+  self:refresh()
+  self.dirty = true
+end
+
+function Sprite:refresh() self.image:replacePixels(self.data) end
+
+-- pixel helpers (x, y inside the current sprite) ----------------------------------
+function Sprite:get(x, y)
+  local ox, oy = self:origin()
+  return self.data:getPixel(ox + x, oy + y)
+end
+
+function Sprite:set(x, y, c)
+  if x < 0 or y < 0 or x >= self.size or y >= self.size then return end
+  local ox, oy = self:origin()
+  if c == nil then
+    self.data:setPixel(ox + x, oy + y, 0, 0, 0, 0)
+  else
+    local rgb = palette.color(c)
+    self.data:setPixel(ox + x, oy + y, rgb[1], rgb[2], rgb[3], 1)
+  end
+end
+
+-- which palette colour is at x, y (nil = transparent)
+function Sprite:index_at(x, y)
+  local r, g, b, a = self:get(x, y)
+  if a < 0.5 then return nil end
+  local best, bd = 0, math.huge
+  for i = 0, palette.size - 1 do
+    local p = palette.rgb[i]
+    local d = (p[1] - r) ^ 2 + (p[2] - g) ^ 2 + (p[3] - b) ^ 2
+    if d < bd then best, bd = i, d end
+  end
+  return best
+end
+
+local function line_points(x0, y0, x1, y1, f)
+  local dx, dy = math.abs(x1 - x0), -math.abs(y1 - y0)
+  local sx, sy = x0 < x1 and 1 or -1, y0 < y1 and 1 or -1
+  local err = dx + dy
+  while true do
+    f(x0, y0)
+    if x0 == x1 and y0 == y1 then break end
+    local e2 = 2 * err
+    if e2 >= dy then err = err + dy; x0 = x0 + sx end
+    if e2 <= dx then err = err + dx; y0 = y0 + sy end
+  end
+end
+
+local function rect_points(x0, y0, x1, y1, f)
+  if x0 > x1 then x0, x1 = x1, x0 end
+  if y0 > y1 then y0, y1 = y1, y0 end
+  for x = x0, x1 do f(x, y0); f(x, y1) end
+  for y = y0, y1 do f(x0, y); f(x1, y) end
+end
+
+local function ellipse_points(x0, y0, x1, y1, f)
+  if x0 > x1 then x0, x1 = x1, x0 end
+  if y0 > y1 then y0, y1 = y1, y0 end
+  local cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+  local rx, ry = (x1 - x0) / 2 + 0.5, (y1 - y0) / 2 + 0.5
+  for y = y0, y1 do
+    for x = x0, x1 do
+      local d = ((x - cx) / rx) ^ 2 + ((y - cy) / ry) ^ 2
+      if d <= 1 then
+        local edge = false
+        for _, n in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+          local nx, ny = x + n[1], y + n[2]
+          if ((nx - cx) / rx) ^ 2 + ((ny - cy) / ry) ^ 2 > 1 then edge = true end
+        end
+        if edge then f(x, y) end
+      end
+    end
+  end
+end
+
+function Sprite:flood(x, y, c)
+  local target = self:index_at(x, y)
+  if target == c then return end
+  local stack, seen = { { x, y } }, {}
+  while #stack > 0 do
+    local p = table.remove(stack)
+    local px, py = p[1], p[2]
+    local key = py * 1024 + px
+    if px >= 0 and py >= 0 and px < self.size and py < self.size and not seen[key]
+        and self:index_at(px, py) == target then
+      seen[key] = true
+      self:set(px, py, c)
+      stack[#stack + 1] = { px + 1, py }; stack[#stack + 1] = { px - 1, py }
+      stack[#stack + 1] = { px, py + 1 }; stack[#stack + 1] = { px, py - 1 }
+    end
+  end
+end
+
+-- keyboard ------------------------------------------------------------------------
+function Sprite:keypressed(key)
+  local ctrl = ui.ctrl()
+  if ctrl then
+    if key == "z" then self:restore(self.undo, self.redo)
+    elseif key == "y" then self:restore(self.redo, self.undo)
+    elseif key == "c" then
+      local ox, oy = self:origin()
+      self.clip = love.image.newImageData(self.size, self.size)
+      self.clip:paste(self.data, 0, 0, ox, oy, self.size, self.size)
+    elseif key == "v" and self.clip then
+      self:push_undo()
+      local ox, oy = self:origin()
+      self.data:paste(self.clip, ox, oy, 0, 0, self.size, self.size)
+      self:refresh(); self.dirty = true
+    end
+    return
+  end
+  for _, t in ipairs(TOOLS) do if key == t.key then self.tool = t.id end end
+  if key == "[" then self.current = math.max(0, self.current - 1) end
+  if key == "]" then self.current = math.min(self:count() - 1, self.current + 1) end
+  if key == "h" or key == "v" then
+    self:push_undo()
+    local copy = {}
+    for y = 0, self.size - 1 do
+      copy[y] = {}
+      for x = 0, self.size - 1 do copy[y][x] = { self:get(x, y) } end
+    end
+    local ox, oy = self:origin()
+    for y = 0, self.size - 1 do
+      for x = 0, self.size - 1 do
+        local sx, sy = x, y
+        if key == "h" then sx = self.size - 1 - x else sy = self.size - 1 - y end
+        self.data:setPixel(ox + x, oy + y, unpack(copy[sy][sx]))
+      end
+    end
+    self:refresh(); self.dirty = true
+  end
+  if key == "delete" then
+    self:push_undo()
+    for y = 0, self.size - 1 do for x = 0, self.size - 1 do self:set(x, y, nil) end end
+    self:refresh(); self.dirty = true
+  end
+end
+
+-- drawing --------------------------------------------------------------------------
+function Sprite:draw(x, y, w, h)
+  ui.rect("bg", x, y, w, h)
+  local font = theme.font("sans", 13)
+
+  -- layout: tools | big canvas | palette + flags | sheet
+  local sheet_scale = math.max(1, math.floor(math.min((h - 60) / self.data:getHeight(), (w * 0.4) / self.data:getWidth())))
+  local sheet_w = self.data:getWidth() * sheet_scale
+  local sheet_x = x + w - sheet_w - 20
+  local tools_x, tools_w = x + 16, 96
+  local area_x = tools_x + tools_w + 16
+  local area_w = sheet_x - area_x - 20
+  local zoom = math.max(1, math.floor(math.min((area_w - 20) / self.size, (h - 190) / self.size)))
+  local canvas_px = self.size * zoom
+  local cx = area_x + math.floor((area_w - canvas_px) / 2)
+  local cy = y + 20
+
+  -- tool buttons
+  for i, t in ipairs(TOOLS) do
+    local by = y + 20 + (i - 1) * 40
+    local active = self.tool == t.id
+    if ui.button(t.label .. "  " .. t.key:upper(), tools_x, by, tools_w, 32,
+        { style = active and "accent" or "normal", font = theme.font(active and "bold" or "sans", 13) }) then
+      self.tool = t.id
+    end
+  end
+  ui.text("H / V flip\nDel clear\n[ ] sprite\nCtrl+C/V copy", tools_x, y + 20 + #TOOLS * 40 + 10, "faint",
+          theme.font("sans", 12))
+
+  -- the big canvas
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, self.size, self.size, 2, 2), cx, cy, 0, zoom, zoom)
+  local ox, oy = self:origin()
+  local q = love.graphics.newQuad(ox, oy, self.size, self.size, self.data:getWidth(), self.data:getHeight())
+  love.graphics.draw(self.image, q, cx, cy, 0, zoom, zoom)
+  -- grid
+  theme.set(theme.hex("ffffff", 0.07))
+  for i = 1, self.size - 1 do
+    love.graphics.rectangle("fill", cx + i * zoom, cy, 1, canvas_px)
+    love.graphics.rectangle("fill", cx, cy + i * zoom, canvas_px, 1)
+  end
+  ui.border("line", cx - 1, cy - 1, canvas_px + 2, canvas_px + 2)
+
+  -- mouse on the canvas
+  local over = ui.inside(cx, cy, canvas_px, canvas_px)
+  local mx = math.floor((ui.mx - cx) / zoom)
+  local my = math.floor((ui.my - cy) / zoom)
+  local rdown = love.mouse.isDown(2)
+  if over and ui.clicked(cx, cy, canvas_px, canvas_px) then
+    self.stroke = { x0 = mx, y0 = my, lx = mx, ly = my }
+    if self.tool ~= "picker" then self:push_undo() end
+    self:apply_point(mx, my, true)
+  elseif over and rdown then
+    self.color = self:index_at(mx, my) or self.color
+  end
+  if self.stroke then
+    if ui.down then
+      if self.tool == "pencil" or self.tool == "eraser" then
+        line_points(self.stroke.lx, self.stroke.ly, mx, my, function(px, py) self:apply_point(px, py) end)
+      end
+      self.stroke.lx, self.stroke.ly = mx, my
+      if self.tool == "picker" and over then self.color = self:index_at(mx, my) or self.color end
+    else
+      self:finish_stroke(mx, my)
+      self.stroke = nil
+    end
+  end
+  -- shape preview
+  if self.stroke and (self.tool == "line" or self.tool == "rect" or self.tool == "circle") then
+    theme.set(palette.color(self.color))
+    local f = function(px, py)
+      if px >= 0 and py >= 0 and px < self.size and py < self.size then
+        love.graphics.rectangle("fill", cx + px * zoom, cy + py * zoom, zoom, zoom)
+      end
+    end
+    local s = self.stroke
+    if self.tool == "line" then line_points(s.x0, s.y0, mx, my, f)
+    elseif self.tool == "rect" then rect_points(s.x0, s.y0, mx, my, f)
+    else ellipse_points(s.x0, s.y0, mx, my, f) end
+  end
+  if over then
+    ui.border(theme.hex("ffffff", 0.6), cx + mx * zoom, cy + my * zoom, zoom, zoom)
+    ui.text(("x %d  y %d"):format(mx, my), cx, cy + canvas_px + 6, "faint", font)
+  end
+  ui.text(("sprite %d"):format(self.current), cx, cy + canvas_px + 6, "dim", font, "right", canvas_px)
+
+  -- palette
+  local pal_y = cy + canvas_px + 30
+  local sw = math.max(14, math.floor(math.min(canvas_px, area_w) / 16))
+  local pal_x = area_x + math.floor((area_w - sw * 16) / 2)
+  for i = 0, palette.size - 1 do
+    local px = pal_x + (i % 16) * sw
+    local py = pal_y + math.floor(i / 16) * sw
+    theme.set(palette.color(i))
+    love.graphics.rectangle("fill", px, py, sw, sw)
+    if i == self.color then
+      ui.border("text", px - 1, py - 1, sw + 2, sw + 2)
+      ui.border("bg", px, py, sw, sw)
+    end
+    if ui.clicked(px, py, sw, sw) then self.color = i; if self.tool == "eraser" then self.tool = "pencil" end end
+  end
+  ui.text("colour " .. self.color, pal_x, pal_y + sw * 2 + 6, "dim", font)
+
+  -- flags
+  local fx = pal_x + sw * 16 - 8 * 20
+  local fy = pal_y + sw * 2 + 6
+  ui.text("flags", fx - 44, fy, "dim", font)
+  local bits = self.flags[self.current] or 0
+  for f = 0, 7 do
+    local on = math.floor(bits / 2 ^ f) % 2 == 1
+    local bx = fx + f * 20
+    if on then theme.set(palette.color(FLAG_COLORS[f + 1])) else theme.set("panel2") end
+    love.graphics.circle("fill", bx + 8, fy + 8, 7)
+    if ui.clicked(bx, fy, 16, 16) then
+      self:push_undo()
+      self.flags[self.current] = on and bits - 2 ^ f or bits + 2 ^ f
+      self.dirty = true
+    end
+  end
+
+  -- the sprite sheet
+  local sy = y + 20
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, self.data:getWidth(), self.data:getHeight(), 2, 2),
+                     sheet_x, sy, 0, sheet_scale, sheet_scale)
+  love.graphics.draw(self.image, sheet_x, sy, 0, sheet_scale, sheet_scale)
+  theme.set(theme.hex("ffffff", 0.05))
+  local cell = self.size * sheet_scale
+  for i = 1, self:cols() - 1 do
+    love.graphics.rectangle("fill", sheet_x + i * cell, sy, 1, self.data:getHeight() * sheet_scale)
+    love.graphics.rectangle("fill", sheet_x, sy + i * cell, self.data:getWidth() * sheet_scale, 1)
+  end
+  local sx0, sy0 = self:origin()
+  ui.border("accent", sheet_x + sx0 * sheet_scale - 1, sy + sy0 * sheet_scale - 1, cell + 2, cell + 2)
+  if ui.clicked(sheet_x, sy, sheet_w, self.data:getHeight() * sheet_scale) then
+    local col = math.floor((ui.mx - sheet_x) / cell)
+    local row = math.floor((ui.my - sy) / cell)
+    self.current = row * self:cols() + col
+  end
+  ui.text("sprite sheet  ·  click to pick  ·  sprite 0 is the empty map tile", sheet_x, sy + self.data:getHeight() * sheet_scale + 8,
+          "faint", theme.font("sans", 12))
+end
+
+function Sprite:apply_point(px, py, first)
+  local t = self.tool
+  if t == "pencil" then self:set(px, py, self.color); self:refresh(); self.dirty = true
+  elseif t == "eraser" then self:set(px, py, nil); self:refresh(); self.dirty = true
+  elseif t == "fill" and first then
+    if px >= 0 and py >= 0 and px < self.size and py < self.size then
+      self:flood(px, py, self.color); self:refresh(); self.dirty = true
+    end
+  elseif t == "picker" and first then
+    self.color = self:index_at(px, py) or self.color
+  end
+end
+
+function Sprite:finish_stroke(mx, my)
+  local s = self.stroke
+  local f = function(px, py) self:set(px, py, self.color) end
+  if self.tool == "line" then line_points(s.x0, s.y0, mx, my, f)
+  elseif self.tool == "rect" then rect_points(s.x0, s.y0, mx, my, f)
+  elseif self.tool == "circle" then ellipse_points(s.x0, s.y0, mx, my, f)
+  else return end
+  self:refresh()
+  self.dirty = true
+end
+
+return Sprite

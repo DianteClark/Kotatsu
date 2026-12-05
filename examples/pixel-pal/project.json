@@ -1,0 +1,13 @@
+{
+  "about": "A smiley that walks on grass. Made live in the code, sprite and map editors for Milestone 1.",
+  "height": 270,
+  "kotatsu": "0.2.0",
+  "limits": {
+    "enabled": false,
+    "tokens": 8192
+  },
+  "name": "Pixel Pal",
+  "palette": "kotatsu32",
+  "sprite_size": 16,
+  "width": 480
+}

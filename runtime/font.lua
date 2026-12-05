@@ -1,6 +1,11 @@
--- Kotatsu's built-in 3x5 pixel font (original, public domain / MIT with Kotatsu).
--- Lowercase letters use the same shapes as uppercase, like PICO-8.
--- Each glyph is 15 characters: 5 rows of 3 pixels, "1" = filled.
+-- Kotatsu's game fonts.
+--
+--   "default": Spleen 5x8 (readable, real lowercase), 5px wide, 9px per line
+--   "small"  : Kotatsu's original 3x5 font (tiny, PICO-8-like), 4px wide, 6px per line
+--
+-- Games switch with font("small") / font("default").
+
+-- the small font: each glyph is 15 characters, 5 rows of 3 pixels, "1" = filled.
 
 local G = {
   A = "111101111101101", B = "111101110101111", C = "111100100100111", D = "110101101101110",
@@ -29,35 +34,57 @@ local G = {
 
 local font = {}
 
--- Builds a LÖVE ImageFont: glyphs are white, so print() can tint them any colour.
-function font.build()
-  local chars = {}
-  for code = 32, 126 do chars[#chars + 1] = string.char(code) end
-  local glyphs = table.concat(chars)
-  local w = 1 + #chars * 4                 -- separator column + 3px glyph per char
-  local data = love.image.newImageData(w, 5)
-  local sep = { 1, 0, 1, 1 }
+font.info = {
+  default = { w = 5, h = 9 },
+  small = { w = 4, h = 6 },
+}
+
+local function chars()
+  local list = {}
+  for code = 32, 126 do list[#list + 1] = string.char(code) end
+  return list
+end
+
+-- turns a list of glyphs into a LÖVE ImageFont. Glyphs are white so print() can tint them.
+local function make(list, gw, gh, extra, pixel_on)
+  local w = 1 + #list * (gw + 1)
+  local data = love.image.newImageData(w, gh)
   local x = 0
-  for _, ch in ipairs(chars) do
-    for y = 0, 4 do data:setPixel(x, y, unpack(sep)) end
-    local g = G[ch] or G[ch:upper()] or G["?"]
-    for row = 0, 4 do
-      for col = 0, 2 do
-        if g:sub(row * 3 + col + 1, row * 3 + col + 1) == "1" then
-          data:setPixel(x + 1 + col, row, 1, 1, 1, 1)
-        end
+  for _, ch in ipairs(list) do
+    for y = 0, gh - 1 do data:setPixel(x, y, 1, 0, 1, 1) end      -- separator column
+    for row = 0, gh - 1 do
+      for col = 0, gw - 1 do
+        if pixel_on(ch, row, col) then data:setPixel(x + 1 + col, row, 1, 1, 1, 1) end
       end
     end
-    x = x + 4
+    x = x + gw + 1
   end
-  for y = 0, 4 do data:setPixel(x, y, unpack(sep)) end
-  local f = love.graphics.newImageFont(data, glyphs, 1)
+  for y = 0, gh - 1 do data:setPixel(x, y, 1, 0, 1, 1) end
+  local f = love.graphics.newImageFont(data, table.concat(list), extra)
   f:setFilter("nearest", "nearest")
+  return f
+end
+
+function font.build_small()
+  local f = make(chars(), 3, 5, 1, function(ch, row, col)
+    local g = G[ch] or G[ch:upper()] or G["?"]
+    return g:sub(row * 3 + col + 1, row * 3 + col + 1) == "1"
+  end)
   f:setLineHeight(6 / 5)
   return f
 end
 
-font.CHAR_W = 4   -- 3px glyph + 1px gap
-font.CHAR_H = 6
+function font.build_default()
+  local spleen = require("runtime.fonts.spleen5x8")
+  local f = make(chars(), 5, 8, 0, function(ch, row, col)
+    local bits = spleen[ch:byte()][row + 1]
+    return math.floor(bits / 2 ^ (7 - col)) % 2 == 1
+  end)
+  f:setLineHeight(9 / 8)
+  return f
+end
+
+-- kept for older code: the default font
+function font.build() return font.build_default() end
 
 return font

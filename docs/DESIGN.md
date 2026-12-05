@@ -18,12 +18,17 @@ window, offline, lightweight, and 100% free (MIT).
 | API style | PICO-8 / Picotron-like names (`btn`, `spr`, `print(s, x, y, c)`, angles in turns) so existing knowledge transfers |
 | Default screen | 480×270, per-project setting |
 | Default palette | 32 colours: 0–15 = PICO-8, 16–31 = PICO-8's extra shades |
-| Game fonts | Original 3×5 pixel font in `runtime/font.lua` |
+| Game fonts | Default: Spleen 5×8 (BSD 2-Clause, readable, real lowercase). `font("small")`: original 3×5 |
 | Editor fonts | DejaVu Sans / Sans Mono (bundled, Bitstream Vera license) |
 | Project format | Plain folders of readable files: `project.json`, `main.lua`, `sprites.png`… (Git-friendly) |
 | Limits | Optional and per-area (e.g. PICO-8 token limit on code only). Budget meter always visible |
 | Templates | Not built in. Community-shared, plus full-loop examples in the guide |
 | Radio | Dropped |
+| Map format | `map.json`: width, height, layers[{name, tiles}] (flat, row by row, 0 = empty). 128×64 tiles by default |
+| Sprite flags | `sprites.json`: { flags = { [n] = bits } }, 8 flags per sprite like PICO-8 |
+| Sheet | `sprites.png`, 256×256, cells of `sprite_size` (16). Sprite 0 is the empty map tile |
+| Saving | Explicit (Ctrl+S) plus automatic on Play, Home and quit |
+| Indentation | 2 spaces; tabs become spaces when a file is opened |
 | License | MIT. Donations maybe later; never paywalled features |
 
 ## Architecture
@@ -33,13 +38,17 @@ main.lua / conf.lua     app entry point, screen routing, --test / --example flag
 app/home.lua            home screen (new / open / recent / examples)
 app/workspace.lua       tabs + play/stop + status bar
 app/projects.lua        creating, loading, listing projects
+app/editors/code.lua    the code editor
+app/editors/sprite.lua  the sprite editor
+app/editors/map.lua     the map editor
 runtime/lexer.lua       lossless Lua tokenizer (used by preprocessor, highlighter, token counter)
 runtime/preprocess.lua  += / != rewriting, PICO-8-style token count
 runtime/api.lua         every function games can call (sandboxed env per run)
 runtime/player.lua      runs a project: fixed 60 fps, canvas, error capture
 runtime/input.lua       btn/btnp (keyboard + gamepad)
 runtime/palette.lua     colours
-runtime/font.lua        pixel font
+runtime/font.lua        game fonts (Spleen 5x8 default, 3x5 small)
+runtime/assets.lua      load/save sprites.png, sprites.json, map.json (shared by games and editors)
 ui/                     immediate-mode UI kit + theme
 lib/json.lua            JSON
 tests/                  run with `love . --test`
@@ -51,7 +60,7 @@ The runtime knows nothing about the editors, so it can later be exported on its 
 ## Milestones
 
 0. **Foundation** ✅: UI kit, home screen, project format, runtime, play/stop, live reload, friendly errors
-1. **First usable version**: in-app code editor (basic), sprite editor (basic), map editor (basic) + `map/mget/mset`
+1. **First usable version** ✅: in-app code editor, sprite editor, map editor, `map/mget/mset/fget/fset`, Spleen font
 2. **Sprites & maps grow up**: layers, animation timeline + onion skin, `.aseprite` import, auto-tiling,
    object layers; limits toggles + budget meter
 3. **SFX editor**: pitch bars + presets (jump, coin, explosion, random)
