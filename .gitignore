@@ -1,0 +1,10 @@
+# build output
+build/
+dist/
+*.love
+
+# editor / OS clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
