@@ -6,6 +6,8 @@ local api = require("runtime.api")
 local Input = require("runtime.input")
 local font = require("runtime.font")
 local assets = require("runtime.assets")
+local audio = require("runtime.audio")
+local json = require("lib.json")
 
 local Player = {}
 Player.__index = Player
@@ -37,6 +39,9 @@ function Player.new(project)
   self.sheet:setFilter("nearest", "nearest")
   self.flags, self.anims = assets.load_sprite_info(project.dir)
   self.map = assets.load_map(project.dir)
+  self.sfx_bank = audio.load_bank(project.dir, json)
+  self.sfx_cache = {}
+  self.playing = {}
 
   -- start with a clean black screen
   love.graphics.push("all")
@@ -126,6 +131,30 @@ function Player:present(x, y, w, h)
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(self.canvas, dx, dy, 0, scale, scale)
   return dx, dy, dw, dh
+end
+
+-- sound effects ------------------------------------------------------------------
+function Player:play_sfx(n)
+  if n == -1 then self:stop_audio(); return end
+  local def = self.sfx_bank[n]
+  if not def or audio.length(def) == 0 then return end
+  local src = self.sfx_cache[n]
+  if not src then
+    src = love.audio.newSource(audio.render(def), "static")
+    self.sfx_cache[n] = src
+  end
+  local s = src:clone()
+  s:play()
+  self.playing[#self.playing + 1] = s
+  -- forget finished sounds
+  for i = #self.playing, 1, -1 do
+    if not self.playing[i]:isPlaying() and self.playing[i] ~= s then table.remove(self.playing, i) end
+  end
+end
+
+function Player:stop_audio()
+  for _, s in ipairs(self.playing) do s:stop() end
+  self.playing = {}
 end
 
 function Player:mouse_pos()

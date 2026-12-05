@@ -11,6 +11,7 @@ local Player = require("runtime.player")
 local CodeEditor = require("app.editors.code")
 local SpriteEditor = require("app.editors.sprite")
 local MapEditor = require("app.editors.map")
+local SfxEditor = require("app.editors.sfx")
 
 local Workspace = {}
 Workspace.__index = Workspace
@@ -24,7 +25,6 @@ local TABS = {
 }
 
 local COMING = {
-  sfx = { "Sound effects", "Milestone 3", "Pitch bars plus one-click presets like jump, coin and explosion." },
   music = { "Music", "Milestone 4", "A piano roll: arrange short patterns into songs." },
 }
 
@@ -37,6 +37,7 @@ function Workspace.new(app, project)
   self.code = CodeEditor.new(project.dir .. "/main.lua")
   self.sprites = SpriteEditor.new(project)
   self.map = MapEditor.new(project)
+  self.sfx = SfxEditor.new(project)
   self.tokens = pre.count_tokens(self.code:text())
   return self
 end
@@ -45,16 +46,18 @@ function Workspace:editor()
   if self.tab == "code" then return self.code end
   if self.tab == "sprites" then return self.sprites end
   if self.tab == "map" then return self.map end
+  if self.tab == "sfx" then return self.sfx end
 end
 
 function Workspace:dirty()
-  return self.code.dirty or self.sprites.dirty or self.map.dirty
+  return self.code.dirty or self.sprites.dirty or self.map.dirty or self.sfx.dirty
 end
 
 function Workspace:save_all(quiet)
   local any = self.code:save()
   any = self.sprites:save() or any
   any = self.map:save() or any
+  any = self.sfx:save() or any
   if any and not quiet then self:say("Saved") end
 end
 
@@ -115,6 +118,7 @@ function Workspace:play()
 end
 
 function Workspace:stop()
+  if self.player then self.player:stop_audio() end
   self.player = nil
 end
 
@@ -317,6 +321,8 @@ function Workspace:draw()
     self.sprites:draw(x, y, w, h)
   elseif self.tab == "map" then
     self.map:draw(x, y, w, h)
+  elseif self.tab == "sfx" then
+    self.sfx:draw(x, y, w, h)
   else
     self:draw_coming(self.tab, x, y, w, h)
   end

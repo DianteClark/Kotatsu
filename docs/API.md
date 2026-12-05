@@ -1,4 +1,4 @@
-# Kotatsu game API (v0.3)
+# Kotatsu game API (v0.4)
 
 Your game is a `main.lua` with up to three functions. Kotatsu calls them for you:
 
@@ -111,6 +111,15 @@ Each sprite has 8 on/off flags (the coloured dots in the Sprite tab), handy for 
 | `store(name, value)` | save any table/number/string, e.g. `store("hiscore", { hi = 120 })` |
 | `fetch(name)` | load it back (or `nil` the first time) |
 
+## Sound
+
+Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, no sound files needed).
+
+| Function | Notes |
+|---|---|
+| `sfx(n)` | play sound effect `n`. Several can play at once |
+| `sfx(-1)` | stop all sounds |
+
 ## Debug
 
 `printh(...)` prints to the console. Errors show a friendly box with the line number and a
@@ -118,4 +127,4 @@ Each sprite has 8 on/off flags (the coloured dots in the Sprite tab), handy for 
 
 ## Coming soon
 
-`sfx`, `music` (they exist now but do nothing), palette swapping, map layers in the editor.
+`music` (Milestone 4), palette swapping.

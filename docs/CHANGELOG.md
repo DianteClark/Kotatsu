@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0: Milestone 3 (sound effects)
+
+- **SFX editor** (SFX tab): 64 sound slots, 32 notes each. Drag in the big area to draw pitches, drag the
+  volume row for loudness, right-drag to silence notes. Pen wave (sine, triangle, saw, square, pulse, noise)
+  and pen effect (slide, vibrato, drop, fade in, fade out). Speed control, live playhead, waveform preview,
+  copy/paste and undo.
+- **Presets:** Jump, Coin, Laser, Explosion, Hit, Power up, Blip and Random: press one, then tweak.
+- **Built-in synth:** sounds are made from the notes on the fly, so no sound files are needed. Saved in `sfx.json`.
+- New API: `sfx(n)`, `sfx(-1)` to stop. Stopping the game stops its sounds.
+- The shmup example now has sounds: shoot, explosion, ouch and level up.
+- Tests: the synth is checked to make real audio from every preset.
+
 ## 0.3.0: Milestone 2 (sprites and maps grow up)
 
 - **Animations:** in the Sprites tab, name a run of sprites, set frames and speed, and watch a live preview.

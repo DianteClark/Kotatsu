@@ -358,9 +358,12 @@ function api.new(player)
     return (json.decode(love.filesystem.read(path)))
   end
 
-  -- sound (coming in Milestone 3) and debug ------------------------------------
-  function env.sfx() end
-  function env.music() end
+  -- sound -------------------------------------------------------------------------
+  -- sfx(n) plays sound effect n (made in the SFX tab). sfx(-1) stops all sounds.
+  function env.sfx(n) player:play_sfx(n) end
+  function env.music() end    -- coming in Milestone 4
+
+  -- debug -------------------------------------------------------------------------
   function env.printh(...)
     local parts = {}
     for i = 1, select("#", ...) do parts[i] = tostring(select(i, ...)) end

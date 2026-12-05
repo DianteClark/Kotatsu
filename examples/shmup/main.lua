@@ -1,7 +1,8 @@
 -- shmup: 10 levels, 3 waves + a boss each
 -- arrows = move, z = fire
--- this is the picotron version of our shmup, running in kotatsu
--- with just one change: the save name.
+-- this is the picotron version of our shmup, running in kotatsu.
+-- changes: the save name, and sound effects (made in the sfx tab):
+--   sfx 0 shoot, 1 explosion, 2 ouch, 3 level up
 
 local W, H = 480, 270
 local PY = H - 30   -- ship's y position
@@ -79,6 +80,7 @@ function update_player()
 	if btn(4) and pcd <= 0 then
 		add(pb, {x=px+11, y=PY-20})
 		pcd = 8
+		sfx(0)
 	end
 	if inv > 0 then inv -= 1 end
 end
@@ -146,6 +148,7 @@ function check_hits()
 		for e in all(en) do
 			if not used and hit(b.x,b.y,3,12, e.x-12,e.y-12,24,24) then
 				del(en, e)
+				sfx(1)
 				score += 10
 				used = true
 			end
@@ -160,6 +163,7 @@ function check_hits()
 	if boss and boss.hp <= 0 then
 		score += 100*level
 		level += 1
+		sfx(3)
 		if level > 10 then win = true game_over() return end
 		start_level()
 		return
@@ -179,6 +183,7 @@ function check_hits()
 	if hurt then
 		lives -= 1
 		inv = 120
+		sfx(2)
 		eb = {}
 		if lives <= 0 then game_over() end
 	end
