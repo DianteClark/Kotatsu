@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0: Milestone 7 (the guide)
+
+- **docs/GUIDE.md: The Kotatsu Guide.** Lua from zero (the loop, variables, maths, ifs, loops, tables,
+  functions, input, errors), a tour of every tab, 16 recipes (movement, gravity and jumping, solid tiles,
+  shooting, hits, enemy brains, auto-tiling, animation, camera, game states, saving, particles, dialogue,
+  code-free games, recipes by genre), the craft of making games (from "finish small games" down to sharing),
+  and a one-page cheat sheet.
+
 ## 0.7.0: Milestone 6 (code-free mode)
 
 - **Events tab:** make a game without typing. Set the player (look, platformer or top-down movement, speed,

@@ -87,7 +87,16 @@ The runtime knows nothing about the editors, so it can later be exported on its 
    Android export.
 6. **Code-free mode** ✅: Events tab (player setup, object looks, WHEN → DO rules) → generated, commented main.lua.
    *Later:* more triggers/actions (timers, enemies, doors to other maps), community templates.
-7. **The ultimate guide**: Lua from zero, every area of the tool, genre recipes, game-dev craft
+7. **The ultimate guide** ✅: docs/GUIDE.md
+
+## Next ideas (after the first 7 milestones)
+
+- Sprite layers + `.aseprite` import; palette swapping (`pal`/`palt`)
+- Command palette, multi-cursor, more code-editor polish
+- One-click standalone apps (bundle LÖVE binaries in Kotatsu's own release builds); Android export
+- Release builds of Kotatsu itself (Windows/Mac/Linux) with installers and taskbar-friendly icons
+- Splore-like browser for sharing projects; more Events triggers and actions
+- Testing on Windows and macOS (so far only Linux has been tested)
 
 ## Testing approach
 

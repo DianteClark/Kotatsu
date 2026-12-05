@@ -3,9 +3,9 @@
 **A cozy all-in-one game workshop.** Code, sprites, maps, sound and music in one small app, built on [LÖVE](https://love2d.org).
 Free and open source, forever.
 
-> Status: **Milestone 6**. Code (with autocomplete and hover help) *or* code-free rules, sprites (with
-> animations), maps (layers, auto-tiling, objects), sound effects and music, all inside Kotatsu, plus a code
-> limit, a budget meter, and export to `.love` files.
+> Status: **all 7 first milestones done**. Code (with autocomplete and hover help) *or* code-free rules,
+> sprites (with animations), maps (layers, auto-tiling, objects), sound effects and music, all inside Kotatsu,
+> plus a code limit, a budget meter, export to `.love` files, and **[The Kotatsu Guide](docs/GUIDE.md)**.
 
 ## Running it
 
@@ -76,7 +76,7 @@ projects/my-game/music.json     your music
 4. ✅ Music piano roll
 5. ✅ Autocomplete, hover help, find, and export ([docs/EXPORT.md](docs/EXPORT.md))
 6. ✅ Code-free mode (WHEN → DO rules that write real Lua you can read)
-7. The ultimate guide
+7. ✅ [The Kotatsu Guide](docs/GUIDE.md)
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the full plan and [docs/CHANGELOG.md](docs/CHANGELOG.md) for what changed.
 
