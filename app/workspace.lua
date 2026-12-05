@@ -17,6 +17,8 @@ local export = require("app.export")
 local EventsEditor = require("app.editors.events")
 local events = require("app.events")
 local palette = require("app.palette")
+local Files = require("app.editors.files")
+local scripts = require("app.scripts")
 
 local Workspace = {}
 Workspace.__index = Workspace
@@ -44,15 +46,85 @@ function Workspace.new(app, project)
     -- code-free projects: make sure main.lua matches the rules
     events.save(project.dir, events.load(project.dir))
   end
-  self.code = CodeEditor.new(project.dir .. "/main.lua")
+  -- every script gets its own editor (made when you first open it); self.code is the one on screen
+  self.editors = {}
+  self.show_files = true
+  self.files = Files.new(project.dir, {
+    before = function() self:save_all(true) end,
+    open = function(path) self:open_script(path) end,
+    moved = function(moved) self:scripts_moved(moved) end,
+    removed = function(list) self:scripts_removed(list) end,
+    is_dirty = function(path) return self.editors[path] and self.editors[path].dirty end,
+    say = function(msg) self:say(msg) end,
+  })
+  self:open_script("main.lua")
   self.sprites = SpriteEditor.new(project)
   self.map = MapEditor.new(project)
   self.sfx = SfxEditor.new(project)
   self.music = MusicEditor.new(project)
-  self.events = EventsEditor.new(project, function() self.code:load() end)
-  self.tokens = pre.count_tokens(self.code:text())
-  self.palette = palette.new(function() return self:commands() end, self.code)
+  self.events = EventsEditor.new(project, function() self.editors["main.lua"]:load() end)
+  self.token_cache = {}
+  self:count_tokens()
+  self.palette = palette.new(function() return self:commands() end, function() return self.code end)
   return self
+end
+
+-- scripts ------------------------------------------------------------------------------
+function Workspace:open_script(path, line)
+  if not self.editors[path] then
+    if not love.filesystem.getInfo(self.project.dir .. "/" .. path) then self:say("Can't find " .. path); return end
+    local ed = CodeEditor.new(self.project.dir .. "/" .. path)
+    ed.name = path
+    self.editors[path] = ed
+  end
+  self.code = self.editors[path]
+  self.files.sel = path
+  if self.tab ~= "code" then self:set_tab("code") end
+  if line then self.code:goto_line(line) end
+end
+
+function Workspace:scripts_moved(moved)
+  for from, to in pairs(moved) do
+    local ed = self.editors[from]
+    if ed then
+      self.editors[from] = nil
+      self.editors[to] = ed
+      ed.path, ed.name = self.project.dir .. "/" .. to, to
+      ed:load()
+    end
+    self.token_cache[from] = nil
+  end
+  self:count_tokens()
+end
+
+function Workspace:scripts_removed(list)
+  for _, p in ipairs(list) do
+    if self.editors[p] == self.code then self.code = nil end
+    self.editors[p] = nil
+    self.token_cache[p] = nil
+  end
+  if not self.code then self:open_script("main.lua") end
+  self:count_tokens()
+end
+
+-- tokens across every script (the code limit counts them all, like PICO-8's tabs)
+function Workspace:count_tokens()
+  local total, chars = 0, 0
+  for _, p in ipairs(scripts.paths(self.project.dir)) do
+    local ed = self.editors[p]
+    local c = self.token_cache[p]
+    if ed and (ed.dirty or not c or c.version ~= ed) then
+      local text = ed:text()
+      c = { tokens = pre.count_tokens(text), chars = #text, version = ed.dirty and {} or ed }
+    elseif not c then
+      local text = love.filesystem.read(self.project.dir .. "/" .. p) or ""
+      c = { tokens = pre.count_tokens(text), chars = #text }
+    end
+    self.token_cache[p] = c
+    total, chars = total + c.tokens, chars + c.chars
+  end
+  self.tokens, self.code_chars = total, chars
+  return total
 end
 
 -- press a shortcut for an editor, as if the keys were held down (lets the palette reuse every shortcut)
@@ -84,6 +156,12 @@ function Workspace:commands()
     key("code", "Duplicate line", "Ctrl+D", "d", { "lctrl" })
     key("code", "Select all code", "Ctrl+A", "a", { "lctrl" })
     add("Go to line...", ":", function(ws) ws:set_tab("code"); ws.palette:show(":") end)
+    add("New script", "", function(ws) ws:set_tab("code"); ws.show_files = true; ws.files:start("file") end)
+    add("New folder", "", function(ws) ws:set_tab("code"); ws.show_files = true; ws.files:start("folder") end)
+    add("Show / hide script list", "Ctrl+B", function(ws) ws:set_tab("code"); ws.show_files = not ws.show_files end)
+    for _, path in ipairs(scripts.paths(self.project.dir)) do
+      add("Open " .. path, "script", function(ws) ws:open_script(path) end)
+    end
     add("Go to function...", "@", function(ws) ws:set_tab("code"); ws.palette:show("@") end)
   end
   per_tab.sprites = function()
@@ -238,11 +316,13 @@ function Workspace:editor()
 end
 
 function Workspace:dirty()
-  return self.code.dirty or self.sprites.dirty or self.map.dirty or self.sfx.dirty or self.music.dirty or self.events.dirty
+  for _, ed in pairs(self.editors) do if ed.dirty then return true end end
+  return self.sprites.dirty or self.map.dirty or self.sfx.dirty or self.music.dirty or self.events.dirty
 end
 
 function Workspace:save_all(quiet)
-  local any = self.code:save()
+  local any = false
+  for _, ed in pairs(self.editors) do any = ed:save() or any end
   any = self.sprites:save() or any
   any = self.map:save() or any
   any = self.sfx:save() or any
@@ -263,7 +343,7 @@ end
 -- play / stop ----------------------------------------------------------------------
 -- how big is everything? (used by the budget meter and the limits)
 function Workspace:budget()
-  local b = { tokens = self.tokens, chars = #self.code:text() }
+  local b = { tokens = self.tokens, chars = self.code_chars or 0 }
   local used = 0
   local data, size = self.sprites.data, self.sprites.size
   for n = 0, self.sprites:count() - 1 do
@@ -321,18 +401,23 @@ function Workspace:say(msg)
 end
 
 function Workspace:update(dt)
-  -- someone edited main.lua outside Kotatsu?
+  -- someone edited a script outside Kotatsu (in another editor)?
   self.check_t = self.check_t + dt
   if self.check_t > 0.4 then
     self.check_t = 0
-    local r = self.code:check_external()
-    if r == "reloaded" then
-      if self.player then self:play(); self:say("main.lua changed: restarted") else self:say("main.lua reloaded") end
-    elseif r == "conflict" then
-      self:say("main.lua changed on disk, but you have unsaved edits here (Ctrl+S keeps yours)")
+    for path, ed in pairs(self.editors) do
+      local r = ed:check_external()
+      if r == "reloaded" then
+        self.token_cache[path] = nil
+        if self.player then self:play(); self:say(path .. " changed: restarted") else self:say(path .. " reloaded") end
+      elseif r == "conflict" then
+        self:say(path .. " changed on disk, but you have unsaved edits here (Ctrl+S keeps yours)")
+      end
     end
+    -- new scripts made outside Kotatsu show up too
+    if self.tab == "code" then self.files:refresh() end
   end
-  self.tokens = self.code.dirty and pre.count_tokens(self.code:text()) or self.tokens
+  if self.code.dirty then self:count_tokens() end
   if self.player then
     self.player:update(dt)
   elseif self.tab == "map" then
@@ -397,13 +482,15 @@ function Workspace:draw_game(x, y, w, h)
   p:present(x + 16, y + 16, w - 32, h - 32)
   ui.text("F5 restart  ·  Esc stop", x + 16, y + h - 26, "faint", theme.font("sans", 12))
   if p.error then
-    self.last_error_line = p.error.line
+    self.last_error = { file = p.error.file or "main.lua", line = p.error.line }
     local cw, ch = math.min(640, w - 40), 190
     local cx, cy = x + (w - cw) / 2, y + (h - ch) / 2
     ui.rect(theme.hex("2b1d24", 0.97), cx, cy, cw, ch, 12)
     ui.border("bad", cx, cy, cw, ch, 12)
     ui.text("Oops! Your game hit an error", cx + 24, cy + 20, "bad", theme.font("bold", 18))
-    local where = p.error.line and ("Line " .. p.error.line .. ": ") or ""
+    local where = p.error.line and ((p.error.file and p.error.file ~= "main.lua" and (p.error.file .. " ") or "")
+      .. "line " .. p.error.line .. ": ") or ""
+    where = where:gsub("^l", "L")
     ui.text(where .. p.error.message, cx + 24, cy + 56, "text", theme.font("mono", 14), "left", cw - 48)
     if #p.error.where > 1 then
       ui.text("called from " .. table.concat(p.error.where, " < ", 2), cx + 24, cy + 104, "dim",
@@ -411,10 +498,9 @@ function Workspace:draw_game(x, y, w, h)
     end
     if p.error.line and ui.button("Show in code", cx + 24, cy + ch - 50, 150, 34, { style = "accent" }) then
       self:stop()
-      self.tab = "code"
-      self.code:goto_line(self.last_error_line)
+      self:open_script(self.last_error.file, self.last_error.line)
     end
-    if ui.button("Restart", cx + 186, cy + ch - 50, 110, 34) then self:play() end
+    if ui.button("Restart", p.error.line and cx + 186 or cx + 24, cy + ch - 50, 110, 34) then self:play() end
   end
 end
 
@@ -426,7 +512,7 @@ function Workspace:draw_status(W, H)
   local tok = ("%d tokens"):format(self.tokens)
   if lim.enabled then tok = ("%d / %d tokens%s"):format(self.tokens, lim.tokens or 8192,
     self.tokens > (lim.tokens or 8192) and "  (over!)" or "") end
-  local left = ("main.lua  ·  %d lines  ·  %s"):format(#self.code.lines, tok)
+  local left = ("%s  ·  %d lines  ·  %s"):format(self.code.name or "main.lua", #self.code.lines, tok)
   if self.tab == "code" and not self.player then
     left = left .. ("  ·  line %d, col %d"):format(self.code.cy, self.code.cx + 1)
   end
@@ -540,7 +626,13 @@ function Workspace:draw()
   if self.player then
     self:draw_game(x, y, w, h)
   elseif self.tab == "code" then
-    self.code.readonly = self.project.data.mode == "events"
+    -- the script list on the left (Ctrl+B hides it)
+    if self.show_files then
+      self.files:draw(x, y, Files.WIDTH, h, self.code.name)
+      x, w = x + Files.WIDTH, w - Files.WIDTH
+    end
+    local err_line = self.last_error and self.last_error.file == self.code.name and self.last_error.line or nil
+    self.code.readonly = self.project.data.mode == "events" and self.code.name == "main.lua"
     if self.code.readonly then
       ui.rect("panel2", x, y, w, 40)
       ui.text("This code is written by the Events tab, so it's read-only here. Read along to see how each block works.",
@@ -549,9 +641,9 @@ function Workspace:draw()
         self.project.data.mode = "code"
         projects.save_data(self.project)
       end
-      self.code:draw(x, y + 40, w, h - 40, self.last_error_line)
+      self.code:draw(x, y + 40, w, h - 40, err_line)
     else
-      self.code:draw(x, y, w, h, self.last_error_line)
+      self.code:draw(x, y, w, h, err_line)
     end
   elseif self.tab == "sprites" then
     self.sprites:draw(x, y, w, h)
@@ -583,10 +675,12 @@ function Workspace:keypressed(key)
     self.settings = false
   elseif ctrl and key == "s" then
     self:save_all()
+  elseif ctrl and key == "b" and self.tab == "code" then
+    self.show_files = not self.show_files
   elseif ctrl and tonumber(key) and TABS[tonumber(key)] then
     self:set_tab(TABS[tonumber(key)].id)
   elseif not self.player then
-    if self.tab == "code" then self.last_error_line = nil end
+    if self.tab == "code" then self.last_error = nil end
     local ed = self:editor()
     if ed and ed.keypressed then ed:keypressed(key) end
   end

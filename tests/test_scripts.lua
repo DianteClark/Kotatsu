@@ -1,0 +1,59 @@
+-- several scripts: the file list, making/renaming/deleting, include() and errors in the right file
+local scripts = require("app.scripts")
+local projects = require("app.projects")
+local Player = require("runtime.player")
+local export = require("app.export")
+local passed, failed = 0, 0
+local function check(name, ok)
+  if ok then passed = passed + 1 else failed = failed + 1; print("FAIL " .. name) end
+end
+
+check("clean name adds .lua", scripts.clean_name(" Enemies / Big Slime ") == "Enemies/Big_Slime.lua")
+check("clean name refuses ..", scripts.clean_name("../x") == nil)
+check("clean folder", scripts.clean_name("scenes", true) == "scenes")
+
+local p = projects.from_example("cozy-steam")
+local d = p.dir
+check("make a script", scripts.create(d, "player.lua", "function hello() return 7 end"))
+check("make it in a folder", scripts.create(d, "enemies/slime.lua", "slime_hp = 3\nreturn \"blob\""))
+check("no doubles", not scripts.create(d, "player.lua"))
+local list = scripts.list(d)
+check("main.lua first", list[1].path == "main.lua")
+check("folder before loose files", list[2].folder and list[2].path == "enemies" and list[3].path == "enemies/slime.lua")
+check("4 entries", #list == 4)
+
+-- include runs the scripts in the game's world
+love.filesystem.write(d .. "/main.lua", [[
+include("player")
+kind = include("enemies/slime")
+function _init() answer = hello() + slime_hp end
+]])
+local pl = Player.new(p)
+check("include works", pl.error == nil and pl.env.answer == 10 and pl.env.kind == "blob")
+
+-- an error inside an included script names that script
+scripts.create(d, "boom.lua", "local x = 1\nfunction go() return nil + 1 end")
+love.filesystem.write(d .. "/main.lua", "include(\"boom\")\nfunction _init() go() end")
+pl = Player.new(p)
+check("error names the script", pl.error and pl.error.file == "boom.lua" and pl.error.line == 2)
+love.filesystem.write(d .. "/main.lua", "include(\"nope\")")
+pl = Player.new(p)
+check("missing script explained", pl.error and pl.error.message:find("no script called nope.lua", 1, true))
+love.filesystem.write(d .. "/main.lua", "x = 1 +")
+pl = Player.new(p)
+check("typo in main.lua still says main.lua", pl.error and pl.error.file == "main.lua" and pl.error.line == 1)
+
+-- the exported game carries scripts in folders
+local blob = export.build_love(p)
+check("export has folder scripts", blob:find("game/enemies/slime.lua", 1, true) ~= nil)
+
+-- rename moves, delete removes
+local moved = scripts.rename(d, "enemies", "monsters")
+check("rename folder moves scripts", moved and moved["enemies/slime.lua"] == "monsters/slime.lua"
+      and love.filesystem.read(d .. "/monsters/slime.lua"):find("slime_hp", 1, true))
+check("main.lua can't be renamed", not scripts.rename(d, "main.lua", "start.lua"))
+check("folder can't go inside itself", not scripts.rename(d, "monsters", "monsters/inner"))
+local removed = scripts.delete(d, "monsters")
+check("delete folder", removed and #removed == 1 and not love.filesystem.getInfo(d .. "/monsters"))
+check("main.lua can't be deleted", not scripts.delete(d, "main.lua"))
+return passed, failed

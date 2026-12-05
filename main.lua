@@ -6,6 +6,9 @@
 --   love . --play                (with --example) start playing it immediately
 --   love . --drop <file>         (with --example) act as if <file> was dragged onto the window
 
+-- the downloaded app may have an update waiting: start that instead (see boot.lua)
+if love.filesystem.load("boot.lua")()() then return end
+
 local ui = require("ui.ui")
 local Home = require("app.home")
 local Workspace = require("app.workspace")
@@ -24,7 +27,7 @@ end
 
 local function run_tests()
   local total_fail = 0
-  for _, file in ipairs({ "tests/test_preprocess.lua", "tests/test_json.lua", "tests/test_audio.lua", "tests/test_zip.lua", "tests/test_export.lua", "tests/test_palette.lua", "tests/test_events.lua", "tests/test_aseprite.lua" }) do
+  for _, file in ipairs({ "tests/test_preprocess.lua", "tests/test_json.lua", "tests/test_audio.lua", "tests/test_zip.lua", "tests/test_export.lua", "tests/test_palette.lua", "tests/test_events.lua", "tests/test_aseprite.lua", "tests/test_scripts.lua", "tests/test_updater.lua" }) do
     local passed, failed = love.filesystem.load(file)()
     print(("%-24s %d passed, %d failed"):format(file, passed, failed))
     total_fail = total_fail + failed

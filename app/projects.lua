@@ -51,7 +51,8 @@ function _draw()
 end
 ]]
 
-local function settings()
+-- Kotatsu's own settings (recent projects, theme, updates): settings.json in the save folder
+function projects.settings()
   if love.filesystem.getInfo(SETTINGS) then
     local s = json.decode(love.filesystem.read(SETTINGS))
     if type(s) == "table" then return s end
@@ -59,7 +60,7 @@ local function settings()
   return { recent = {} }
 end
 
-local function save_settings(s)
+function projects.save_settings(s)
   love.filesystem.write(SETTINGS, json.encode(s, true))
 end
 
@@ -117,6 +118,19 @@ function projects.create(name)
   return p
 end
 
+-- copy a folder and everything in it (folders too)
+function projects.copy_folder(src, dst)
+  love.filesystem.createDirectory(dst)
+  for _, f in ipairs(love.filesystem.getDirectoryItems(src)) do
+    local info = love.filesystem.getInfo(src .. "/" .. f)
+    if info and info.type == "file" then
+      love.filesystem.write(dst .. "/" .. f, love.filesystem.read(src .. "/" .. f))
+    elseif info and info.type == "directory" then
+      projects.copy_folder(src .. "/" .. f, dst .. "/" .. f)
+    end
+  end
+end
+
 -- copy a bundled example into the user's projects so they can change it freely
 function projects.from_example(example)
   local src = "examples/" .. example
@@ -124,13 +138,7 @@ function projects.from_example(example)
   local data = raw and json.decode(raw) or projects.default_data(example)
   local id = unique_id(projects.slug(data.name or example))
   local dir = ROOT .. "/" .. id
-  love.filesystem.createDirectory(dir)
-  for _, f in ipairs(love.filesystem.getDirectoryItems(src)) do
-    local info = love.filesystem.getInfo(src .. "/" .. f)
-    if info and info.type == "file" then
-      love.filesystem.write(dir .. "/" .. f, love.filesystem.read(src .. "/" .. f))
-    end
-  end
+  projects.copy_folder(src, dir)
   return projects.load(id)
 end
 
@@ -148,7 +156,7 @@ end
 -- all projects, most recently opened first
 function projects.list()
   love.filesystem.createDirectory(ROOT)
-  local s = settings()
+  local s = projects.settings()
   local rank = {}
   for i, id in ipairs(s.recent or {}) do rank[id] = i end
   local out = {}
@@ -169,13 +177,43 @@ function projects.list()
 end
 
 function projects.touch(id)
-  local s = settings()
+  local s = projects.settings()
   local recent = { id }
   for _, r in ipairs(s.recent or {}) do
     if r ~= id and #recent < 20 then recent[#recent + 1] = r end
   end
   s.recent = recent
-  save_settings(s)
+  projects.save_settings(s)
+end
+
+-- delete a project folder and everything in it (there's an "are you sure?" on the home screen first)
+local function remove_all(path)
+  local info = love.filesystem.getInfo(path)
+  if not info then return end
+  if info.type == "directory" then
+    for _, f in ipairs(love.filesystem.getDirectoryItems(path)) do remove_all(path .. "/" .. f) end
+  end
+  love.filesystem.remove(path)
+end
+
+function projects.delete(id)
+  if not id or id == "" or id:find("%.%.") or id:find("/") then return false end
+  remove_all(ROOT .. "/" .. id)
+  local s = projects.settings()
+  local keep = {}
+  for _, r in ipairs(s.recent or {}) do if r ~= id then keep[#keep + 1] = r end end
+  s.recent = keep
+  projects.save_settings(s)
+  return love.filesystem.getInfo(ROOT .. "/" .. id) == nil
+end
+
+-- the name shown everywhere (the folder keeps its first name, so nothing breaks)
+function projects.rename(p, name)
+  name = (name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if name == "" then return false end
+  p.data.name = name
+  projects.save_data(p)
+  return true
 end
 
 -- the real folder on disk, for "Open folder" / "Open in editor"

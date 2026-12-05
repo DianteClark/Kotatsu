@@ -36,7 +36,8 @@ function love.draw()
   player:present(0, 0, w, h)
   if player.error then
     love.graphics.setColor(1, 0.4, 0.4)
-    love.graphics.print("Error: " .. player.error.message .. (player.error.line and (" (line " .. player.error.line .. ")") or ""), 10, 10)
+    local e = player.error
+    love.graphics.print("Error: " .. e.message .. (e.line and (" (" .. (e.file or "main.lua") .. " line " .. e.line .. ")") or ""), 10, 10)
   end
 end
 
@@ -75,12 +76,20 @@ function export.build_love(project)
   local data = {}
   for k, v in pairs(project.data) do data[k] = v end
   data.id = project.id
-  for _, f in ipairs(love.filesystem.getDirectoryItems(project.dir)) do
-    local info = love.filesystem.getInfo(project.dir .. "/" .. f)
-    if info and info.type == "file" and f ~= "project.json" then
-      files[#files + 1] = { name = "game/" .. f, data = love.filesystem.read(project.dir .. "/" .. f) }
+  -- every file in the project, folders too (so scripts in folders come along for include())
+  local function walk(rel)
+    local full = rel == "" and project.dir or (project.dir .. "/" .. rel)
+    for _, f in ipairs(love.filesystem.getDirectoryItems(full)) do
+      local path = rel == "" and f or (rel .. "/" .. f)
+      local info = love.filesystem.getInfo(full .. "/" .. f)
+      if info and info.type == "file" and path ~= "project.json" and not f:match("%.bak$") then
+        files[#files + 1] = { name = "game/" .. path, data = love.filesystem.read(full .. "/" .. f) }
+      elseif info and info.type == "directory" and f:sub(1, 1) ~= "." then
+        walk(path)
+      end
     end
   end
+  walk("")
   files[#files + 1] = { name = "game/project.json", data = json.encode(data, true) }
   files[#files + 1] = { name = "main.lua", data = BOOT_MAIN }
   files[#files + 1] = { name = "conf.lua", data = boot_conf(project.data, project.id) }

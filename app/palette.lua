@@ -57,8 +57,9 @@ function palette.filter(commands, query)
   return out
 end
 
-function palette.new(get_commands, code)
-  return setmetatable({ get_commands = get_commands, code = code, open = false }, { __index = palette })
+-- get_code() gives the code editor that's open right now
+function palette.new(get_commands, get_code)
+  return setmetatable({ get_commands = get_commands, get_code = get_code, open = false }, { __index = palette })
 end
 
 function palette:show(prefix)
@@ -76,20 +77,21 @@ end
 -- what to list for the current text
 function palette:results()
   local q = self.box.text
+  local code = self.get_code()
   local line = q:match("^:%s*(%d*)$")
   if line then
     local n = tonumber(line)
-    local total = #self.code.lines
+    local total = #code.lines
     return { { label = n and ("Go to line %d"):format(math.min(n, total)) or ("Type a line number (1-%d)"):format(total),
-               hint = "Code", run = n and function(ws) ws:set_tab("code"); self.code:goto_line(n) end } }
+               hint = "Code", run = n and function(ws) ws:set_tab("code"); code:goto_line(n) end } }
   end
   if q:sub(1, 1) == "@" then
     local list = {}
-    for _, f in ipairs(palette.functions(self.code.lines)) do
+    for _, f in ipairs(palette.functions(code.lines)) do
       list[#list + 1] = { label = f.name, hint = "line " .. f.line,
-                          run = function(ws) ws:set_tab("code"); self.code:goto_line(f.line) end }
+                          run = function(ws) ws:set_tab("code"); code:goto_line(f.line) end }
     end
-    if #list == 0 then return { { label = "No functions in main.lua yet", hint = "" } } end
+    if #list == 0 then return { { label = "No functions in " .. (code.name or "this script") .. " yet", hint = "" } } end
     return palette.filter(list, q:sub(2))
   end
   return palette.filter(self.get_commands(), q)

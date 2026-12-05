@@ -71,15 +71,49 @@ function Player.new(project)
 
   self.pal_shader = love.graphics.newShader(PAL_SHADER)
   self.env = api.new(self)
-  local src = love.filesystem.read(project.dir .. "/main.lua") or ""
-  local fn, err = loadstring(pre.process(src), "=main.lua")
-  if not fn then
-    self:fail(err)
-    return self
-  end
-  setfenv(fn, self.env)
+  self.scripts = {}        -- every script that has been loaded, so errors can name the right file
+  self.including = {}      -- scripts being loaded right now (to catch a script including itself)
+  local fn = self:load_script("main.lua")
+  if not fn then return self end
   if self:call(fn) and self.env._init then self:call(self.env._init) end
   return self
+end
+
+-- turn a script file into a function that runs in the game's world (nil if it has a typo)
+function Player:load_script(path)
+  local src = love.filesystem.read(self.project.dir .. "/" .. path)
+  if not src then
+    self:fail(("%s: can't find this script"):format(path))
+    return nil
+  end
+  self.scripts[path] = true
+  local fn, err = loadstring(pre.process(src), "=game/" .. path)
+  if not fn then
+    self:fail(err)
+    return nil
+  end
+  setfenv(fn, self.env)
+  return fn
+end
+
+-- include("enemies/slime") runs enemies/slime.lua, like Picotron. Whatever it returns is passed back.
+function Player:include(name)
+  local path = tostring(name):gsub("\\", "/"):gsub("^/+", "")
+  if not path:match("%.lua$") then path = path .. ".lua" end
+  if not love.filesystem.getInfo(self.project.dir .. "/" .. path) then
+    error(("include: there's no script called %s"):format(path), 3)
+  end
+  if self.including[path] then error(("include: %s includes itself (in a loop)"):format(path), 3) end
+  self.scripts[path] = true
+  local src = love.filesystem.read(self.project.dir .. "/" .. path)
+  local fn, err = loadstring(pre.process(src), "=game/" .. path)
+  if not fn then error(err, 0) end
+  setfenv(fn, self.env)
+  -- (called directly, not in a pcall, so an error inside it keeps its full "called from" trail)
+  self.including[path] = true
+  local results = { fn() }
+  self.including[path] = nil
+  return unpack(results)
 end
 
 function Player:log(msg)
@@ -90,14 +124,22 @@ end
 -- turn a raw Lua error into something friendly, with the line number if we have one
 function Player:fail(err, trace)
   local msg = tostring(err)
-  local line = tonumber(msg:match("^main%.lua:(%d+):"))
-  msg = msg:gsub("^main%.lua:%d+: ", "")
+  -- "enemies/slime.lua:12: oops" -> file "enemies/slime.lua", line 12
+  -- (game scripts are loaded with names starting "game/", so they're never mixed up with Kotatsu's own files)
+  local file, line = msg:match("^game/([^:]+%.lua):(%d+):")
+  line = tonumber(line)
+  if file then msg = msg:sub(#file + #tostring(line) + 9) end
   local where = {}
   for l in (trace or ""):gmatch("[^\n]+") do
-    local ln, fname = l:match("main%.lua:(%d+): in function '?<?([^'>]*)")
-    if ln then where[#where + 1] = "line " .. ln .. (fname ~= "" and (" (" .. fname .. ")") or "") end
+    local f, ln, rest = l:match("game/([^%s:]+%.lua):(%d+): in (.*)")
+    local fname = rest and rest:match("^function '?<?([^'>]*)") or ""
+    if fname:find("%.lua:") then fname = "" end  -- an unnamed function: just give the line
+    if f then
+      local at = (f == "main.lua" and "" or (f .. " ")) .. "line " .. ln
+      where[#where + 1] = at .. (fname ~= "" and (" (" .. fname .. ")") or "")
+    end
   end
-  self.error = { message = msg, line = line, where = where }
+  self.error = { message = msg, line = line, file = file or (line and "main.lua"), where = where }
 end
 
 function Player:call(f, ...)

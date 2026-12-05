@@ -425,6 +425,12 @@ function api.new(player)
   function env.music(n) player:play_music(n or 0) end
 
   -- debug -------------------------------------------------------------------------
+  -- include("enemies/slime") runs another script from your project (see Player:include)
+  function env.include(name)
+    local results = { player:include(name) } -- (not "return player:include()": that would hide the line number)
+    return unpack(results)
+  end
+
   function env.printh(...)
     local parts = {}
     for i = 1, select("#", ...) do parts[i] = tostring(select(i, ...)) end

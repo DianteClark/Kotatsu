@@ -50,4 +50,18 @@ function theme.set(color, alpha)
   love.graphics.setColor(c[1], c[2], c[3], alpha or c[4] or 1)
 end
 
+-- shorten text with "…" so it fits in `width` pixels (for names in small boxes)
+function theme.fit(text, font, width)
+  text = tostring(text)
+  if font:getWidth(text) <= width then return text end
+  local utf8 = require("utf8")
+  local n = utf8.len(text) or #text
+  while n > 0 do
+    local cut = text:sub(1, (utf8.offset(text, n + 1) or (#text + 1)) - 1) .. "…"
+    if font:getWidth(cut) <= width then return cut end
+    n = n - 1
+  end
+  return "…"
+end
+
 return theme

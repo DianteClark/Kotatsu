@@ -64,6 +64,7 @@ return {
   tonum = { "tonum(s)", "Turn text into a number." },
   store = { "store(name, value)", "Save a value (table, number, text) for next time." },
   fetch = { "fetch(name)", "Load a saved value, or nil the first time." },
+  include = { "include(name)", "Run another script from your project, e.g. include(\"enemies/slime\") runs enemies/slime.lua." },
   printh = { "printh(...)", "Print to the console, for debugging." },
   screen_width = { "screen_width", "The width of the game screen in pixels." },
   map_width = { "map_width", "How many tiles wide the map is. In pixels: map_width * 16." },
