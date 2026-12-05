@@ -1,0 +1,146 @@
+-- Runs a Kotatsu project: loads main.lua, steps it at a fixed 60 frames a second,
+-- draws it to its own screen (canvas) and catches errors so the editor never crashes.
+
+local pre = require("runtime.preprocess")
+local api = require("runtime.api")
+local Input = require("runtime.input")
+local font = require("runtime.font")
+
+local Player = {}
+Player.__index = Player
+
+local STEP = 1 / 60
+local shared_font
+
+function Player.new(project)
+  local self = setmetatable({}, Player)
+  self.project = project
+  self.W = project.data.width or 480
+  self.H = project.data.height or 270
+  self.sprite_size = project.data.sprite_size or 16
+  self.canvas = love.graphics.newCanvas(self.W, self.H)
+  self.canvas:setFilter("nearest", "nearest")
+  shared_font = shared_font or font.build()
+  self.font = shared_font
+  self.input = Input.new()
+  self.frame, self.acc = 0, 0
+  self.logs = {}
+  self.quads = {}
+  self.view = { x = 0, y = 0, scale = 1 }
+  self.focused = true
+  self.dirty = true
+
+  -- sprite sheet (optional)
+  local sheet_path = project.dir .. "/sprites.png"
+  if love.filesystem.getInfo(sheet_path) then
+    local ok, img = pcall(love.graphics.newImage, sheet_path)
+    if ok then img:setFilter("nearest", "nearest"); self.sheet = img end
+  end
+
+  -- start with a clean black screen
+  love.graphics.push("all")
+  love.graphics.setCanvas(self.canvas)
+  love.graphics.clear(0, 0, 0, 1)
+  love.graphics.pop()
+
+  self.env = api.new(self)
+  local src = love.filesystem.read(project.dir .. "/main.lua") or ""
+  local fn, err = loadstring(pre.process(src), "=main.lua")
+  if not fn then
+    self:fail(err)
+    return self
+  end
+  setfenv(fn, self.env)
+  if self:call(fn) and self.env._init then self:call(self.env._init) end
+  return self
+end
+
+function Player:log(msg)
+  self.logs[#self.logs + 1] = msg
+  print("[game] " .. msg)
+end
+
+-- turn a raw Lua error into something friendly, with the line number if we have one
+function Player:fail(err, trace)
+  local msg = tostring(err)
+  local line = tonumber(msg:match("^main%.lua:(%d+):"))
+  msg = msg:gsub("^main%.lua:%d+: ", "")
+  local where = {}
+  for l in (trace or ""):gmatch("[^\n]+") do
+    local ln, fname = l:match("main%.lua:(%d+): in function '?<?([^'>]*)")
+    if ln then where[#where + 1] = "line " .. ln .. (fname ~= "" and (" (" .. fname .. ")") or "") end
+  end
+  self.error = { message = msg, line = line, where = where }
+end
+
+function Player:call(f, ...)
+  local trace
+  local ok, err = xpcall(f, function(e)
+    trace = debug.traceback("", 2)
+    return e
+  end, ...)
+  if not ok then
+    self:fail(err, trace)
+    return false
+  end
+  return true
+end
+
+function Player:update(dt)
+  if self.error then return end
+  self.acc = math.min(self.acc + dt, 0.25)
+  while self.acc >= STEP do
+    self.acc = self.acc - STEP
+    self.input:update(self.focused)
+    self.frame = self.frame + 1
+    local update = self.env._update60 or self.env._update
+    if update and not self:call(update) then return end
+    self.dirty = true
+  end
+end
+
+-- draw the game into its own screen
+function Player:render()
+  if self.error or not self.dirty then return end
+  self.dirty = false
+  local draw = self.env._draw
+  if not draw then return end
+  love.graphics.push("all")
+  love.graphics.setCanvas(self.canvas)
+  love.graphics.origin()
+  love.graphics.setFont(self.font)
+  love.graphics.setLineStyle("rough")
+  love.graphics.setPointSize(1)
+  self:call(draw)
+  love.graphics.pop()
+end
+
+-- show the game screen inside a rectangle of the editor, scaled up in whole steps
+function Player:present(x, y, w, h)
+  local scale = math.max(1, math.floor(math.min(w / self.W, h / self.H)))
+  if math.min(w / self.W, h / self.H) < 1 then scale = math.min(w / self.W, h / self.H) end
+  local dw, dh = self.W * scale, self.H * scale
+  local dx, dy = math.floor(x + (w - dw) / 2), math.floor(y + (h - dh) / 2)
+  self.view = { x = dx, y = dy, scale = scale }
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(self.canvas, dx, dy, 0, scale, scale)
+  return dx, dy, dw, dh
+end
+
+function Player:mouse_pos()
+  local mx, my = love.mouse.getPosition()
+  local v = self.view
+  return math.floor((mx - v.x) / v.scale), math.floor((my - v.y) / v.scale)
+end
+
+function Player:quad(sx, sy, sw, sh)
+  local key = sx .. "," .. sy .. "," .. sw .. "," .. sh
+  local q = self.quads[key]
+  if not q then
+    q = love.graphics.newQuad(sx, sy, sw, sh, self.sheet:getWidth(), self.sheet:getHeight())
+    self.quads[key] = q
+  end
+  return q
+end
+
+return Player

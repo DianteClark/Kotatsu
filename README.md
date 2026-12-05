@@ -1,0 +1,80 @@
+# Kotatsu
+
+**A cozy all-in-one game workshop.** Code, sprites, maps, sound and music in one small app, built on [LÖVE](https://love2d.org).
+Free and open source, forever.
+
+> Status: **Milestone 0**: the foundation. You can create projects, write games in Lua (edited in any text editor
+> for now), and play them inside Kotatsu with live reload. The built-in editors arrive in the next milestones.
+
+## Running it
+
+1. Install [LÖVE 11.5](https://love2d.org) (release builds will bundle it, so players and makers won't need this step).
+2. From this folder run:
+
+```
+love .
+```
+
+Handy options:
+
+| Command | What it does |
+|---|---|
+| `love .` | Open Kotatsu |
+| `love . --example shmup --play` | Open the shmup example and start playing |
+| `love . --test` | Run the test suite |
+
+## Making a game
+
+Kotatsu games are Lua with a few PICO-8 comforts. If you know PICO-8 or Picotron you already know most of it:
+
+```lua
+function _init()
+  x, y = 240, 135
+end
+
+function _update()
+  if btn(0) then x -= 2 end      -- left
+  if btn(1) then x += 2 end      -- right
+end
+
+function _draw()
+  cls(1)
+  circfill(x, y, 8, 9)
+  print("hello, kotatsu!", 200, 40, 7)
+end
+```
+
+- **Language:** LuaJIT (Lua 5.1) plus `+=` `-=` `*=` `/=` `%=` `^=` `..=` and `!=`.
+- **Screen:** 480×270 by default, 32-colour palette (0–15 match PICO-8's colours).
+- **Controls:** `btn(0..5)`, meaning left, right, up, down, O (Z/C/N) and X (X/V/M). Gamepads work too.
+- Full function list: [docs/API.md](docs/API.md)
+
+Press **F5** (or the Play button) to run, **Esc** to stop. Save `main.lua` in any editor and Kotatsu restarts your
+game automatically.
+
+## Where projects live
+
+Projects are plain folders in Kotatsu's save directory (the **Open Projects Folder** button takes you there):
+
+```
+projects/my-game/project.json   settings (name, screen size, limits...)
+projects/my-game/main.lua       your code
+projects/my-game/sprites.png    your sprite sheet (optional for now)
+```
+
+## Roadmap
+
+0. ✅ Foundation: app shell, home screen, projects, runtime, play/stop, live reload
+1. Code, sprite and map editors (first usable version)
+2. Sprite and map editors grow up (layers, animation, auto-tiling), plus limits and the budget meter
+3. Sound effects editor
+4. Music piano roll
+5. Code editor grows up (autocomplete, hover docs), plus export
+6. Code-free mode (event blocks that write real Lua you can peek at)
+7. The ultimate guide
+
+See [docs/DESIGN.md](docs/DESIGN.md) for the full plan and [docs/CHANGELOG.md](docs/CHANGELOG.md) for what changed.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Games you make with Kotatsu are yours.

@@ -1,0 +1,67 @@
+# Kotatsu design notes
+
+The living plan. Update it whenever a decision is made, so any contributor (or a fresh AI session) can pick up
+exactly where things left off.
+
+## Vision
+
+A small, cozy, **all-in-one** game workshop on top of LÖVE: every area should feel like the best tool for that
+job (VS Code-like code, Aseprite-like sprites, Tiled-like maps, a beginner-friendly piano roll), all in one
+window, offline, lightweight, and 100% free (MIT).
+
+## Decisions so far
+
+| Topic | Decision |
+|---|---|
+| Engine underneath | LÖVE 11.5 (LuaJIT). Bundled into release builds, so users never install it |
+| Language | Lua 5.1 + `+=`-style compound assignment and `!=`. A preprocessor rewrites them without changing line numbers |
+| API style | PICO-8 / Picotron-like names (`btn`, `spr`, `print(s, x, y, c)`, angles in turns) so existing knowledge transfers |
+| Default screen | 480×270, per-project setting |
+| Default palette | 32 colours: 0–15 = PICO-8, 16–31 = PICO-8's extra shades |
+| Game fonts | Original 3×5 pixel font in `runtime/font.lua` |
+| Editor fonts | DejaVu Sans / Sans Mono (bundled, Bitstream Vera license) |
+| Project format | Plain folders of readable files: `project.json`, `main.lua`, `sprites.png`… (Git-friendly) |
+| Limits | Optional and per-area (e.g. PICO-8 token limit on code only). Budget meter always visible |
+| Templates | Not built in. Community-shared, plus full-loop examples in the guide |
+| Radio | Dropped |
+| License | MIT. Donations maybe later; never paywalled features |
+
+## Architecture
+
+```
+main.lua / conf.lua     app entry point, screen routing, --test / --example flags
+app/home.lua            home screen (new / open / recent / examples)
+app/workspace.lua       tabs + play/stop + status bar
+app/projects.lua        creating, loading, listing projects
+runtime/lexer.lua       lossless Lua tokenizer (used by preprocessor, highlighter, token counter)
+runtime/preprocess.lua  += / != rewriting, PICO-8-style token count
+runtime/api.lua         every function games can call (sandboxed env per run)
+runtime/player.lua      runs a project: fixed 60 fps, canvas, error capture
+runtime/input.lua       btn/btnp (keyboard + gamepad)
+runtime/palette.lua     colours
+runtime/font.lua        pixel font
+ui/                     immediate-mode UI kit + theme
+lib/json.lua            JSON
+tests/                  run with `love . --test`
+examples/               bundled example projects (copied into the user's projects when opened)
+```
+
+The runtime knows nothing about the editors, so it can later be exported on its own as a standalone game.
+
+## Milestones
+
+0. **Foundation** ✅: UI kit, home screen, project format, runtime, play/stop, live reload, friendly errors
+1. **First usable version**: in-app code editor (basic), sprite editor (basic), map editor (basic) + `map/mget/mset`
+2. **Sprites & maps grow up**: layers, animation timeline + onion skin, `.aseprite` import, auto-tiling,
+   object layers; limits toggles + budget meter
+3. **SFX editor**: pitch bars + presets (jump, coin, explosion, random)
+4. **Music**: piano roll, patterns → songs, instrument presets
+5. **Code editor grows up + export**: autocomplete, hover docs, command palette; export to Windows/Mac/Linux/Android
+6. **Code-free mode**: GB Studio-style event blocks that generate readable Lua ("Show me the code")
+7. **The ultimate guide**: Lua from zero, every area of the tool, genre recipes, game-dev craft
+
+## Testing approach
+
+- `love . --test` runs unit tests (preprocessor, JSON).
+- UI is checked by running Kotatsu under a virtual display (Xvfb), driving it with `xdotool`, and recording GIFs.
+- Sound can't be judged automatically. Sound and music need human ears.
