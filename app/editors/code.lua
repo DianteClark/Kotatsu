@@ -3,10 +3,13 @@
 -- Keys: arrows / Home / End / PgUp / PgDn move (hold Shift to select), Ctrl+A select all,
 -- Ctrl+C / X / V copy cut paste, Ctrl+Z / Y undo redo, Ctrl+D duplicate line,
 -- Ctrl+/ comment or uncomment, Tab / Shift+Tab indent, Ctrl+S save.
+-- Ctrl+F find (Enter / F3 for the next match). Autocomplete pops up as you type: Tab or Enter accepts.
+-- Hover over a Kotatsu function name to see what it does.
 
 local ui = require("ui.ui")
 local theme = require("ui.theme")
 local lexer = require("runtime.lexer")
+local DOCS = require("app.api_docs")
 
 local Code = {}
 Code.__index = Code
@@ -82,6 +85,9 @@ end
 function Code:rehighlight()
   local lines = { {} }
   local tokens = lexer.tokenize(table.concat(self.lines, "\n"))
+  local words = {}
+  for _, t in ipairs(tokens) do if t.type == "name" and #t.text > 2 then words[t.text] = true end end
+  self.words = words
   for i, t in ipairs(tokens) do
     local color = "text"
     if t.type == "keyword" then color = "kw"
@@ -199,11 +205,74 @@ function Code:move_right()
   end
 end
 
+-- autocomplete ----------------------------------------------------------------------
+local KEYWORDS = { "function", "local", "return", "then", "else", "elseif", "while", "repeat", "until", "true",
+                   "false", "and", "not", "break" }
+
+function Code:word_before_cursor()
+  return self.lines[self.cy]:sub(1, self.cx):match("[%a_][%w_]*$")
+end
+
+function Code:update_complete()
+  local prefix = self:word_before_cursor()
+  self.complete = nil
+  if not prefix or #prefix < 2 then return end
+  local seen, list = {}, {}
+  local function consider(w, kind)
+    if not seen[w] and w ~= prefix and w:sub(1, #prefix) == prefix then
+      seen[w] = true
+      list[#list + 1] = { word = w, kind = kind }
+    end
+  end
+  for w in pairs(DOCS) do consider(w, "kotatsu") end
+  for _, w in ipairs(KEYWORDS) do consider(w, "lua") end
+  for w in pairs(self.words or {}) do consider(w, "yours") end
+  if #list == 0 then return end
+  table.sort(list, function(a, b)
+    if (a.kind == "kotatsu") ~= (b.kind == "kotatsu") then return a.kind == "kotatsu" end
+    return a.word < b.word
+  end)
+  while #list > 8 do table.remove(list) end
+  self.complete = { prefix = prefix, list = list, sel = 1 }
+end
+
+function Code:accept_complete()
+  local c = self.complete
+  if not c then return end
+  local word = c.list[c.sel].word
+  self:push_undo("complete")
+  local line = self.lines[self.cy]
+  self.lines[self.cy] = line:sub(1, self.cx - #c.prefix) .. word .. line:sub(self.cx + 1)
+  self.cx = self.cx - #c.prefix + #word
+  self.complete = nil
+  self:changed()
+end
+
+-- find ------------------------------------------------------------------------------
+function Code:find_next(from_start)
+  local q = self.find and self.find.text or ""
+  if q == "" then return end
+  local ql = q:lower()
+  local sy, sx = self.cy, (from_start and 0 or self.cx)
+  for k = 0, #self.lines do
+    local y = (sy - 1 + k) % #self.lines + 1
+    local start = (k == 0) and sx + 1 or 1
+    local a, b = self.lines[y]:lower():find(ql, start, true)
+    if a then
+      self.ay, self.ax, self.cy, self.cx = y, a - 1, y, b
+      self.center_on_cursor = true
+      return true
+    end
+  end
+  self.find.missing = true
+end
+
 -- keyboard ------------------------------------------------------------------------
 function Code:textinput(t)
   self:push_undo("type")
   self:insert(t)
   self:changed()
+  if t:match("^[%w_]$") then self:update_complete() else self.complete = nil end
 end
 
 local OPENERS = { "then%s*$", "do%s*$", "else%s*$", "function[^%)]*%)%s*$", "{%s*$", "repeat%s*$" }
@@ -211,6 +280,23 @@ local OPENERS = { "then%s*$", "do%s*$", "else%s*$", "function[^%)]*%)%s*$", "{%s
 function Code:keypressed(key)
   local ctrl = ui.ctrl()
   local shift = ui.shift()
+  -- autocomplete popup gets first go at the keys
+  if self.complete then
+    if key == "down" then self.complete.sel = self.complete.sel % #self.complete.list + 1; return end
+    if key == "up" then self.complete.sel = (self.complete.sel - 2) % #self.complete.list + 1; return end
+    if key == "tab" or key == "return" or key == "kpenter" then self:accept_complete(); return end
+    if key == "escape" then self.complete = nil; return end
+    if key ~= "backspace" then self.complete = nil end
+  end
+  if ctrl and key == "f" then
+    self.find = self.find or { text = "" }
+    local sel = self:selected_text()
+    if sel ~= "" and not sel:find("\n") then self.find.text = sel end
+    ui.focus = self.find
+    return
+  end
+  if key == "f3" or (ctrl and key == "g") then self:find_next(); return end
+  if key == "escape" and self.find then self.find = nil; return end
   local moving = { left = 1, right = 1, up = 1, down = 1, home = 1, ["end"] = 1, pageup = 1, pagedown = 1 }
 
   if moving[key] then
@@ -286,6 +372,7 @@ function Code:keypressed(key)
 
   if key == "backspace" then
     self:push_undo("delete")
+    local had_popup = self.complete ~= nil
     if not self:delete_selection() then
       local line = self.lines[self.cy]
       local before = line:sub(1, self.cx)
@@ -304,6 +391,7 @@ function Code:keypressed(key)
       end
     end
     self:changed()
+    if had_popup then self:update_complete() end
   elseif key == "delete" then
     self:push_undo("delete")
     if not self:delete_selection() then
@@ -528,13 +616,81 @@ function Code:draw(x, y, w, h, err_line)
     ui.text(tostring(i), x, ly, (i == err_line and "bad") or (i == self.cy and "dim") or "faint",
             font, "right", GUTTER - 18)
   end
+  -- find bar
+  if self.find then
+    local fw = 360
+    local fx, fy = x + w - fw - 16, y + 8
+    ui.rect("panel2", fx, fy, fw, 40, 8)
+    ui.textbox(self.find, fx + 8, fy + 6, 230, 28, "find…")
+    if self.find.committed then
+      self.find.committed = false
+      self.find.missing = false
+      self:find_next()
+      ui.focus = self.find
+    end
+    if ui.button("Next", fx + 246, fy + 6, 52, 28, { font = theme.font("sans", 12) }) then self:find_next() end
+    if ui.button("x", fx + 304, fy + 6, 44, 28, { font = theme.font("sans", 12) }) then self.find = nil; ui.focus = nil end
+    if self.find and self.find.missing then ui.text("not found", fx + 8, fy + 42, "bad", theme.font("sans", 12)) end
+  end
+
+  -- hover help for Kotatsu functions
+  if ui.inside(tx, y, w - GUTTER, h) and not ui.down and not self.complete then
+    local col, row = self:pos_from_mouse(tx, top, font)
+    local line = self.lines[row] or ""
+    local s0 = col
+    while s0 > 0 and line:sub(s0, s0):match("[%w_]") do s0 = s0 - 1 end
+    local word = line:sub(s0 + 1):match("^[%a_][%w_]*")
+    local doc = word and DOCS[word]
+    if doc then
+      if self.hover_word ~= word .. row then self.hover_word, self.hover_t = word .. row, love.timer.getTime() end
+      if love.timer.getTime() - self.hover_t > 0.35 then
+        self:draw_tip(doc, ui.mx + 12, ui.my + 18, x + w)
+      end
+    else
+      self.hover_word = nil
+    end
+  end
+
   -- cursor
   if (love.timer.getTime() * 2) % 2 < 1.3 then
     local cy_px = top + (self.cy - 1) * LINE_H - self.scroll_y
     local cx_px = tx - self.scroll_x + font:getWidth(self.lines[self.cy]:sub(1, self.cx))
     if cx_px >= tx - 1 then ui.rect("accent", cx_px, cy_px - 1, 2, LINE_H - 2) end
   end
+
+  -- autocomplete popup
+  if self.complete then
+    local c = self.complete
+    local px = tx - self.scroll_x + font:getWidth(self.lines[self.cy]:sub(1, self.cx - #c.prefix))
+    local py = top + self.cy * LINE_H - self.scroll_y + 2
+    local pw = 220
+    local ph = #c.list * 24 + 8
+    if py + ph > y + h then py = py - ph - LINE_H - 4 end
+    ui.rect("panel2", px, py, pw, ph, 8)
+    ui.border("line", px, py, pw, ph, 8)
+    for i, item in ipairs(c.list) do
+      local iy = py + 4 + (i - 1) * 24
+      if i == c.sel then ui.rect(theme.hex("ff9e5e", 0.25), px + 4, iy, pw - 8, 24, 5) end
+      ui.text(item.word, px + 12, iy + 3, item.kind == "kotatsu" and "fn" or (item.kind == "lua" and "kw" or "text"), font)
+      ui.text(item.kind, px + pw - 70, iy + 5, "faint", theme.font("sans", 11), "right", 60)
+    end
+    local doc = DOCS[c.list[c.sel].word]
+    if doc then self:draw_tip(doc, px + pw + 6, py, x + w) end
+  end
   love.graphics.setScissor()
+end
+
+function Code:draw_tip(doc, tx, ty, right)
+  local f1, f2 = theme.font("mono", 13), theme.font("sans", 13)
+  local tw = math.max(f1:getWidth(doc[1]), math.min(380, f2:getWidth(doc[2]))) + 24
+  tw = math.min(tw, 420)
+  local _, wrapped = f2:getWrap(doc[2], tw - 24)
+  local th = 30 + #wrapped * f2:getHeight() + 10
+  if tx + tw > right - 8 then tx = right - tw - 8 end
+  ui.rect(theme.hex("16131a"), tx, ty, tw, th, 8)
+  ui.border("accent", tx, ty, tw, th, 8)
+  ui.text(doc[1], tx + 12, ty + 8, "fn", f1)
+  ui.text(doc[2], tx + 12, ty + 30, "text", f2, "left", tw - 24)
 end
 
 return Code

@@ -33,6 +33,7 @@ window, offline, lightweight, and 100% free (MIT).
 | Auto-tiling | 4-bit neighbour mask (N1 E2 S4 W8) over 16 consecutive tiles; terrains listed in map.json |
 | Objects | map.json `objects`: { x, y (pixels, tile-snapped), type }. `objects()` returns copies |
 | Limits | Only the code token limit for now (per project). Other areas stay unlimited, as the owner asked |
+| Export | `.love` zip: runtime/ + lib/json + game/ + a small boot main.lua/conf.lua. Fusing documented in docs/EXPORT.md |
 | Music | music.json: bpm, patterns {s, p, l, i}, song order. Rendered to one looping buffer when `music()` is called |
 | Sound | Synthesized at runtime from note data (22050 Hz mono). sfx.json stores 64 slots × 32 notes {pitch, wave, volume, effect}, speed in 1/120 s like PICO-8. Sound quality needs human ears to judge |
 | License | MIT. Donations maybe later; never paywalled features |
@@ -72,7 +73,9 @@ The runtime knows nothing about the editors, so it can later be exported on its 
    `.aseprite` import, since both need a richer sprite file format than one PNG.
 3. **SFX editor** ✅: pitch bars, volume, 6 waves, 5 effects, presets, built-in synth (runtime/audio.lua)
 4. **Music** ✅: piano roll, 16 patterns × 32 steps, song order, 7 instruments (runtime/music.lua)
-5. **Code editor grows up + export**: autocomplete, hover docs, command palette; export to Windows/Mac/Linux/Android
+5. **Code editor grows up + export** ✅: autocomplete, hover help, find; `.love` export (runtime only).
+   *Later:* command palette, multi-cursor, one-click standalone apps (needs LÖVE binaries in release builds),
+   Android export.
 6. **Code-free mode**: GB Studio-style event blocks that generate readable Lua ("Show me the code")
 7. **The ultimate guide**: Lua from zero, every area of the tool, genre recipes, game-dev craft
 

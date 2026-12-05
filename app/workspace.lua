@@ -13,6 +13,7 @@ local SpriteEditor = require("app.editors.sprite")
 local MapEditor = require("app.editors.map")
 local SfxEditor = require("app.editors.sfx")
 local MusicEditor = require("app.editors.music")
+local export = require("app.export")
 
 local Workspace = {}
 Workspace.__index = Workspace
@@ -257,7 +258,7 @@ local function bar(x, y, w, frac, over)
 end
 
 function Workspace:draw_settings(W, H)
-  local cw, ch = 560, 470
+  local cw, ch = 560, 540
   local x, y = math.floor((W - cw) / 2), math.floor((H - ch) / 2)
   ui.rect(theme.hex("000000", 0.45), 0, 0, W, H)
   ui.rect("panel", x, y, cw, ch, 14)
@@ -312,6 +313,25 @@ function Workspace:draw_settings(W, H)
   ui.text(("Project files on disk: %.1f KB"):format(b.bytes / 1024), x + 24, sy, "text", f)
   ui.text(("Screen %dx%d  ·  sprites %dx%d  ·  saved in %s"):format(d.width, d.height, d.sprite_size, d.sprite_size,
           self.project.dir), x + 24, sy + 24, "faint", theme.font("sans", 12))
+
+  -- export
+  local ey = sy + 54
+  ui.text("Share your game", x + 24, ey, "accent2", fb)
+  if ui.button("Export .love file", x + 24, ey + 26, 170, 32, { style = "accent" }) then
+    self:save_all(true)
+    local ok, path, size = pcall(export.love_file, self.project)
+    if ok then
+      self.exported = ("Saved %s (%.0f KB). Runs anywhere LÖVE 11.5 is installed."):format(path, size / 1024)
+    else
+      self.exported = "Export failed: " .. tostring(path)
+    end
+  end
+  if ui.button("Open exports folder", x + 206, ey + 26, 170, 32) then
+    love.filesystem.createDirectory("exports")
+    projects.open_in_os(love.filesystem.getSaveDirectory() .. "/exports")
+  end
+  ui.text(self.exported or "Makes a .love file with your game and the Kotatsu runtime (no editors).",
+          x + 24, ey + 66, self.exported and "good" or "faint", theme.font("sans", 12), "left", cw - 48)
 end
 
 function Workspace:draw()

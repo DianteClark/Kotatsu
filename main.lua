@@ -23,7 +23,7 @@ end
 
 local function run_tests()
   local total_fail = 0
-  for _, file in ipairs({ "tests/test_preprocess.lua", "tests/test_json.lua", "tests/test_audio.lua" }) do
+  for _, file in ipairs({ "tests/test_preprocess.lua", "tests/test_json.lua", "tests/test_audio.lua", "tests/test_zip.lua" }) do
     local passed, failed = love.filesystem.load(file)()
     print(("%-24s %d passed, %d failed"):format(file, passed, failed))
     total_fail = total_fail + failed

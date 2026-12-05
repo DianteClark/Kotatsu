@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0: Milestone 5 (code editor grows up, and export)
+
+- **Autocomplete:** suggestions pop up as you type (Kotatsu functions first, then Lua words, then names from
+  your own code). Up/Down to choose, Tab or Enter to accept, Esc to close. Shows what the function does.
+- **Hover help:** rest the mouse on a Kotatsu function name to see how to call it and what it does.
+- **Find:** Ctrl+F (uses your selection if any), Enter or F3 / Ctrl+G for the next match.
+- **Export:** Settings → *Export .love file* packs your game with the Kotatsu runtime (no editors). It runs
+  anywhere LÖVE 11.5 is installed, with F11 fullscreen. See docs/EXPORT.md for standalone apps.
+- New `lib/zip.lua` (tiny ZIP writer) and `app/api_docs.lua` (help text for every function).
+
 ## 0.5.0: Milestone 4 (music)
 
 - **Music editor** (Music tab): a piano roll with 16 patterns of 32 steps. Click to add a note, drag right to
