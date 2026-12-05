@@ -104,6 +104,7 @@ function Map:state()
 end
 
 function Map:push_undo()
+  self.version = (self.version or 0) + 1      -- (a game running beside the editors watches this)
   self.undo[#self.undo + 1] = self:state()
   if #self.undo > 60 then table.remove(self.undo, 1) end
   self.redo = {}
@@ -120,6 +121,7 @@ end
 function Map:restore(from, to)
   local s = table.remove(from)
   if not s then return end
+  self.version = (self.version or 0) + 1
   to[#to + 1] = s.full and self:full_state() or self:state()
   if s.full then
     self.map.width, self.map.height, self.map.layers = s.width, s.height, s.layers
@@ -155,6 +157,7 @@ function Map:resize(nw, nh)
   end
   self.map.objects = keep
   self.map.width, self.map.height = nw, nh
+  self.version = (self.version or 0) + 1
   self.dirty = true
 end
 

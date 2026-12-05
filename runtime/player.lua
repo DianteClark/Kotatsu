@@ -71,6 +71,10 @@ function Player.new(project)
 
   self.pal_shader = love.graphics.newShader(PAL_SHADER)
   self.env = api.new(self)
+  -- remember Kotatsu's own names, so the variable list only shows the game's own variables
+  self.builtin = {}
+  for k in pairs(self.env) do self.builtin[k] = true end
+  self.cpu = 0
   self.scripts = {}        -- every script that has been loaded, so errors can name the right file
   self.including = {}      -- scripts being loaded right now (to catch a script including itself)
   local fn = self:load_script("main.lua")
@@ -155,17 +159,136 @@ function Player:call(f, ...)
   return true
 end
 
+-- one game frame (60 of these a second)
+function Player:tick()
+  local t0 = love.timer.getTime()
+  self.input:update(self.focused)
+  self.frame = self.frame + 1
+  local update = self.env._update60 or self.env._update
+  if update and not self:call(update) then return false end
+  self.dirty = true
+  self.update_time = love.timer.getTime() - t0
+  return true
+end
+
 function Player:update(dt)
   if self.error then return end
+  if self.paused then self.acc = 0; return end
   self.acc = math.min(self.acc + dt, 0.25)
   while self.acc >= STEP do
     self.acc = self.acc - STEP
-    self.input:update(self.focused)
-    self.frame = self.frame + 1
-    local update = self.env._update60 or self.env._update
-    if update and not self:call(update) then return end
-    self.dirty = true
+    if not self:tick() then return end
   end
+end
+
+-- pause / step one frame at a time (for finding bugs)
+function Player:set_paused(on) self.paused = on; self.acc = 0 end
+function Player:step()
+  if self.error then return end
+  self.paused = true
+  self:tick()
+end
+
+-- run the scripts again without restarting: functions change, variables keep their values.
+-- (so you can tweak code while the game keeps going)
+function Player:reload_code()
+  if self.error then return false end
+  local fn = self:load_script("main.lua")
+  if not fn then return false end
+  local saved_init = self.env._init
+  local ok = self:call(fn)
+  self.env._init = saved_init or self.env._init
+  return ok
+end
+
+-- the game's own variables (not functions, not Kotatsu's), as { name, text } sorted by name
+local function show(v, depth)
+  local t = type(v)
+  if t == "number" then
+    if v == math.floor(v) then return tostring(v) end
+    return ("%.2f"):format(v)
+  elseif t == "string" then
+    return #v > 30 and ('"' .. v:sub(1, 28) .. '…"') or ('"' .. v .. '"')
+  elseif t == "table" then
+    if depth > 0 then return "{…}" end
+    local n, parts = 0, {}
+    for _ in pairs(v) do n = n + 1 end
+    if #v > 0 and #v == n then return ("{%d item%s}"):format(n, n == 1 and "" or "s") end
+    local keys = {}
+    for k in pairs(v) do if type(k) == "string" then keys[#keys + 1] = k end end
+    table.sort(keys)
+    for i, k in ipairs(keys) do
+      if i > 4 then parts[#parts + 1] = "…"; break end
+      if type(v[k]) ~= "function" then parts[#parts + 1] = k .. "=" .. show(v[k], depth + 1) end
+    end
+    return "{" .. table.concat(parts, ", ") .. "}"
+  end
+  return tostring(v)
+end
+
+function Player:variables()
+  local out = {}
+  for k, v in pairs(self.env) do
+    if type(k) == "string" and not self.builtin[k] and type(v) ~= "function" then
+      out[#out + 1] = { name = k, text = show(v, 0) }
+    end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+
+-- the screen as palette colour numbers (one byte per pixel), for recording GIFs
+function Player:capture_indices()
+  local ffi = require("ffi")
+  local palette = require("runtime.palette")
+  if not self.lut then
+    self.lut = {}
+    self.pal255 = {}
+    for i = 0, palette.size - 1 do
+      local c = palette.rgb[i]
+      local r, g, b = math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)
+      self.pal255[i + 1] = { r, g, b }
+      self.lut[r * 65536 + g * 256 + b] = i
+    end
+  end
+  local data = self.canvas:newImageData()
+  local n = self.W * self.H
+  local src = ffi.cast("uint8_t*", data:getFFIPointer())
+  local dst = ffi.new("uint8_t[?]", n)
+  local lut, pal = self.lut, self.pal255
+  for i = 0, n - 1 do
+    local r, g, b = src[i * 4], src[i * 4 + 1], src[i * 4 + 2]
+    local key = r * 65536 + g * 256 + b
+    local idx = lut[key]
+    if not idx then
+      -- a colour that isn't in the palette (blending): use the nearest one
+      local best, bd = 0, math.huge
+      for j, c in ipairs(pal) do
+        local d = (c[1] - r) ^ 2 + (c[2] - g) ^ 2 + (c[3] - b) ^ 2
+        if d < bd then best, bd = j - 1, d end
+      end
+      lut[key] = best
+      idx = best
+    end
+    dst[i] = idx
+  end
+  data:release()
+  return ffi.string(dst, n), self.pal255
+end
+
+-- save the screen as a .png (each game pixel becomes scale x scale)
+function Player:screenshot(path, scale)
+  scale = scale or 3
+  local big = love.graphics.newCanvas(self.W * scale, self.H * scale)
+  love.graphics.push("all")
+  love.graphics.setCanvas(big)
+  love.graphics.origin()
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(self.canvas, 0, 0, 0, scale, scale)
+  love.graphics.pop()
+  local data = big:newImageData()
+  data:encode("png", path)
+  big:release()
 end
 
 -- draw the game into its own screen
@@ -174,6 +297,7 @@ function Player:render()
   self.dirty = false
   local draw = self.env._draw
   if not draw then return end
+  local t0 = love.timer.getTime()
   love.graphics.push("all")
   love.graphics.setCanvas(self.canvas)
   love.graphics.origin()
@@ -182,6 +306,9 @@ function Player:render()
   love.graphics.setPointSize(1)
   self:call(draw)
   love.graphics.pop()
+  -- how busy is the game? (share of one 1/60 s frame spent updating and drawing, smoothed)
+  local used = ((self.update_time or 0) + love.timer.getTime() - t0) / STEP
+  self.cpu = self.cpu * 0.9 + used * 0.1
 end
 
 -- show the game screen inside a rectangle of the editor, scaled up in whole steps

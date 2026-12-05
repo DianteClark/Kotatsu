@@ -305,6 +305,16 @@ A piano roll: click to add notes (drag right for longer), click again to remove.
 (1–7). Add patterns to the **Song** row in order. Space plays a pattern, Shift+Space the song.
 In code: `music(0)` starts the song, `music(-1)` stops.
 
+## 16½. Playing and testing
+
+- **F5** plays your game. **◧** (or **Shift+F5**) plays it *beside* the editors: change a sprite or a tile
+  and the running game changes too. Press **Ctrl+S** and your new code drops into the game without
+  restarting (a great way to tune jump height!). Click the game to play it; click the editors to type.
+- **F7** pauses, **F8** moves one frame at a time. Turn on **Variables** to watch your numbers change:
+  the best way to understand a bug is to *see* it.
+- **F6** saves a screenshot and **F9** records a GIF (up to 15 seconds) to share.
+- **speed** in the corner shows how hard the game works. Under 100% means it runs at full speed.
+
 ## 17. Events (code-free) and Settings
 
 **Events:** make a game from WHEN → DO rules (Chapter 32). **Show me the code** opens the Lua it writes,

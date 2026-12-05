@@ -322,7 +322,12 @@ function Workspace:commands()
     key(self.tab, "Redo", "Ctrl+Y", "y", { "lctrl" })
   end
   -- everywhere
-  add("Play game", "F5", function(ws) ws:play() end)
+  add("Play game", "F5", function(ws) ws:play("full") end)
+  add("Play beside the editors", "Shift+F5", function(ws) ws:play("beside") end)
+  add("Open captures folder (screenshots, GIFs)", "", function(ws)
+    love.filesystem.createDirectory("recordings"); love.filesystem.createDirectory("screenshots")
+    projects.open_in_os(love.filesystem.getSaveDirectory() .. "/" .. (ws.last_capture and ws.last_capture:match("^[^/]+") or "recordings"))
+  end)
   add("Save everything", "Ctrl+S", function(ws) ws:save_all() end)
   for i, t in ipairs(TABS) do
     add("Go to " .. t.label, "Ctrl+" .. i, function(ws) ws:set_tab(t.id) end)
@@ -443,6 +448,95 @@ function Workspace:save_all(quiet)
   any = self.music:save() or any
   any = self.events:save() or any
   if any and not quiet then self:say("Saved") end
+  if any and self.player and self.play_mode == "beside" and not quiet then
+    if self.player:reload_code() then self:say("Saved, and your running game picked up the new code") end
+  end
+end
+
+-- keep a game that's running beside the editors up to date with what you change
+function Workspace:live_sync(dt)
+  local p = self.player
+  self.sync_t = (self.sync_t or 0) + dt
+  if self.sync_t < 0.2 then return end
+  self.sync_t = 0
+  -- sprites: copy the editor's pixels into the game's sheet (cheap), flags and animations too
+  if p.sheet:getWidth() == self.sprites.data:getWidth() and p.sheet:getHeight() == self.sprites.data:getHeight() then
+    p.sheet:replacePixels(self.sprites.data)
+  end
+  p.flags, p.anims = self.sprites.flags, self.sprites.anims
+  -- map: a fresh copy whenever it changes (the game may change its own copy with mset)
+  local m = self.map
+  if m.version ~= self.map_version or (self.tab == "map" and ui.down) then
+    self.map_version = m.version
+    local copy = { width = m.map.width, height = m.map.height, layers = {}, objects = m.map.objects, terrains = m.map.terrains }
+    for i, l in ipairs(m.map.layers) do
+      local t = {}
+      for k = 1, #l.tiles do t[k] = l.tiles[k] end
+      copy.layers[i] = { name = l.name, tiles = t }
+    end
+    p.map = copy
+  end
+end
+
+-- recording a GIF of the game: every 3rd frame (20 a second), up to 15 seconds, saved in recordings/
+function Workspace:start_recording()
+  if not self.player then return end
+  self.recording = { frames = {}, last = self.player.frame }
+  self:say("Recording a GIF... (F9 or the button again to stop)")
+end
+
+function Workspace:stop_recording()
+  local r = self.recording
+  self.recording = nil
+  if not r or #r.frames == 0 then return end
+  love.filesystem.createDirectory("recordings")
+  local name = ("recordings/%s-%s.gif"):format(self.project.id, os.date("%Y%m%d-%H%M%S"))
+  local frames_in, results = love.thread.newChannel(), love.thread.newChannel()
+  local th = love.thread.newThread([[
+    local frames_in, results, w, h, pal = ...
+    require("love.filesystem")
+    local gif = require("lib.gif")
+    local frames = {}
+    while true do
+      local f = frames_in:demand()
+      if f == "END" then break end
+      frames[#frames + 1] = f
+    end
+    local data = gif.encode(frames, w, h, pal, 5, 2, function(p) results:push(p) end)
+    results:push({ done = true, data = data })
+  ]])
+  th:start(frames_in, results, self.player and self.player.W or r.w, self.player and self.player.H or r.h, r.pal)
+  for _, f in ipairs(r.frames) do frames_in:push(f) end
+  frames_in:push("END")
+  self.gif_job = { thread = th, results = results, name = name, progress = 0 }
+end
+
+function Workspace:update_gif_job()
+  local j = self.gif_job
+  if not j then return end
+  while true do
+    local msg = j.results:pop()
+    if msg == nil then break end
+    if type(msg) == "number" then j.progress = msg
+    elseif type(msg) == "table" and msg.done then
+      love.filesystem.write(j.name, msg.data)
+      self.gif_job = nil
+      self.last_capture = j.name
+      self:say(("GIF saved: %s (%d KB). \"Open captures folder\" in the command palette."):format(j.name, #msg.data / 1024))
+      return
+    end
+  end
+  local err = j.thread:getError()
+  if err then self.gif_job = nil; self:say("Couldn't make the GIF: " .. err) end
+end
+
+function Workspace:screenshot()
+  if not self.player then return end
+  love.filesystem.createDirectory("screenshots")
+  local name = ("screenshots/%s-%s.png"):format(self.project.id, os.date("%Y%m%d-%H%M%S"))
+  self.player:screenshot(name, 3)
+  self.last_capture = name
+  self:say("Screenshot saved: " .. name)
 end
 
 function Workspace:set_tab(id)
@@ -451,7 +545,7 @@ function Workspace:set_tab(id)
   if self.tab == "events" and id ~= "events" then self.events:save() end
   if self.tab == "sprites" and id == "map" then self.map:reload_sheet(self.sprites.data) end
   self.tab = id
-  self:stop()
+  if self.play_mode ~= "beside" then self:stop() end
 end
 
 -- play / stop ----------------------------------------------------------------------
@@ -495,17 +589,25 @@ function Workspace:over_limit()
   end
 end
 
-function Workspace:play()
+-- mode: "full" (the game fills the workspace) or "beside" (the game runs next to the editors, and picks
+-- up changes to your code, sprites and map while it keeps running)
+function Workspace:play(mode)
   self.settings = false
   self.music:stop()
   local over = self:over_limit()
   if over then self:say(over); return end
   self:save_all(true)
+  if self.recording then self:stop_recording() end
   self.player = Player.new(self.project)
   self.player.focused = true
+  self.play_mode = mode or self.play_mode or "full"
+  if self.play_mode ~= "beside" then self.play_mode = "full" end
+  self.sync_t, self.map_version = 0, self.map.version
+  self.show_vars = self.show_vars or false
 end
 
 function Workspace:stop()
+  if self.recording then self:stop_recording() end
   if self.player then self.player:stop_audio() end
   self.player = nil
 end
@@ -523,7 +625,10 @@ function Workspace:update(dt)
       local r = ed:check_external()
       if r == "reloaded" then
         self.token_cache[path] = nil
-        if self.player then self:play(); self:say(path .. " changed: restarted") else self:say(path .. " reloaded") end
+        if self.player and self.play_mode == "beside" then
+          self.player:reload_code(); self:say(path .. " changed: reloaded into the running game")
+        elseif self.player then self:play(); self:say(path .. " changed: restarted")
+        else self:say(path .. " reloaded") end
       elseif r == "conflict" then
         self:say(path .. " changed on disk, but you have unsaved edits here (Ctrl+S keeps yours)")
       end
@@ -534,9 +639,23 @@ function Workspace:update(dt)
   if self.code.dirty then self:count_tokens() end
   if self.player then
     self.player:update(dt)
-  elseif self.tab == "map" then
+    if self.play_mode == "beside" then self:live_sync(dt) end
+    -- a GIF frame every 3 game frames
+    local r = self.recording
+    if r and self.player.frame - r.last >= 3 then
+      r.last = self.player.frame
+      self.player:render()
+      local f, pal = self.player:capture_indices()
+      r.frames[#r.frames + 1], r.pal, r.w, r.h = f, pal, self.player.W, self.player.H
+      if #r.frames >= 300 then self:stop_recording() end
+    end
+  end
+  self:update_gif_job()
+  -- the map's arrow keys move the map view, but not while the game has the keyboard
+  local game_has_keys = self.player and (self.play_mode ~= "beside" or self.player.focused)
+  if self.tab == "map" and not game_has_keys then
     self.map:update(dt)
-  elseif self.tab == "sprites" and self.project.data.art_links then
+  elseif self.tab == "sprites" and not self.player and self.project.data.art_links then
     self.art_t = (self.art_t or 0) + dt
     if self.art_t > 1 then self.art_t = 0; self:check_art_links() end
   end
@@ -567,12 +686,17 @@ function Workspace:draw_topbar(W)
   end
 
   for i, t in ipairs(TABS) do
-    if ui.button(t.label, tx + (i - 1) * tw, 0, tw, TOP, { style = "tab", active = self.tab == t.id and not self.player,
+    if ui.button(t.label, tx + (i - 1) * tw, 0, tw, TOP, { style = "tab",
+        active = self.tab == t.id and (not self.player or self.play_mode == "beside"),
         tip = t.label .. " (Ctrl+" .. i .. ")" }) then
       self:set_tab(t.id)
     end
   end
 
+  if not self.player and ui.button("◧", W - 254, 8, 32, 32, { style = "ghost",
+      tip = "Play beside the editors (Shift+F5): change code, sprites and the map while the game runs" }) then
+    self:play("beside")
+  end
   if ui.button("Settings", W - 220, 8, 100, 32, { style = self.settings and "accent" or "ghost",
       tip = "Code limit, budget meter and exporting your game" }) then
     self.settings = not self.settings
@@ -581,7 +705,7 @@ function Workspace:draw_topbar(W)
   if self.player then
     if ui.button("Stop", W - 110, 8, 100, 32) then self:stop() end
   else
-    if ui.button("Play", W - 110, 8, 100, 32, { style = "accent", tip = "Save and run your game (F5). Esc stops it." }) then self:play() end
+    if ui.button("Play", W - 110, 8, 100, 32, { style = "accent", tip = "Save and run your game (F5). Esc stops it." }) then self:play("full") end
   end
 end
 
@@ -596,12 +720,84 @@ function Workspace:draw_coming(id, x, y, w, h)
   ui.text(info[3], cx + 30, cy + 110, "dim", theme.font("sans", 15), "center", cw - 60)
 end
 
+-- the buttons above the game: pause, step, screenshot, record, variables, and how busy the game is
+function Workspace:draw_play_toolbar(x, y, w)
+  local p = self.player
+  local f = theme.font("sans", 12)
+  ui.rect("panel", x, y, w, 34)
+  ui.rect("line", x, y + 33, w, 1)
+  local bx = x + 8
+  local function btn(label, tip, active, bw)
+    bw = bw or (f:getWidth(label) + 20)
+    local hit = ui.button(label, bx, y + 4, bw, 26, { font = f, tip = tip, style = active and "accent" or "normal" })
+    bx = bx + bw + 6
+    return hit
+  end
+  if btn(p.paused and "▶ Resume" or "❚❚ Pause", "Pause or resume the game (F7)", p.paused) then p:set_paused(not p.paused) end
+  if btn("Step", "Run exactly one frame, then pause again (F8)") then p:step() end
+  if btn("Screenshot", "Save a picture of the game (F6)") then self:screenshot() end
+  local rec_label = self.recording and ("● Stop (" .. math.floor(#self.recording.frames / 20) .. "s)") or
+    (self.gif_job and ("Making GIF " .. math.floor(self.gif_job.progress * 100) .. "%") or "● Record GIF")
+  if btn(rec_label, "Record the game as an animated GIF, up to 15 seconds (F9)", self.recording ~= nil) and not self.gif_job then
+    if self.recording then self:stop_recording() else self:start_recording() end
+  end
+  if btn("Variables", "Show your game's variables, changing live", self.show_vars) then self.show_vars = not self.show_vars end
+  -- how much of each frame the game uses (100% = it can't keep up)
+  local pct = math.floor(p.cpu * 100 + 0.5)
+  local col = pct > 90 and "bad" or (pct > 60 and "accent" or "good")
+  local meter = ("speed %d%%"):format(pct)
+  if bx + f:getWidth(meter) + 90 < x + w then
+    ui.text(meter, x + w - 86, y + 10, col, f)
+    ui.tip("How much of each frame your game uses. Under 100% means it runs at full speed.", x + w - 90, y, 90, 34)
+  end
+end
+
+-- the game's variables, live
+function Workspace:draw_variables(x, y, w, h)
+  ui.rect("panel", x, y, w, h)
+  ui.rect("line", x, y, 1, h)
+  local f, fm = theme.font("bold", 12), theme.font("mono", 12)
+  ui.text("Variables", x + 12, y + 8, "accent2", f)
+  local vars = self.player:variables()
+  if #vars == 0 then ui.text("none yet", x + 12, y + 30, "faint", fm) end
+  local ry = y + 30
+  for _, v in ipairs(vars) do
+    if ry > y + h - 18 then ui.text(("…and %d more"):format(#vars - _ + 1), x + 12, ry, "faint", fm); break end
+    ui.text(theme.fit(v.name, fm, w * 0.4), x + 12, ry, "fn", fm)
+    ui.text(theme.fit(v.text, fm, w * 0.6 - 24), x + 12 + w * 0.4, ry, "text", fm)
+    ry = ry + 17
+  end
+end
+
 function Workspace:draw_game(x, y, w, h)
   ui.rect("deep", x, y, w, h)
   local p = self.player
+  local beside = self.play_mode == "beside"
+  self:draw_play_toolbar(x, y, w)
+  y, h = y + 34, h - 34
+  if self.show_vars then
+    if beside then
+      local vh = math.floor(h * 0.4)
+      self:draw_variables(x, y + h - vh, w, vh)
+      h = h - vh
+    else
+      self:draw_variables(x + w - 300, y, 300, h)
+      w = w - 300
+    end
+  end
+  -- (beside the editors: click the game to give it the keyboard; click the editors to take it back)
+  if beside and ui.pressed then p.focused = ui.inside(x, y, w, h) end
   p:render()
-  p:present(x + 16, y + 16, w - 32, h - 32)
-  ui.text("F5 restart  ·  Esc stop", x + 16, y + h - 26, "faint", theme.font("sans", 12))
+  p:present(x + 12, y + 12, w - 24, h - 40)
+  if beside then
+    ui.border(p.focused and "accent" or "line", x + 4, y + 4, w - 8, h - 30, 6)
+    local hint = p.focused and "the game has the keyboard  ·  click the editors to take it back  ·  Ctrl+S reloads your code"
+      or "click the game to play  ·  changes to sprites and the map show up live"
+    ui.text(theme.fit(hint, theme.font("sans", 12), w - 24), x + 12, y + h - 22, p.focused and "accent2" or "faint", theme.font("sans", 12))
+  else
+    ui.text("F5 restart  ·  Esc stop  ·  F7 pause  ·  F8 step  ·  F6 screenshot  ·  F9 record", x + 16, y + h - 22, "faint",
+            theme.font("sans", 12))
+  end
   if p.error then
     self.last_error = { file = p.error.file or "main.lua", line = p.error.line }
     local cw, ch = math.min(640, w - 40), 190
@@ -747,9 +943,29 @@ function Workspace:draw()
   ui.disabled = (self.settings or self.palette.open) and true or false
   ui.rect("bg", 0, 0, W, H)
   local x, y, w, h = 0, TOP, W, H - TOP - STATUS
-  if self.player then
+  if self.player and self.play_mode ~= "beside" then
     self:draw_game(x, y, w, h)
-  elseif self.tab == "code" then
+  else
+    if self.player then
+      -- the game sits on the right; the editors get the rest
+      self.game_w = self.game_w or { w = math.floor(w * 0.42) }
+      self.game_w.w = math.max(320, math.min(self.game_w.w, w - 520))
+      local gw = self.game_w.w
+      self:draw_game(x + w - gw, y, gw, h)
+      ui.resize_edge(self.game_w, x + w - gw, y, h, "left", 320, w - 520)
+      w = w - gw
+    end
+    self:draw_editors(x, y, w, h)
+  end
+  self:draw_status(W, H)
+  self:draw_topbar(W)
+  ui.disabled = false
+  if self.settings then self:draw_settings(W, H) end
+  self.palette:draw(W, H, self)
+end
+
+function Workspace:draw_editors(x, y, w, h)
+  if self.tab == "code" then
     -- the script list on the left (Ctrl+B hides it)
     if self.show_files then
       local fw = self.files_w.w
@@ -796,18 +1012,24 @@ function Workspace:draw()
   else
     self:draw_coming(self.tab, x, y, w, h)
   end
-  self:draw_status(W, H)
-  self:draw_topbar(W)
-  ui.disabled = false
-  if self.settings then self:draw_settings(W, H) end
-  self.palette:draw(W, H, self)
 end
 
 function Workspace:keypressed(key)
   local ctrl = ui.ctrl()
-  if key == "f5" or (ctrl and key == "r") then
-    self:play()
-  elseif key == "escape" and self.player then
+  local p = self.player
+  local beside = p and self.play_mode == "beside"
+  if (key == "f5" or (ctrl and key == "r")) and ui.shift() then
+    self:play("beside")
+  elseif key == "f5" or (ctrl and key == "r") then
+    self:play(beside and "beside" or "full")
+  elseif p and key == "f6" then self:screenshot()
+  elseif p and key == "f7" then p:set_paused(not p.paused)
+  elseif p and key == "f8" then p:step()
+  elseif p and key == "f9" then
+    if self.recording then self:stop_recording() elseif not self.gif_job then self:start_recording() end
+  elseif key == "escape" and beside and p.focused then
+    p.focused = false
+  elseif key == "escape" and p and not beside then
     self:stop()
   elseif key == "escape" and self.settings then
     self.settings = false
@@ -817,7 +1039,7 @@ function Workspace:keypressed(key)
     self.show_files = not self.show_files
   elseif ctrl and tonumber(key) and TABS[tonumber(key)] then
     self:set_tab(TABS[tonumber(key)].id)
-  elseif not self.player then
+  elseif not p or (beside and not p.focused) then
     if self.tab == "code" then self.last_error = nil end
     local ed = self:editor()
     if ed and ed.keypressed then ed:keypressed(key) end
@@ -825,7 +1047,7 @@ function Workspace:keypressed(key)
 end
 
 function Workspace:textinput(t)
-  if self.player then return end
+  if self.player and (self.play_mode ~= "beside" or self.player.focused) then return end
   local ed = self:editor()
   if ed and ed.textinput then ed:textinput(t) end
 end

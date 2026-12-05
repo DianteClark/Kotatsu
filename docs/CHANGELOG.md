@@ -22,6 +22,18 @@
 - **Recipe drawer:** 14 ready-made, commented helpers (type "recipe" in the command palette).
 - Code scrub with luacheck; fixed a crash found by the new editor tests.
 
+### Play and test (step 3)
+- **Play beside** (◧ next to Settings, or Shift+F5): the game runs next to the editors. Paint a sprite or a
+  tile and it changes in the running game; **Ctrl+S** reloads your code into it without restarting
+  (functions change, variables keep their values). Click the game to give it the keyboard, click the
+  editors (or Esc) to take it back. Drag the edge between them to resize.
+- **Pause** (F7) and **Step** one frame at a time (F8).
+- **Variables:** a live list of your game's variables (tables show their fields).
+- **Screenshot** (F6, saved 3x size) and **Record GIF** (F9, up to 15 s, 2x size), made by Kotatsu's own
+  GIF writer in the background. "Open captures folder" in the command palette.
+- **Speed meter:** how much of each frame your game uses (under 100% = full speed).
+- Gamepads already work: d-pad / left stick, A and B.
+
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 
 - **Updates inside Kotatsu:** the home screen tells you when a new version is out. **Update now** downloads
