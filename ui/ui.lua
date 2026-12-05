@@ -34,6 +34,16 @@ end
 -- call from love.wheelmoved
 function ui.on_wheel(dy) ui.wheel = ui.wheel + dy end
 
+-- modifier keys, tracked from key events (in order), so quick shortcuts are never missed
+local MODS = { lctrl = 1, rctrl = 1, lgui = 1, rgui = 1, lshift = 1, rshift = 1, lalt = 1, ralt = 1 }
+ui.mods = {}
+function ui.key_event(key, down)
+  if MODS[key] then ui.mods[key] = down or nil end
+end
+function ui.clear_mods() ui.mods = {} end
+function ui.ctrl() local m = ui.mods; return (m.lctrl or m.rctrl or m.lgui or m.rgui) and true or false end
+function ui.shift() local m = ui.mods; return (m.lshift or m.rshift) and true or false end
+
 function ui.inside(x, y, w, h)
   return ui.mx >= x and ui.mx < x + w and ui.my >= y and ui.my < y + h
 end

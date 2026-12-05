@@ -23,4 +23,6 @@ SOFTWARE.
 ---------------------------------------------------------------------------
 Bundled third-party files keep their own licenses:
   - assets/fonts/DejaVu*.ttf  (Bitstream Vera / DejaVu license, see assets/fonts/LICENSE-DejaVu.txt)
+  - runtime/fonts/spleen5x8.lua, the Spleen 5x8 font by Frederic Cambus
+    (BSD 2-Clause, see runtime/fonts/LICENSE-Spleen.txt)
   - LÖVE, when bundled into release builds, is under the zlib license.

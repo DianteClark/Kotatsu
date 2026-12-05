@@ -3,8 +3,8 @@
 **A cozy all-in-one game workshop.** Code, sprites, maps, sound and music in one small app, built on [LÖVE](https://love2d.org).
 Free and open source, forever.
 
-> Status: **Milestone 0**: the foundation. You can create projects, write games in Lua (edited in any text editor
-> for now), and play them inside Kotatsu with live reload. The built-in editors arrive in the next milestones.
+> Status: **Milestone 1**: the first usable version. Write code, draw sprites and paint maps right inside
+> Kotatsu, then press Play. Sound and music arrive in later milestones.
 
 ## Running it
 
@@ -49,8 +49,8 @@ end
 - **Controls:** `btn(0..5)`, meaning left, right, up, down, O (Z/C/N) and X (X/V/M). Gamepads work too.
 - Full function list: [docs/API.md](docs/API.md)
 
-Press **F5** (or the Play button) to run, **Esc** to stop. Save `main.lua` in any editor and Kotatsu restarts your
-game automatically.
+Press **F5** (or the Play button) to run, **Esc** to stop, **Ctrl+S** to save. You can also edit `main.lua` in any
+other editor: Kotatsu reloads it live.
 
 ## Where projects live
 
@@ -59,13 +59,15 @@ Projects are plain folders in Kotatsu's save directory (the **Open Projects Fold
 ```
 projects/my-game/project.json   settings (name, screen size, limits...)
 projects/my-game/main.lua       your code
-projects/my-game/sprites.png    your sprite sheet (optional for now)
+projects/my-game/sprites.png    your sprite sheet
+projects/my-game/sprites.json   sprite flags
+projects/my-game/map.json       your map
 ```
 
 ## Roadmap
 
 0. ✅ Foundation: app shell, home screen, projects, runtime, play/stop, live reload
-1. Code, sprite and map editors (first usable version)
+1. ✅ Code, sprite and map editors (first usable version), readable game font
 2. Sprite and map editors grow up (layers, animation, auto-tiling), plus limits and the budget meter
 3. Sound effects editor
 4. Music piano roll

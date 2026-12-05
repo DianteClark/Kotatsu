@@ -30,6 +30,6 @@ function _draw()
   for s in all(steam) do
     circfill(s.x, s.y, s.life / 20, 6)
   end
-  print("hello, kotatsu!", 210, 100 + sin(t / 120) * 3, 7)
-  print("edit main.lua and press f5", 188, 230, 13)
+  print("hello, kotatsu!", 203, 100 + sin(t / 120) * 3, 7)
+  print("edit main.lua and press f5", 175, 230, 13)
 end

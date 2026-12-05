@@ -1,7 +1,7 @@
 -- shmup: 10 levels, 3 waves + a boss each
 -- arrows = move, z = fire
 -- this is the picotron version of our shmup, running in kotatsu
--- with only two changes: the save name and the text centering.
+-- with just one change: the save name.
 
 local W, H = 480, 270
 local PY = H - 30   -- ship's y position
@@ -186,7 +186,7 @@ end
 
 -- ===== draw =====
 function ctext(s, y, c)
-	print(s, W/2 - #s*2, y, c)
+	print(s, W/2 - #s*2.5, y, c)
 end
 
 function _draw()
