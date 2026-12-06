@@ -141,6 +141,23 @@ The runtime knows nothing about the editors, so it can later be exported on its 
 - Splore-like browser for sharing projects; Events for enemies that move
 - Testing on Windows and macOS (so far only Linux has been tested)
 
+## The push after 0.13 (agreed with the owner, Dec 2026)
+
+- **Modes chosen per project, switchable:** Events or Code (Events overhauled "drastically"; an Events project
+  shows its generated code read-only; switching keeps both versions, since code can't always become blocks
+  again), and Pixel or Paint art (Paint = real-colour brush pictures drawn in games with something like `img()`;
+  LÖVE 11.5 has no pen pressure, so brush width follows speed plus a size slider). The old Events tab space
+  may also hold a **Tasks** board (to do / doing / done, cards linked to code lines or sprites).
+- **2.5D, both kinds, picked per game:** a corridor raycaster (map tiles are walls, sprites are billboards)
+  and a Mode 7 floor. Built from the art people already make, with an example and a lesson each.
+- **Level design like Tiled:** 9-tile and 47-tile terrain sets, stamps, fill and shapes, object layers with
+  custom properties, and a **World view** showing every scene laid out with its doors.
+- **Deep-dives per specialist** (the most-used 10-15 features from each, not 1:1 copies): code like VS Code
+  (multi-cursor, go to definition, rename everywhere, find in all scripts, problems list, folding); art like
+  Aseprite meets Krita; music with a piano roll and a tracker, instruments you shape, effects, MIDI import.
+- **Animations rework:** an animation is a list of chosen frames with a full-size preview, shown only on its
+  own sprites.
+
 ## Testing approach
 
 - `love . --test` runs unit tests (preprocessor, JSON).
