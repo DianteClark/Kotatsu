@@ -400,13 +400,16 @@ function Map:draw_overlays(L, x, y, vw, h)
   local by1 = math.min(m.y + m.h, m.y + (self.camy + view_h) * k)
   if bx1 > bx0 and by1 > by0 then ui.border("text", bx0, by0, bx1 - bx0, by1 - by0) end
   ui.tip("The whole map. Click or drag to jump around.", m.x, m.y, m.w, m.h)
-  if ui.inside(m.x, m.y, m.w, m.h) and ui.pressed and not ui.consumed then ui.consumed = true; self.mdrag = true end
-  if self.mdrag then
-    if not ui.down then self.mdrag = nil
-    else
-      self.camx = (ui.mx - m.x) / k - view_w / 2
-      self.camy = (ui.my - m.y) / k - view_h / 2
-    end
+  local function jump()
+    self.camx = (ui.mx - m.x) / k - view_w / 2
+    self.camy = (ui.my - m.y) / k - view_h / 2
+  end
+  if ui.inside(m.x, m.y, m.w, m.h) and ui.pressed and not ui.consumed then
+    ui.consumed = true
+    self.mdrag = true
+    jump()                       -- a quick click jumps too (not only a drag)
+  elseif self.mdrag then
+    if ui.down then jump() else self.mdrag = nil end
   end
 end
 
@@ -478,12 +481,17 @@ function Map:draw(x, y, w, h)
   end
   -- objects: little pins with their type written on them
   local ofont = theme.font("bold", 11)
+  -- (a row of the same thing, like coins, gets one name at its start, so the names don't pile up)
+  local at = {}
+  for _, o in ipairs(self.map.objects) do at[o.x .. "," .. o.y] = o.type end
   for _, o in ipairs(self.map.objects) do
     local px, py = ox + o.x * self.zoom, oy + o.y * self.zoom
     local sz = self.size * self.zoom
     ui.rect(theme.a("fn", 0.25), px, py, sz, sz, 4)
     ui.border("fn", px, py, sz, sz, 4)
-    ui.text(o.type, px + 2, py - 14, "fn", ofont)
+    if at[(o.x - self.size) .. "," .. o.y] ~= o.type and ofont:getWidth(o.type) < sz * 6 then
+      ui.text(o.type, px + 2, py - 14, "fn", ofont)
+    end
   end
   if self.grid then
     theme.set(theme.a("text", 0.05))

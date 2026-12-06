@@ -894,8 +894,21 @@ function Sprite:draw_layers(x, y, w, h)
 end
 
 -- animations: a run of sprites in a row, played at a speed (game frames per picture)
+-- (everything stays inside the panel, even when it's squeezed by the game playing beside it)
 function Sprite:draw_anims(x, y, w, h)
+  local sx, sy, sw, sh = love.graphics.getScissor()
+  ui.intersect_scissor(x, y - 4, w, h + 4)
+  local old_clip = ui.clip_rect
+  ui.clip(x, y - 4, w, h + 4)
+  self:draw_anims_inner(x, y, w, h)
+  ui.clip_rect = old_clip
+  love.graphics.setScissor(sx, sy, sw, sh)
+end
+
+function Sprite:draw_anims_inner(x, y, w, h)
   local font = theme.font("sans", 13)
+  -- a narrow panel puts its buttons in rows instead of along the right edge
+  local narrow = w < 560
   ui.rect("panel", x, y, w, h - 8, 8)
   -- things are placed left to right and wrap onto a new row when they run out of room
   local right = x + w - 10
@@ -909,7 +922,7 @@ function Sprite:draw_anims(x, y, w, h)
   ui.text("Animations", x + 10, y + 8, "text", theme.font("bold", 13))
   fx = x + 100
   local pv_room = 40  -- room for the little preview on the right
-  right = x + w - 246 - pv_room
+  right = narrow and (x + w - 10) or (x + w - 246 - pv_room)
   local names = {}
   for name in pairs(self.anims) do names[#names + 1] = name end
   table.sort(names)
@@ -932,13 +945,19 @@ function Sprite:draw_anims(x, y, w, h)
     self.dirty = true
   end
   local cur = self.anim_sel and self.anims[self.anim_sel]
-  if cur and ui.button(cur.map and "On map: yes" or "On map: no", x + w - 236, y + 4, 100, 24,
+  local mx, my = x + w - 236, y + 4
+  local ox, oy = x + w - 130, y + 4
+  if narrow then
+    if cur then mx, my = place(100) end
+    ox, oy = place(120)
+  end
+  if cur and ui.button(cur.map and "On map: yes" or "On map: no", mx, my, 100, 24,
       { font = font, style = cur.map and "accent" or "normal",
         tip = "Plays by itself wherever its first frame is used as a map tile (water, lava, flowers...)" }) then
     cur.map = not cur.map or nil
     self.dirty = true
   end
-  if ui.button(self.onion and "Onion skin: on" or "Onion skin: off", x + w - 130, y + 4, 120, 24,
+  if ui.button(self.onion and "Onion skin: on" or "Onion skin: off", ox, oy, 120, 24,
       { style = self.onion and "accent" or "normal", font = font }) then
     self.onion = not self.onion
   end
@@ -994,11 +1013,15 @@ function Sprite:draw_anims(x, y, w, h)
   local pv = 2 / math.max(cw, chh)
   local px0, py0 = self:origin(frame)
   local pw, ph = self.size * cw, self.size * chh
-  local pxs = x + w - 240 - self.size * 2 - 12
+  local pxs, pys = x + w - 240 - self.size * 2 - 12, y - 2
+  if narrow then
+    pxs, pys = place(self.size * 2)
+    ry = math.max(ry, pys + self.size * 2 - 28)
+  end
   love.graphics.setColor(1, 1, 1)
-  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, pw, ph, 2, 2), pxs, y - 2, 0, pv, pv)
+  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, pw, ph, 2, 2), pxs, pys, 0, pv, pv)
   love.graphics.draw(self.image, love.graphics.newQuad(px0, py0, pw, ph, self.data:getWidth(),
-    self.data:getHeight()), pxs, y - 2, 0, pv, pv)
+    self.data:getHeight()), pxs, pys, 0, pv, pv)
   local call = (cw > 1 or chh > 1) and ('spr(anim("%s"), x, y, %d, %d)'):format(self.anim_sel, cw, chh)
     or ('spr(anim("%s"), x, y)'):format(self.anim_sel)
 

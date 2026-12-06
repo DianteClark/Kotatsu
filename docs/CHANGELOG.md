@@ -121,6 +121,10 @@
 - **What's new** note on the home screen the first time you open a new version.
 - **Learn: lessons** on the home screen carries on with the lesson you were doing.
 - Example cards shrink to fit small windows instead of running off the bottom.
+- Fixed: a quick click on the map's minimap now jumps there (before, only dragging worked).
+- Fixed: the Animations box in the Sprites tab no longer piles up when the game plays beside it.
+- A row of the same object on the map (like coins) shows its name once, so names don't overlap.
+- The GitHub page (README) is new, with screenshots and more about the app itself.
 
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 
