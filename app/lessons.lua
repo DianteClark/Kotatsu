@@ -70,6 +70,23 @@ function lessons.context(project)
     local idx = pl:capture_indices()
     return select(2, idx:gsub(string.char(colour), ""))
   end
+  -- run the game once, then call one of your functions: returns true and what it gave back,
+  -- or false and a friendly reason (it doesn't exist yet, or it made an error)
+  function c.call(name, ...)
+    local g, err = c.run(1)
+    if not g then return false, err end
+    local f = g.env[name]
+    if type(f) ~= "function" then return false, ("I can't find a function called %s yet."):format(name) end
+    local res = { pcall(f, ...) }
+    if not res[1] then return false, ("%s(...) made an error: %s"):format(name, code_tools.friendly(tostring(res[2]))) end
+    return true, unpack(res, 2)
+  end
+  -- the game's world after running a while (for checking variables): c.world(frames) -> env or nil, why
+  function c.world(frames, press)
+    local g, err = c.run(frames or 1, press)
+    if not g then return nil, err end
+    return g.env
+  end
   return c
 end
 
@@ -733,6 +750,36 @@ end
     },
   },
 }
+
+-- the courses (app/learn/courses.lua) add their lessons after the first steps above.
+-- A lesson step can give `add` (code added at the end) instead of a whole `answer`: the answer is then the
+-- starter plus every `add` so far, so answers can never get out of step with each other.
+local courses = require("app.learn.courses")
+lessons.RANKS = courses.RANKS
+for _, rank in ipairs(courses.RANKS) do
+  for _, course in ipairs(rank.courses) do
+    for _, lesson in ipairs(course.lessons) do
+      if type(lesson) == "table" then
+        lesson.course = course.id
+        local code = lesson.starter
+        for _, step in ipairs(lesson.steps) do
+          if step.add and not step.answer then
+            code = code:gsub("\n*$", "") .. "\n\n" .. step.add:gsub("\n*$", "") .. "\n"
+            step.answer = code
+          end
+        end
+        lessons.LIST[#lessons.LIST + 1] = lesson
+      end
+    end
+  end
+end
+-- (each course lists its lessons by id too, for the Learn page)
+for _, rank in ipairs(courses.RANKS) do
+  for _, course in ipairs(rank.courses) do
+    course.ids = {}
+    for _, lesson in ipairs(course.lessons) do course.ids[#course.ids + 1] = type(lesson) == "table" and lesson.id or lesson end
+  end
+end
 
 function lessons.get(id)
   for i, l in ipairs(lessons.LIST) do
