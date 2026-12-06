@@ -112,10 +112,16 @@ projects.delete(l.id)
 
 -- "what's new" collects every version you skipped
 local Home = require("app.home")
+local function has(lines, word)
+  for _, l in ipairs(lines or {}) do if l:find(word, 1, true) then return true end end
+  return false
+end
 local from11 = Home.news_since("0.11.0")
-check("0.11 -> now shows the 0.12 notes too", from11 and #from11 >= 5 and from11[1]:find("font", 1, true))
+check("0.11 -> now shows several versions' notes (at most 6 lines)", from11 and #from11 == 6)
 local from120 = Home.news_since("0.12.0")
-check("0.12.0 -> 0.12.1 shows just the new one", from120 and #from120 == 1)
+check("0.12.0 -> now includes 0.12.1's font note", has(from120, "Monogram"))
+local from121 = Home.news_since("0.12.1")
+check("0.12.1 -> now leaves the font note out", not has(from121, "Monogram"))
 check("nothing new when up to date", Home.news_since(projects.VERSION) == nil)
 
 press()

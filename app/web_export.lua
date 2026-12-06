@@ -53,7 +53,7 @@ function web.unpack(tgz)
     end
     pos = data_start + math.ceil(size / 512) * 512
   end
-  return found == 3, found == 3 and nil or "the download didn't have love.js in it"
+  return found == 3, (found ~= 3) and "the download didn't have love.js in it" or nil
 end
 
 -- start downloading love.js (once). Returns a job to poll with web.poll()

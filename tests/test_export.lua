@@ -1,3 +1,4 @@
+local json = require("lib.json")
 -- export: the .love must contain the game, and a Windows app must be runtime + .love glued together
 local export = require("app.export")
 local projects = require("app.projects")
@@ -22,4 +23,20 @@ local out = love.filesystem.read(dir .. "/" .. exe)
 check("exe = runtime first", out and out:sub(1, 15) == "MZ-FAKE-RUNTIME")
 check("exe = then the game", out and out:sub(16, 19) == "PK\3\4")
 check("dlls copied", love.filesystem.read(dir .. "/SDL2.dll") == "dll")
+
+-- map.json: one row per line, and it reads back exactly
+local assets = require("runtime.assets")
+local m = assets.new_map(4, 3)
+m.layers[1].tiles[6] = 12
+m.layers[2] = { name = "deco", tiles = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5 }, parallax = 0.5 }
+m.objects = { { x = 16, y = 32, type = "coin" }, { x = 0, y = 0, type = "player" } }
+m.terrains = { { name = "grass", base = 32 } }
+m.extra_thing = "kept"
+local text = assets.encode_map(m)
+local back = json.decode(text)
+check("map.json reads back", back and back.width == 4 and back.layers[1].tiles[6] == 12 and back.layers[2].tiles[12] == 5
+  and back.layers[2].parallax == 0.5 and back.objects[1].type == "coin" and back.terrains[1].base == 32 and back.extra_thing == "kept")
+check("one row per line", text:find("\n      0,12,0,0,\n", 1, true) ~= nil)
+local lines = select(2, text:gsub("\n", ""))
+check("readable size", lines > 10)
 return passed, failed

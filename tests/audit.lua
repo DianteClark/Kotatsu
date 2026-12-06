@@ -86,10 +86,18 @@ return function(app)
     app.screen = ws_for(meadow); app.screen.show_guide = true
     app.screen.guide:open_chapter(require("app.guide").chapters()[3]) end }
   SCENES[#SCENES + 1] = { "codefree/events", function() app.screen = ws_for(codefree); app.screen:set_tab("events") end }
-  SCENES[#SCENES + 1] = { "project/settings", function() app.screen = ws_for(meadow); app.screen.settings = true
-    app.screen.budget_info = app.screen:budget() end }
+  for _, page in ipairs({ "game", "budget", "share", "safety" }) do
+    SCENES[#SCENES + 1] = { "settings/" .. page, function() app.screen = ws_for(meadow); app.screen.settings = true
+      app.screen.settings_page = page; app.screen.budget_info = app.screen:budget() end }
+  end
   SCENES[#SCENES + 1] = { "project/time machine", function() app.screen = ws_for(meadow); app.screen:save_all(true)
     app.screen:open_time_machine() end }
+  SCENES[#SCENES + 1] = { "project/bring in scripts", function()
+    app.screen = ws_for(meadow); app.screen:open_importer()
+    local im = app.screen.importer
+    im.pick = im.list[1]
+    if im.pick then im.ticks[im.pick.paths[1]] = true end
+  end }
   SCENES[#SCENES + 1] = { "project/palette", function() app.screen = ws_for(meadow); app.screen.palette:show() end,
     function() app.screen.palette:close() end }
   SCENES[#SCENES + 1] = { "project/play", function() app.screen = ws_for(meadow); app.screen:play("full") end,

@@ -2,7 +2,7 @@
 
 ## 1. Export a .love file (built in)
 
-In your project, open **Settings → Export .love file**. Kotatsu saves `exports/<your-game>.love` in its save
+In your project, open **Settings → Share → .love file**. Kotatsu saves `exports/<your-game>.love` in its save
 folder (**Open exports folder** takes you there). The file contains your game plus the Kotatsu runtime
 (no editors), so it's small: Meadow is about 120 KB.
 
@@ -11,13 +11,13 @@ In the game, **F11** (or Alt+Enter) switches fullscreen and **Esc** quits.
 
 ## 2. One click: Windows app (built in, Windows download only)
 
-In the Windows download of Kotatsu, **Settings → Export Windows app** makes a folder
+In the Windows download of Kotatsu, **Settings → Share → Windows app** makes a folder
 `exports/<your-game>-windows/` with `<Your Game>.exe` and the files it needs. Zip that folder and share it;
 players just unzip and double-click. (It uses the plain copy of LÖVE, `love-runtime.exe`, that ships with Kotatsu.)
 
 ## 2½. One click: the web (itch.io)
 
-**Settings → Export for the web** makes `exports/<your-game>-web/` (open `index.html` through a web
+**Settings → Share → For the web (itch.io)** makes `exports/<your-game>-web/` (open `index.html` through a web
 server to play) and `exports/<your-game>-web.zip`. On itch.io, make a new project, set *Kind of project*
 to **HTML**, upload the .zip and tick *This file will be played in the browser*. Done!
 

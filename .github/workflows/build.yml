@@ -25,6 +25,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq love xvfb > /dev/null || true
           SDL_AUDIODRIVER=dummy xvfb-run -a love . --test
+          # the clutter checker: every screen at three sizes, nothing overlapping or cut off
+          SDL_AUDIODRIVER=dummy xvfb-run -a -s "-screen 0 2000x1200x24" love . --audit
           pip install -q fonttools && python3 tests/check_glyphs.py
 
       - name: Make kotatsu.love

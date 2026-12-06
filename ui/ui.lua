@@ -316,10 +316,11 @@ function ui.icon_button(icon, x, y, w, h, opts)
   local ix = label and (x + math.max(6, (w - total) / 2)) or (x + (w - s) / 2)
   theme.set(colour)
   require("ui.icons").draw(icon, math.floor(ix), math.floor(y + (h - s) / 2), s)
-  note("button", x, y, w, h, label or icon)
+  local shown = label and theme.fit(label, font, w - (ix - x) - s - 10)
+  note("button", x, y, w, h, label or icon, { cut = label ~= nil and shown ~= label })
   if label then
     ui.audit_skip = true
-    ui.text(theme.fit(label, font, w - (ix - x) - s - 10), ix + s + 6, y + (h - font:getHeight()) / 2, colour, font)
+    ui.text(shown, ix + s + 6, y + (h - font:getHeight()) / 2, colour, font)
     ui.audit_skip = false
   end
   return ui.clicked(x, y, w, h)

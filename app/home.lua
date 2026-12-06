@@ -14,6 +14,11 @@ Home.__index = Home
 
 -- shown once on the home screen after updating to this version (keep it short and friendly)
 local WHATS_NEW = {
+  ["0.12.2"] = {
+    "Tidier everywhere: foldable side panels, and nothing overlaps on small windows.",
+    "Sprites: a list of animations with previews, and frames right under the canvas.",
+    "Settings in pages, and Bring in a script… from your other projects.",
+  },
   ["0.12.1"] = {
     "Games use a cleaner, easier-to-read font (Monogram).",
   },

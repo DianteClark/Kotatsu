@@ -84,4 +84,24 @@ check("scenes recipe starts on the title", gp.error == nil and gp.env.current ==
 gp.env.go(gp.env.play)
 for _ = 1, 5 do gp:update(1 / 60); gp:render() end
 check("scenes recipe switches to play", gp.error == nil and gp.env.frames == 5)
+
+-- bringing a script in from another project: folders come too, and nothing is overwritten
+local other = projects.create("Other game")
+love.filesystem.createDirectory(other.dir .. "/enemies")
+love.filesystem.write(other.dir .. "/enemies/slime.lua", "slime = 1")
+love.filesystem.write(other.dir .. "/helpers.lua", "help = 1")
+local here = projects.create("Here game")
+love.filesystem.write(here.dir .. "/helpers.lua", "mine = 1")
+check("import with folder", scripts.import(here.dir, other.dir, "enemies/slime.lua") == "enemies/slime.lua"
+  and love.filesystem.read(here.dir .. "/enemies/slime.lua") == "slime = 1")
+check("taken name gets _2", scripts.import(here.dir, other.dir, "helpers.lua") == "helpers_2.lua"
+  and love.filesystem.read(here.dir .. "/helpers.lua") == "mine = 1")
+check("missing script", scripts.import(here.dir, other.dir, "nope.lua") == nil)
+local ws2 = require("app.workspace").new({ go_home = function() end }, here)
+ws2:open_importer()
+local found
+for _, e in ipairs(ws2.importer.list) do if e.p.id == other.id then found = e end end
+check("importer lists other projects with scripts", found and #found.paths >= 2)
+projects.delete(other.id)
+projects.delete(here.id)
 return passed, failed

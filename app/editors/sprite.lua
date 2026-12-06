@@ -620,7 +620,7 @@ function Sprite:draw(x, y, w, h)
   tbx, tby = fl:place(28)
   if ui.icon_button("right", tbx, tby, 28, 28, { tip = "Next sprite (])" }) then self.current = math.min(self:count() - 1, self.current + 1) end
   fl:skip(8)
-  local onion_label = narrow and nil or "Onion skin"
+  local onion_label = (not narrow) and "Onion skin" or nil   -- (just the icon when space is tight)
   local ow = narrow and 30 or 112
   tbx, tby = fl:place(ow)
   if ui.icon_button("onion", tbx, tby, ow, 28, { label = onion_label, style = self.onion and "accent" or "ghost",

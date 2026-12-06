@@ -235,11 +235,11 @@ with `main.lua` and a starter. Everything is saved as plain files you can open w
 - **Keyboard shortcuts** (home screen): see them all, and change Play, Save and friends to keys you like.
 - **Your games' pictures** on the home screen are taken when you stop playing.
 - **Updates:** when a new Kotatsu is out, the home screen says so. **Update now**, then **Restart now**.
-- **Oops, I broke it!** Settings → **Time machine** lists a copy from every save. **Go back to this**,
+- **Oops, I broke it!** Settings → **Safety** → **Time machine** lists a copy from every save. **Go back to this**,
   and your newer version is kept too, so you can always come back.
-- **Sharing a project** (not just the game): Settings → **Project as .zip**. Your friend drops the .zip
+- **Sharing a project** (not just the game): Settings → **Safety** → **Save project as .zip**. Your friend drops the .zip
   onto Kotatsu and it appears on their home screen. **Copy** on a project card makes a copy to experiment in.
-- **Sharing your game on the web:** Settings → **Export for the web**, then upload the .zip to itch.io
+- **Sharing your game on the web:** Settings → **Share** → **For the web**, then upload the .zip to itch.io
   (see docs/EXPORT.md).
 
 ## 12. Code
@@ -277,23 +277,29 @@ see what it does. **Ctrl+F** finds. **Ctrl+/** comments lines in or out. **Ctrl+
 **Can't remember a shortcut? Press Ctrl+Shift+P.** It's the *command palette*: type a few letters
 ("exp lov", "flip", "grid") and press Enter. Two tricks: `:30` jumps to line 30, and `@` lists every
 function in your code, so `@draw` takes you straight to `_draw`. It works on every tab.
+- **Bring in a script…** (bottom of the script list) copies scripts from your other projects into this one.
+  Handy for helpers you've already written. Only the code comes across, not the sprites or sounds.
 
 ## 13. Sprites
 
-Pick a sprite on the sheet (right), draw it big (left). Tools: **B** pencil, **E** eraser, **G** fill,
+Pick a sprite on the sheet (in the panel on the right), draw it big in the middle. Tools: **B** pencil, **E** eraser, **G** fill,
 **L** line, **R** rectangle, **O** circle, **I** picker. Right-click picks a colour. **H/V** flip.
 
 - **Flags:** the 8 dots under the palette. Flag 0 usually means "solid", flag 1 "deadly", it's up to you.
-- **Animations:** pick the first frame → **+ New** → set frames and speed. Draw the next frames to its right.
-  **Onion skin** shows the previous frame faintly.
+- **Animations** (in the panel on the right): pick the first frame, then **New animation**, then set frames
+  and speed. Draw the next frames to its right. Every animation is in the list with a little moving preview
+  (and a search box once you have lots). **Onion skin** (above the canvas) shows the previous frame faintly.
 - **Sprite 0 is the empty map tile**, so start drawing at sprite 1.
-- **Layers** (under the sheet): **+** adds one. Draw the outline on one layer and the colours on another;
+- **Layers** (in the panel on the right): **+** adds one. Draw the outline on one layer and the colours on another;
   ◉ hides a layer while you work. The game sees them all flattened together.
 - **Select (S):** drag a box around some pixels, then drag them somewhere else. **H**/**V** flip them,
   **T** turns them, **Enter** puts them down. Copy and paste work on selections too.
 - **Size 1 2 3**, **Mirror** (perfect for faces: draw the left half, get the right free) and **Dither**
   (a checkerboard of pixels, for shading).
-- **Timeline:** under an animation, every frame in a row. **+ Frame** adds the next one as a copy.
+- **Frames:** under the canvas, the chosen animation's frames in a row. Click one to draw it; **+** adds the
+  next one as a copy.
+- **The side panel** (Sheet, Animations, Layers): click a heading to fold that part away, drag the panel's
+  edge to make it wider, or **»** to fold the whole panel for a bigger canvas. Kotatsu remembers how you left it.
 - **Drawing in Aseprite?** Drag the `.aseprite` file (or a `.png`) onto the Kotatsu window. Each frame goes
   into an empty spot on the sheet, colours snap to the palette, and each **tag** becomes an animation with the
   same name. Keep Aseprite open: every time you save there, Kotatsu updates the sprites by itself.

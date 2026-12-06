@@ -88,8 +88,50 @@ function assets.load_map(dir)
   return m
 end
 
+-- map.json is written so people (and Git) can read it: one map row per line, one object per line.
+-- (Kotatsu reads it with the normal JSON reader, so hand edits work too.)
+function assets.encode_map(m)
+  local out = { "{" }
+  local function add(s) out[#out + 1] = s end
+  add(('  "width": %d, "height": %d,'):format(m.width, m.height))
+  add('  "layers": [')
+  for li, layer in ipairs(m.layers) do
+    add(('    { "name": %s, "tiles": ['):format(json.encode(layer.name or ("layer" .. li))))
+    for row = 0, m.height - 1 do
+      local cells = {}
+      for col = 1, m.width do cells[col] = tostring(layer.tiles[row * m.width + col] or 0) end
+      add("      " .. table.concat(cells, ",") .. (row < m.height - 1 and "," or ""))
+    end
+    -- anything else a layer carries (kept as it was)
+    local extra = {}
+    for k, v in pairs(layer) do if k ~= "name" and k ~= "tiles" then extra[#extra + 1] = json.encode(k) .. ": " .. json.encode(v) end end
+    table.sort(extra)
+    add("    ]" .. (#extra > 0 and (", " .. table.concat(extra, ", ")) or "") .. " }" .. (li < #m.layers and "," or ""))
+  end
+  add("  ],")
+  local function list(name, items, last)
+    if #items == 0 then add(('  "%s": []%s'):format(name, last and "" or ",")); return end
+    add(('  "%s": ['):format(name))
+    for i, it in ipairs(items) do add("    " .. json.encode(it) .. (i < #items and "," or "")) end
+    add("  ]" .. (last and "" or ","))
+  end
+  -- other top-level things a map might have (kept as they were)
+  local rest = {}
+  for k, v in pairs(m) do
+    if k ~= "width" and k ~= "height" and k ~= "layers" and k ~= "objects" and k ~= "terrains" then
+      rest[#rest + 1] = "  " .. json.encode(k) .. ": " .. json.encode(v) .. ","
+    end
+  end
+  table.sort(rest)
+  for _, r in ipairs(rest) do add(r) end
+  list("objects", m.objects or {})
+  list("terrains", m.terrains or {}, true)
+  add("}")
+  return table.concat(out, "\n") .. "\n"
+end
+
 function assets.save_map(dir, m)
-  love.filesystem.write(dir .. "/map.json", json.encode(m))
+  love.filesystem.write(dir .. "/map.json", assets.encode_map(m))
 end
 
 return assets

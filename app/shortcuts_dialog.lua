@@ -16,7 +16,7 @@ function D.keypressed(key)
     local combo = keys.combo(key)
     if not combo then return true end           -- just Ctrl or Shift so far: wait for the real key
     local ok, why = keys.set(D.waiting, combo)
-    D.msg = ok and nil or why
+    D.msg = (not ok) and why or nil
     D.waiting = nil
     return true
   end

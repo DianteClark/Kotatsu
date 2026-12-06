@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.12.2: clean and tidy
+
+- **Windows: the Kotatsu icon stays on your pinned taskbar button.** In-app updates now refresh
+  Kotatsu.exe too (it's swapped in when you close Kotatsu), so the icon inside it is up to date.
+- **No more clutter.** A new checker opens every screen at three window sizes and reports anything that
+  overlaps, runs off the edge or gets cut off; it found 48 things, and all are fixed. It runs on every
+  build now, so clutter can't sneak back in.
+- **One tidy layout everywhere:** side panels fold away (« »), resize by dragging their edge, scroll, and
+  have sections you can fold. Kotatsu remembers how you left them.
+- **Sprites tab, redesigned:** a slim toolbar over the canvas (previous / next sprite, onion skin), the
+  chosen animation's frames right under the canvas, and a side panel with **Sheet**, **Animations** (a real
+  list with moving previews, search, and the chosen one's settings) and **Layers**.
+- **Map tab:** the same side panel, with **Tools**, **Tiles** and **Map size** sections.
+- **SFX and Music tabs:** their controls wrap neatly when space is tight instead of running under the
+  guide or the game.
+- **Settings in pages:** Game, Code & budget, Share, Safety.
+- **Small icons** (drawn by Kotatsu itself) for common buttons, always with a tip saying what they do.
+  The play toolbar shows just icons when it's narrow.
+- With the guide and the game both open on a small window, the guide floats on top instead of squeezing
+  the editor.
+- **Bring in a script…** (bottom of the script list): copy scripts from your other projects.
+- **map.json is readable:** one map row per line, so it's easy to look at and works nicely with Git.
+  Old maps are read as before and tidied the next time they're saved.
+
 ## 0.12.1: a cleaner game font
 
 - **New default font in games: Monogram** by datagoblin, a clean, easy-to-read pixel font (free for

@@ -71,6 +71,7 @@ function Workspace.new(app, project)
     removed = function(list) self:scripts_removed(list) end,
     is_dirty = function(path) return self.editors[path] and self.editors[path].dirty end,
     say = function(msg) self:say(msg) end,
+    import = function() self:open_importer() end,
   })
   self:open_script("main.lua")
   self.sprites = SpriteEditor.new(project)
@@ -789,24 +790,30 @@ function Workspace:draw_play_toolbar(x, y, w)
   ui.rect("panel", x, y, w, 34)
   ui.rect("line", x, y + 33, w, 1)
   local bx = x + 8
-  local function btn(label, tip, active, bw)
-    bw = bw or (f:getWidth(label) + 20)
-    if bx + bw > x + w - 4 then return false end   -- no room left: leave it out (it's in the shortcuts too)
-    local hit = ui.button(label, bx, y + 4, bw, 26, { font = f, tip = tip, style = active and "accent" or "normal" })
+  -- icons always; their words too when there's room
+  local roomy = w >= 560
+  local function btn(icon, label, tip, active)
+    local bw = roomy and (f:getWidth(label) + 44) or 34
+    if bx + bw > x + w - 4 then return false end   -- no room left: leave it out (its key still works)
+    local hit = ui.icon_button(icon, bx, y + 4, bw, 26, { label = roomy and label or nil, tip = tip, font = f,
+      style = active and "accent" or "normal" })
     bx = bx + bw + 6
     return hit
   end
-  if btn(p.paused and "▶ Resume" or "❚❚ Pause", "Pause or resume the game (" .. keys.label_for("pause") .. ")", p.paused) then
+  if btn(p.paused and "play" or "pause", p.paused and "Resume" or "Pause",
+      "Pause or resume the game (" .. keys.label_for("pause") .. ")", p.paused) then
     p:set_paused(not p.paused)
   end
-  if btn("Step", "Run exactly one frame, then pause again (" .. keys.label_for("step") .. ")") then p:step() end
-  if btn("Screenshot", "Save a picture of the game (" .. keys.label_for("screenshot") .. ")") then self:screenshot() end
-  local rec_label = self.recording and ("● Stop (" .. math.floor(#self.recording.frames / 20) .. "s)") or
-    (self.gif_job and ("Making GIF " .. math.floor(self.gif_job.progress * 100) .. "%") or "● Record GIF")
-  if btn(rec_label, "Record the game as an animated GIF, up to 15 seconds (" .. keys.label_for("record") .. ")", self.recording ~= nil) and not self.gif_job then
+  if btn("step", "Step", "Run exactly one frame, then pause again (" .. keys.label_for("step") .. ")") then p:step() end
+  if btn("camera", "Screenshot", "Save a picture of the game (" .. keys.label_for("screenshot") .. ")") then self:screenshot() end
+  local rec_label = self.recording and ("Stop (" .. math.floor(#self.recording.frames / 20) .. "s)") or
+    (self.gif_job and ("GIF " .. math.floor(self.gif_job.progress * 100) .. "%") or "Record GIF")
+  if btn(self.recording and "stop" or "record", rec_label,
+      "Record the game as an animated GIF, up to 15 seconds (" .. keys.label_for("record") .. ")", self.recording ~= nil)
+      and not self.gif_job then
     if self.recording then self:stop_recording() else self:start_recording() end
   end
-  if btn("Variables", "Show your game's variables, changing live", self.show_vars) then self.show_vars = not self.show_vars end
+  if btn("eye", "Variables", "Show your game's variables, changing live", self.show_vars) then self.show_vars = not self.show_vars end
   -- how much of each frame the game uses (100% = it can't keep up)
   local pct = math.floor(p.cpu * 100 + 0.5)
   local col = pct > 90 and "bad" or (pct > 60 and "accent" or "good")
@@ -924,51 +931,91 @@ local function bar(x, y, w, frac, over)
   ui.rect(over and "bad" or "accent", x, y, math.max(4, math.min(1, frac) * w), 10, 5)
 end
 
+-- Settings: one small page at a time (Game, Code & budget, Share, Safety), picked on the left
+local SETTINGS_PAGES = {
+  { "game", "Game" }, { "budget", "Code & budget" }, { "share", "Share" }, { "safety", "Safety" },
+}
+
 function Workspace:draw_settings(W, H)
-  -- a bit tighter on small windows so everything fits
-  local rowh = H < 640 and 27 or 34
-  local cw, ch = math.min(560, W - 40), 584 - (34 - rowh) * 5
+  local cw, ch = math.min(680, W - 40), math.min(470, H - 30)
   local x, y = math.floor((W - cw) / 2), math.floor((H - ch) / 2)
   ui.rect(theme.hex("000000", 0.45), 0, 0, W, H)
   ui.rect("panel", x, y, cw, ch, 14)
   ui.border("line", x, y, cw, ch, 14)
-  local f, fb = theme.font("sans", 14), theme.font("bold", 14)
   ui.text("Project settings", x + 24, y + 20, "text", theme.font("bold", 20))
-  if ui.button("Close", x + cw - 100, y + 18, 76, 30) then self.settings = false end
-  local d = self.project.data
-  d.limits = d.limits or { enabled = false, tokens = 8192 }
-  local lim = d.limits
-
-  -- limits
-  local ly = y + 70
-  ui.text("Limits", x + 24, ly, "accent2", fb)
-  ui.text("A PICO-8-style challenge for your code. Sprites, maps and sound stay unlimited.", x + 24, ly + 22, "dim",
-          theme.font("sans", 12))
-  if ui.button(lim.enabled and "Code limit: ON" or "Code limit: OFF", x + 24, ly + 48, 150, 32,
-      { style = lim.enabled and "accent" or "normal" }) then
-    lim.enabled = not lim.enabled
-    projects.save_data(self.project)
-  end
-  local presets = { 2048, 4096, 8192, 16384, 32768 }
-  for i, n in ipairs(presets) do
-    if ui.button(tostring(n), x + 190 + (i - 1) * 70, ly + 48, 64, 32,
-        { style = lim.tokens == n and "accent" or "normal", font = theme.font("sans", 13) }) then
-      lim.tokens = n
-      projects.save_data(self.project)
+  if ui.icon_button("close", x + cw - 50, y + 16, 32, 32, { tip = "Close (Esc)" }) then self.settings = false end
+  -- the pages, on the left
+  self.settings_page = self.settings_page or "game"
+  local nav_w = 160
+  for i, pg in ipairs(SETTINGS_PAGES) do
+    if ui.button(pg[2], x + 16, y + 64 + (i - 1) * 38, nav_w, 32,
+        { style = self.settings_page == pg[1] and "accent" or "ghost", font = theme.font("sans", 14) }) then
+      self.settings_page = pg[1]
     end
   end
-  ui.text("tokens (PICO-8 uses 8192)", x + 190, ly + 86, "faint", theme.font("sans", 12))
-  if ui.button(d.crt and "TV look: on" or "TV look: off", x + cw - 134, ly + 80, 110, 26,
-      { font = theme.font("sans", 12), style = d.crt and "accent" or "normal",
+  ui.rect("line", x + nav_w + 28, y + 64, 1, ch - 84)
+  local px, pw = x + nav_w + 48, cw - nav_w - 72
+  local py = y + 64
+  local page = self.settings_page
+  if page == "game" then self:settings_game(px, py, pw)
+  elseif page == "budget" then self:settings_budget(px, py, pw, ch - 84)
+  elseif page == "share" then self:settings_share(px, py, pw)
+  else self:settings_safety(px, py, pw) end
+end
+
+local function para(text, x, y, w, colour)
+  local f = theme.font("sans", 13)
+  ui.text(text, x, y, colour or "dim", f, "left", w)
+  local _, lines = f:getWrap(text, w)
+  return y + #lines * f:getHeight() + 10
+end
+
+function Workspace:settings_game(x, y, w)
+  local d = self.project.data
+  local f, fb = theme.font("sans", 14), theme.font("bold", 14)
+  ui.text("Screen", x, y, "accent2", fb)
+  y = para(("%d x %d pixels, sprites %d x %d."):format(d.width, d.height, d.sprite_size, d.sprite_size), x, y + 24, w)
+  if ui.button(d.crt and "TV look: on" or "TV look: off", x, y, 150, 32,
+      { style = d.crt and "accent" or "normal", font = f,
         tip = "An old-TV look for your game: soft lines between pixel rows and darker corners" }) then
     d.crt = not d.crt or nil
     projects.save_data(self.project)
   end
-
-  -- budget meter
+  y = y + 52
+  ui.text("Files", x, y, "accent2", fb)
   local b = self.budget_info or self:budget()
-  local by = ly + 124
-  ui.text("Budget", x + 24, by, "accent2", fb)
+  y = para(("Saved in %s (%.1f KB). Plain files you can open with other tools too."):format(self.project.dir, b.bytes / 1024),
+           x, y + 24, w)
+  if ui.button("Open project folder", x, y, 180, 32, { font = f }) then
+    projects.open_in_os(love.filesystem.getSaveDirectory() .. "/" .. self.project.dir)
+  end
+end
+
+function Workspace:settings_budget(x, y, w, h)
+  local d = self.project.data
+  d.limits = d.limits or { enabled = false, tokens = 8192 }
+  local lim = d.limits
+  local f, fb = theme.font("sans", 14), theme.font("bold", 14)
+  ui.text("Code limit", x, y, "accent2", fb)
+  y = para("A PICO-8-style challenge for your code. Sprites, maps and sound stay unlimited.", x, y + 24, w)
+  local fl = ui.flow(x, y, w, 30, 6)
+  local bx, by = fl:place(140)
+  if ui.button(lim.enabled and "Limit: on" or "Limit: off", bx, by, 140, 30, { style = lim.enabled and "accent" or "normal", font = f }) then
+    lim.enabled = not lim.enabled
+    projects.save_data(self.project)
+  end
+  for _, n in ipairs({ 2048, 4096, 8192, 16384, 32768 }) do
+    bx, by = fl:place(62)
+    if ui.button(tostring(n), bx, by, 62, 30, { style = lim.tokens == n and "accent" or "normal",
+        font = theme.font("sans", 13), tip = n .. " tokens" .. (n == 8192 and " (like PICO-8)" or "") }) then
+      lim.tokens = n
+      projects.save_data(self.project)
+    end
+  end
+  y = fl:bottom() + 20
+  ui.text("Budget", x, y, "accent2", fb)
+  y = y + 28
+  local b = self.budget_info or self:budget()
   local rows = {
     { "Code tokens", self.tokens, lim.enabled and lim.tokens or nil },
     { "Code characters", b.chars, nil },
@@ -976,64 +1023,165 @@ function Workspace:draw_settings(W, H)
     { "Map tiles placed", b.tiles, nil, b.layers .. " layer(s)" },
     { "Map objects", b.objects, nil },
   }
-  for i, r in ipairs(rows) do
-    local ry = by + 30 + (i - 1) * rowh
-    ui.text(r[1], x + 24, ry, "text", f)
+  local rowh = h < 400 and 26 or 30
+  for _, r in ipairs(rows) do
+    ui.text(r[1], x, y, "text", f)
     local val = r[3] and ("%d / %d"):format(r[2], r[3]) or tostring(r[2])
     if r[4] then val = val .. "  ·  " .. r[4] end
-    ui.text(val, x + 200, ry, (r[3] and r[2] > r[3]) and "bad" or "dim", f)
-    if r[3] then bar(x + 380, ry + 5, cw - 404, r[2] / r[3], r[2] > r[3]) end
+    ui.text(val, x + 150, y, (r[3] and r[2] > r[3]) and "bad" or "dim", f)
+    if r[3] and w > 330 then bar(x + 290, y + 5, w - 290, r[2] / r[3], r[2] > r[3]) end
+    y = y + rowh
   end
-  local sy = by + 30 + #rows * rowh + 6
-  ui.text(("Project files on disk: %.1f KB"):format(b.bytes / 1024), x + 24, sy, "text", f)
-  ui.text(("Screen %dx%d  ·  sprites %dx%d  ·  saved in %s"):format(d.width, d.height, d.sprite_size, d.sprite_size,
-          self.project.dir), x + 24, sy + 24, "faint", theme.font("sans", 12))
+end
 
-  -- export
-  local ey = sy + 54
-  ui.text("Share your game", x + 24, ey, "accent2", fb)
-  if ui.button("Export .love file", x + 24, ey + 26, 170, 32, { style = "accent" }) then
+function Workspace:settings_share(x, y, w)
+  local f, fb = theme.font("sans", 14), theme.font("bold", 14)
+  ui.text("Share your game", x, y, "accent2", fb)
+  y = para("Players don't need Kotatsu: these make a game anyone can play. (Your editors aren't included.)", x, y + 24, w)
+  local bw = math.floor((w - 8) / 2)
+  local function big(label, tip, col, row)
+    return ui.button(label, x + col * (bw + 8), y + row * 42, bw, 34, { style = "accent", tip = tip, font = f })
+  end
+  if export.windows_available() and big("Windows app", "A folder with your game's .exe: zip it and share it. Nothing to install.", 0, 0) then
+    self:save_all(true)
+    local ok, dir, exe = pcall(export.windows_app, self.project)
+    self.exported = ok and ("Made %s/%s. Zip that folder to share it: no install needed."):format(dir, exe)
+      or ("Export failed: " .. tostring(dir))
+  end
+  local web_label = self.web_job and "Getting love.js…" or "For the web (itch.io)"
+  if big(web_label, "A version that plays in a web browser, with a .zip ready to upload to itch.io. " ..
+      "The first time, Kotatsu downloads LÖVE for browsers (about 5 MB).", export.windows_available() and 1 or 0, 0)
+      and not self.web_job then
+    self:export_web()
+  end
+  if ui.button(".love file", x, y + 42, bw, 34, { font = f, tip = "Runs anywhere LÖVE 11.5 is installed" }) then
     self:save_all(true)
     local ok, path, size = pcall(export.love_file, self.project)
-    if ok then
-      self.exported = ("Saved %s (%.0f KB). Runs anywhere LÖVE 11.5 is installed."):format(path, size / 1024)
-    else
-      self.exported = "Export failed: " .. tostring(path)
-    end
+    self.exported = ok and ("Saved %s (%.0f KB). Runs anywhere LÖVE 11.5 is installed."):format(path, size / 1024)
+      or ("Export failed: " .. tostring(path))
   end
-  if export.windows_available() then
-    if ui.button("Export Windows app", x + 388, ey + 26, 150, 32, { style = "accent",
-        tip = "A folder with your game's .exe: zip it and share it. Players don't need to install anything." }) then
-      self:save_all(true)
-      local ok, dir, exe = pcall(export.windows_app, self.project)
-      self.exported = ok and ("Made %s/%s. Zip that folder to share it: no install needed."):format(dir, exe)
-        or ("Export failed: " .. tostring(dir))
-    end
-  end
-  if ui.button("Open exports folder", x + 206, ey + 26, 170, 32) then
+  if ui.button("Open exports folder", x + bw + 8, y + 42, bw, 34, { font = f }) then
     love.filesystem.createDirectory("exports")
     projects.open_in_os(love.filesystem.getSaveDirectory() .. "/exports")
   end
-  ui.text(self.exported or "Makes a .love file with your game and the Kotatsu runtime (no editors).",
-          x + 24, ey + 66, self.exported and "good" or "faint", theme.font("sans", 12), "left", cw - 48)
-  -- keeping your work safe
-  local f13 = theme.font("sans", 13)
-  if ui.button("Time machine…", x + 24, ey + 92, 170, 30, { font = f13,
-      tip = "Every save keeps a copy of your project. Go back to any of them." }) then
+  y = y + 92
+  if self.exported then para(self.exported, x, y, w, "good") end
+end
+
+function Workspace:settings_safety(x, y, w)
+  local f, fb = theme.font("sans", 14), theme.font("bold", 14)
+  ui.text("Time machine", x, y, "accent2", fb)
+  y = para("Every save keeps a copy of your project. Go back to any of them, and your newest version is kept too.", x, y + 24, w)
+  if ui.button("Open the time machine", x, y, 220, 34, { style = "accent", font = f }) then
     self.settings = false
     self:open_time_machine()
   end
-  local web_label = self.web_job and "Getting love.js…" or "Export for the web"
-  if ui.button(web_label, x + 388, ey + 92, 150, 30, { font = f13, style = "accent",
-      tip = "A version that plays in a web browser, with a .zip ready to upload to itch.io. " ..
-            "The first time, Kotatsu downloads LÖVE for browsers (about 5 MB)." }) and not self.web_job then
-    self:export_web()
-  end
-  if ui.button("Project as .zip", x + 206, ey + 92, 170, 30, { font = f13,
-      tip = "The whole project in one file, to send to a friend or keep safe. Drop it on Kotatsu to open it." }) then
+  y = y + 56
+  ui.text("A copy you can send", x, y, "accent2", fb)
+  y = para("The whole project in one .zip file. Drop it on Kotatsu (on any computer) to open it.", x, y + 24, w)
+  if ui.button("Save project as .zip", x, y, 220, 34, { font = f }) then
     self:save_all(true)
     local ok, path = pcall(history.export_zip, self.project)
-    self.exported = ok and ("Saved %s. Drop it on Kotatsu (on any computer) to open it."):format(path) or ("Couldn't make it: " .. tostring(path))
+    self.exported = ok and ("Saved %s."):format(path) or ("Couldn't make it: " .. tostring(path))
+  end
+  if self.exported then para(self.exported, x, y + 44, w, "good") end
+end
+
+-- bringing scripts in from another project ---------------------------------------------------------
+function Workspace:open_importer()
+  self:save_all(true)
+  local list = {}
+  for _, p in ipairs(projects.list()) do
+    if p.id ~= self.project.id then
+      local paths = scripts.paths(p.dir)
+      if #paths > 0 then list[#list + 1] = { p = p, paths = paths } end
+    end
+  end
+  self.importer = { list = list, pick = nil, ticks = {}, search = { text = "" }, scroll = 0 }
+end
+
+function Workspace:draw_importer(W, H)
+  local im = self.importer
+  local cw, ch = math.min(720, W - 40), math.min(480, H - 30)
+  local x, y = math.floor((W - cw) / 2), math.floor((H - ch) / 2)
+  ui.rect(theme.hex("000000", 0.45), 0, 0, W, H)
+  ui.rect("panel", x, y, cw, ch, 14)
+  ui.border("line", x, y, cw, ch, 14)
+  local f, f12 = theme.font("sans", 14), theme.font("sans", 12)
+  ui.text("Bring in scripts", x + 24, y + 20, "text", theme.font("bold", 20))
+  if ui.icon_button("close", x + cw - 50, y + 16, 32, 32, { tip = "Close (Esc)" }) then self.importer = nil; return end
+  if #im.list == 0 then
+    ui.text("Your other projects don't have any scripts yet.", x + 24, y + 70, "dim", f)
+    return
+  end
+  -- left: your other projects
+  local lw = math.floor((cw - 72) * 0.42)
+  local lx, ly = x + 24, y + 64
+  ui.text("From which project?", lx, ly, "accent2", theme.font("bold", 13))
+  ly = ly + 24
+  local shown = im.list
+  if #im.list > 6 then
+    ui.textbox(im.search, lx, ly, lw, 28, "find a project…")
+    ly = ly + 36
+    local q = im.search.text:lower()
+    if q ~= "" then
+      shown = {}
+      for _, e in ipairs(im.list) do if (e.p.data.name or e.p.id):lower():find(q, 1, true) then shown[#shown + 1] = e end end
+    end
+  end
+  local list_h = y + ch - 24 - ly
+  ui.scissor(lx, ly, lw, list_h)
+  ui.clip(lx, ly, lw, list_h)
+  for i, e in ipairs(shown) do
+    local ry = ly + (i - 1) * 32
+    if ry < y + ch then
+      local on = im.pick == e
+      if on or ui.inside(lx, ry, lw, 28) then ui.rect(on and "panel2" or "hover", lx, ry, lw, 28, 6) end
+      if on then ui.rect("accent", lx, ry + 4, 3, 20, 2) end
+      ui.text(theme.fit(e.p.data.name or e.p.id, f, lw - 60), lx + 10, ry + 5, on and "text" or "dim", f)
+      ui.text(#e.paths .. "", lx, ry + 7, "faint", f12, "right", lw - 10)
+      if ui.clicked(lx, ry, lw, 28) then im.pick, im.ticks = e, {} end
+    end
+  end
+  ui.scissor()
+  ui.clip()
+  -- right: its scripts, to tick
+  local rx = lx + lw + 24
+  local rw = x + cw - 24 - rx
+  local ry = y + 64
+  if not im.pick then
+    ui.text("Pick a project on the left to see its scripts.", rx, ry, "faint", f, "left", rw)
+    return
+  end
+  ui.text("Which scripts?", rx, ry, "accent2", theme.font("bold", 13))
+  ry = ry + 24
+  for _, path in ipairs(im.pick.paths) do
+    if ry + 28 > y + ch - 110 then ui.text("…", rx, ry, "faint", f); break end
+    local on = im.ticks[path]
+    ui.rect(on and "accent" or "bg", rx, ry + 5, 18, 18, 4)
+    if on then ui.text("✓", rx, ry + 4, "on_accent", theme.font("bold", 13), "center", 18) end
+    ui.text(theme.fit(path, f, rw - 30), rx + 28, ry + 5, on and "text" or "dim", f)
+    if ui.clicked(rx, ry, rw, 28) then im.ticks[path] = not on or nil end
+    ry = ry + 30
+  end
+  local n = 0
+  for _ in pairs(im.ticks) do n = n + 1 end
+  local note = "If they use sprites, sounds or the map, copy those too (or draw your own): only the code comes across."
+  ui.text(note, rx, y + ch - 110, "faint", f12, "left", rw)
+  if ui.button(n > 0 and ("Bring in %d script%s"):format(n, n == 1 and "" or "s") or "Tick some scripts", rx, y + ch - 60, rw, 36,
+      { style = n > 0 and "accent" or "normal" }) and n > 0 then
+    local brought = {}
+    for _, path in ipairs(im.pick.paths) do
+      if im.ticks[path] then
+        local got = scripts.import(self.project.dir, im.pick.p.dir, path)
+        if got then brought[#brought + 1] = got end
+      end
+    end
+    self.importer = nil
+    self.files:refresh()
+    if brought[1] then self:open_script(brought[1]) end
+    self:say(("Brought in %s. Use them with include(\"%s\")"):format(table.concat(brought, ", "),
+      (brought[1] or ""):gsub("%.lua$", "")))
   end
 end
 
@@ -1161,7 +1309,7 @@ end
 
 function Workspace:draw()
   local W, H = ui.width(), ui.height()
-  ui.disabled = (self.settings or self.timemachine or self.palette.open or shortcuts.open) and true or false
+  ui.disabled = (self.settings or self.timemachine or self.importer or self.palette.open or shortcuts.open) and true or false
   ui.rect("bg", 0, 0, W, H)
   local x, y, w, h = 0, TOP, W, H - TOP - STATUS
   if self.player and self.play_mode ~= "beside" then
@@ -1203,6 +1351,7 @@ function Workspace:draw()
   ui.disabled = false
   if self.settings then self:draw_settings(W, H) end
   if self.timemachine then self:draw_time_machine(W, H) end
+  if self.importer then self:draw_importer(W, H) end
   self.palette:draw(W, H, self)
   shortcuts.draw(W, H)
 end
@@ -1278,6 +1427,8 @@ function Workspace:keypressed(key)
     self:stop()
   elseif key == "escape" and self.timemachine then
     self.timemachine = nil
+  elseif self.importer then
+    if key == "escape" then self.importer = nil end
   elseif key == "escape" and self.settings then
     self.settings = false
   elseif keys.is("guide", key) then

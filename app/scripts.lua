@@ -88,6 +88,21 @@ function scripts.create(dir, path, text)
   return true
 end
 
+-- copy a script from another project (its folders come too). If the name is taken, it becomes name_2.lua
+-- (or _3...). Returns the path it got here.
+function scripts.import(dir, from_dir, path)
+  local text = love.filesystem.read(from_dir .. "/" .. path)
+  if not text then return nil, "couldn't read " .. path end
+  local target, n = path, 1
+  while exists(dir, target) do
+    n = n + 1
+    target = path:gsub("%.lua$", "") .. "_" .. n .. ".lua"
+  end
+  make_parents(dir, target)
+  love.filesystem.write(dir .. "/" .. target, text)
+  return target
+end
+
 function scripts.create_folder(dir, path)
   if exists(dir, path) then return nil, path .. " already exists" end
   love.filesystem.createDirectory(dir .. "/" .. path)
