@@ -37,8 +37,8 @@ check("lab: reverse", rev.notes[1][1] == jump.notes[len][1] and rev.notes[len][1
 check("lab: softer, never silent", audio.loudness(jump, -10).notes[1][3] == 1 and audio.loudness(jump, 10).notes[1][3] == 7)
 local same = true
 for _ = 1, 10 do
-  local m = audio.mutate(jump)
-  if audio.length(m) ~= len then same = false end
+  local mutated = audio.mutate(jump)
+  if audio.length(mutated) ~= len then same = false end
 end
 check("lab: mutate keeps the shape", same)
 local differ = false

@@ -519,7 +519,7 @@ function Map:draw_scenes(x, y, w, list)
       local ok, why
       if self.scene_ask == "new" then ok, why = self:new_scene(self.scene_box.text)
       else ok, why = self:rename_scene(self.scene, self.scene_box.text) end
-      self.scene_note = ok and nil or why
+      if ok then self.scene_note = nil else self.scene_note = why end
       if ok then self.scene_ask = nil end
     elseif ui.focus ~= self.scene_box and not ui.inside(x, y, w, 28) and ui.pressed then
       self.scene_ask = nil

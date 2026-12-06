@@ -48,7 +48,7 @@ local function close(ws)
   ws.lib = nil
 end
 
-local function select(st, it)
+local function choose(st, it)
   st.sel, st.used, st.confirm, st.why = it and it.n, nil, false, nil
   st.name.text = it and (it.named and it.name or "") or ""
 end
@@ -88,7 +88,7 @@ function LW.draw(ws, W, H)
     local label = pg[2] .. (counts[pg[1]] and ("  " .. counts[pg[1]]) or "")
     if ui.icon_button(pg[3], nx, ny, nw, 34, { label = label, style = on and "accent" or "ghost" }) and not on then
       st.page, st.scroll = pg[1], 0
-      select(st, nil)
+      choose(st, nil)
     end
     ny = ny + 38
   end
@@ -156,7 +156,7 @@ function LW.draw_things(ws, x, y, w, h)
       end
       if ui.clicked(ix, iy, iw, row_h - 4) then
         if picking then st.pick[kind][it.n] = not st.pick[kind][it.n] or nil end
-        select(st, it)
+        choose(st, it)
         if kind ~= "sprites" and not picking then play(st, ws, kind, it.n) end
       end
     end
@@ -296,7 +296,7 @@ function LW.draw_things(ws, x, y, w, h)
       library.delete(ws.project, kind, chosen.n)
       ws:reload_everything()
       LW.refresh(ws)
-      select(st, nil)
+      choose(st, nil)
       ws:say("Deleted (it's in the time machine if you want it back)")
       return
     end

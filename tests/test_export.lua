@@ -13,6 +13,24 @@ check(".love starts like a zip", blob:sub(1, 4) == "PK\3\4")
 check(".love has the game code", blob:find("game/main.lua", 1, true) ~= nil)
 check(".love has the runtime", blob:find("runtime/player.lua", 1, true) ~= nil)
 check(".love has no editors", blob:find("app/editors", 1, true) == nil)
+-- every module the runtime needs is packed (a forgotten one would crash every exported game)
+love.filesystem.write("export-check.love", blob)
+love.filesystem.mount("export-check.love", "export-check")
+local missing = {}
+for _, path in ipairs(export.runtime_files()) do
+  if path:match("%.lua$") then
+    for mod in (love.filesystem.read(path) or ""):gmatch('require%("([%w_%.]+)"%)') do
+      if (mod:match("^runtime%.") or mod:match("^lib%.")) and
+          not love.filesystem.getInfo("export-check/" .. mod:gsub("%.", "/") .. ".lua") then
+        missing[#missing + 1] = mod
+      end
+    end
+  end
+end
+love.filesystem.unmount("export-check.love")
+love.filesystem.remove("export-check.love")
+for _, m in ipairs(missing) do print("FAIL missing from exports: " .. m) end
+check(".love has every module the runtime needs", #missing == 0 and blob:find("runtime/kit.lua", 1, true) ~= nil)
 
 -- a pretend LÖVE folder
 love.filesystem.createDirectory("fakewin")

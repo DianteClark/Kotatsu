@@ -6,13 +6,25 @@ local zip = require("lib.zip")
 local json = require("lib.json")
 local export = {}
 
--- everything a game needs to run, and nothing from the editors
-local RUNTIME = {
-  "runtime/api.lua", "runtime/assets.lua", "runtime/audio.lua", "runtime/font.lua", "runtime/input.lua",
-  "runtime/lexer.lua", "runtime/music.lua", "runtime/palette.lua", "runtime/player.lua",
-  "runtime/preprocess.lua", "runtime/helpers.lua", "runtime/fonts/monogram.lua", "runtime/fonts/LICENSE-Monogram.txt",
-  "lib/json.lua", "LICENSE",
-}
+-- everything a game needs to run, and nothing from the editors: every file in runtime/ (found when exporting,
+-- so a new runtime file can never be forgotten), plus the JSON reader and the licence
+local function runtime_files()
+  local out = {}
+  local function walk(dir)
+    for _, f in ipairs(love.filesystem.getDirectoryItems(dir)) do
+      local path = dir .. "/" .. f
+      local info = love.filesystem.getInfo(path)
+      if info and info.type == "directory" then walk(path)
+      elseif info and info.type == "file" then out[#out + 1] = path end
+    end
+  end
+  walk("runtime")
+  table.sort(out)
+  out[#out + 1] = "lib/json.lua"
+  out[#out + 1] = "LICENSE"
+  return out
+end
+export.runtime_files = runtime_files
 
 local BOOT_MAIN = [[
 -- Made with Kotatsu (https://github.com/DianteClark/Kotatsu)
@@ -69,7 +81,7 @@ end
 -- the .love contents for a project, as one string (love_version: which LÖVE it says it's made for)
 function export.build_love(project, love_version)
   local files = {}
-  for _, path in ipairs(RUNTIME) do
+  for _, path in ipairs(runtime_files()) do
     local data = love.filesystem.read(path)
     if data then files[#files + 1] = { name = path, data = data } end
   end

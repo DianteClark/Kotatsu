@@ -280,8 +280,10 @@ function Player:tick()
   end
   self.input:update(self.focused)
   local tape = self.tape
-  tape.b[f] = self.input:btn()
-  tape.mx[f], tape.my[f], tape.mb[f] = self:mouse_state()
+  if f <= 108000 then        -- (the first 30 minutes of a run are kept for replays)
+    tape.b[f] = self.input:btn()
+    tape.mx[f], tape.my[f], tape.mb[f] = self:mouse_state()
+  end
   if self.run_jobs and not self:call(self.run_jobs) then return false end
   if self.kit_update and not self:call(self.kit_update) then return false end
   local update = self.env._update60 or self.env._update

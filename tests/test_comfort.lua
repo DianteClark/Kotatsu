@@ -127,7 +127,6 @@ check("nothing new when up to date", Home.news_since(projects.VERSION) == nil)
 press()
 -- keyboard navigation: Tab moves between buttons, Enter presses the one with the ring
 do
-  local ui = require("ui.ui")
   local was_on, was_focus = ui.nav.on, ui.focus
   ui.nav.on, ui.nav.index, ui.focus = true, 0, nil
   local function frame()
