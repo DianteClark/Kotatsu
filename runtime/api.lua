@@ -13,6 +13,8 @@ local TAU = math.pi * 2
 function api.new(player)
   local g = love.graphics
   local st = { color = 7, camx = 0, camy = 0, curx = 0, cury = 0 }
+  -- (the debug view in the editor asks where the camera is)
+  player.camera_pos = function() return st.camx, st.camy end
   local env = {}
 
   -- palette swaps: drawpal[c] = the colour actually used when you ask for c; hidden[c] = see-through in sprites

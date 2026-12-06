@@ -292,6 +292,8 @@ Pick a sprite on the sheet (in the panel on the right), draw it big in the middl
   and speed. Draw the next frames to its right. Every animation is in the list with a little moving preview
   (and a search box once you have lots). **Onion skin** (above the canvas) shows the previous frame faintly.
 - **Sprite 0 is the empty map tile**, so start drawing at sprite 1.
+- **Big sprites:** the **1×1 / 2×2 / 4×4** buttons above the canvas make a sprite bigger, on the same sheet.
+  `spr(n, x, y)` draws the whole thing.
 - **Layers** (in the panel on the right): **+** adds one. Draw the outline on one layer and the colours on another;
   ◉ hides a layer while you work. The game sees them all flattened together.
 - **Select (S):** drag a box around some pixels, then drag them somewhere else. **H**/**V** flip them,
@@ -315,7 +317,7 @@ Pick tiles on the sheet (drag for a multi-tile stamp) and paint. **B** brush, **
 - **Moving around:** the wheel scrolls (Shift+wheel sideways), **Ctrl+wheel** zooms, Space+drag moves.
   The **minimap** in the corner shows the whole map: click or drag on it to jump. **Fit map** zooms out
   until everything fits (down to 25%).
-- **Map size:** the - / + under the tiles change it 16 tiles at a time (undo works).
+- **Map size:** in the **Map size** section of the panel, 16 tiles at a time (undo works).
 - The « » button folds the side panel away for more room; drag its edge to resize it.
 
 - **Layers:** **+** adds one (e.g. "deco" for flowers behind everything).
@@ -332,6 +334,12 @@ Pick tiles on the sheet (drag for a multi-tile stamp) and paint. **B** brush, **
   Code-free games use it all by themselves: ladders climb, and there's a **player touches hazard** rule.
   Older projects: **Walls from flag 0** paints Solid wherever a tile has flag 0.
 - The dashed box is one screen (480×270).
+
+**Debug view:** while your game plays, press **Debug** (or **F10**): every table with an `x` and `y` gets a
+box and its name, and painted collision shows up. If something "should have hit", you'll see why.
+
+**Screen and colours:** pick them in **New Project**, or later in **Settings → Game**: PICO-8's 128×128,
+the Game Boy's 160×144 and 4 greens, 1-bit black and white... Colour numbers keep working in every set.
 
 ## 15. SFX
 

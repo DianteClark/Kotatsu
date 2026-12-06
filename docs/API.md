@@ -31,7 +31,7 @@ Plain Lua (LuaJIT / Lua 5.1) plus:
 | `print(text, [x, y], [c])` | returns the x after the text. `print(text)` uses a text cursor |
 | `font([name])` | `"default"`: the clean Monogram font (6px per letter, 11px per line) · `"small"`: tiny 3×5 font (4px per letter) |
 | `text_width(text)` | width in pixels with the current font (5 px per letter by default, 4 with `"small"`) |
-| `spr(n, x, y, [w, h], [flip_x], [flip_y])` | sprite `n` from `sprites.png` (cells are `sprite_size`, default 16) |
+| `spr(n, x, y, [w, h], [flip_x], [flip_y])` | sprite `n` from `sprites.png` (cells are `sprite_size`, default 16). A big sprite (made 2×2 or 4×4 in the Sprites tab) is drawn whole unless you give `w`, `h` |
 | `sspr(sx, sy, sw, sh, dx, dy, [dw, dh], [flip_x], [flip_y])` | any part of the sheet, stretched |
 | `color(c)` | default colour for the calls above |
 | `pal(a, b)` | draw colour `a` as colour `b` from now on (shapes, text and sprites). `pal()` resets all swaps |

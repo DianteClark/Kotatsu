@@ -2,6 +2,19 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### Big sprites, the debug view, and presets
+- **Big sprites on the same sheet:** make any sprite **2×2** or **4×4** cells (buttons above the canvas).
+  The canvas shows the whole block, the sheet frames it, and `spr(n, x, y)` draws all of it. Animations
+  made from a big sprite step a whole block per frame. In the Map tab, picking a big sprite picks it whole.
+- **Debug view** while playing (**Debug** in the play toolbar, or **F10**): a box and a name around every
+  table in your game that has an `x` and a `y` (the player, each coin in a list...), plus the collision you
+  painted. Great for "why didn't that hit?".
+- **Screen and colour presets:** New Project asks for a screen (Wide, Small, PICO-8 128×128, Game Boy
+  160×144, Big) and colours (Kotatsu, Game Boy, Pocket, 1-bit, Midnight). Change either later in
+  **Settings → Game**; switching colours repaints your sprites so every colour number keeps its meaning
+  (a copy goes in the time machine first).
+- The new-project starter code works on any screen size.
+
 ### Scenes and doors
 - **Scenes:** several maps in one game (a cave, a house, level 2), listed in the Map tab's new **Scenes**
   section. New, rename (doors that lead there follow along) and delete.

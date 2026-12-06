@@ -830,6 +830,10 @@ function Workspace:draw_play_toolbar(x, y, w)
     if self.recording then self:stop_recording() else self:start_recording() end
   end
   if btn("eye", "Variables", "Show your game's variables, changing live", self.show_vars) then self.show_vars = not self.show_vars end
+  if btn("grid", "Debug", "Debug view (" .. keys.label_for("debug") .. "): boxes around things with x and y, with their names, " ..
+      "and the collision you painted", self.show_debug) then
+    self.show_debug = not self.show_debug
+  end
   -- how much of each frame the game uses (100% = it can't keep up)
   local pct = math.floor(p.cpu * 100 + 0.5)
   local col = pct > 90 and "bad" or (pct > 60 and "accent" or "good")
@@ -877,6 +881,7 @@ function Workspace:draw_game(x, y, w, h)
   if beside and ui.pressed then p.focused = ui.inside(x, y, w, h) end
   p:render()
   p:present(x + 12, y + 12, w - 24, h - 40)
+  if self.show_debug then p:draw_debug() end
   if beside then
     ui.border(p.focused and "accent" or "line", x + 4, y + 4, w - 8, h - 30, 6)
     local hint = p.focused and "the game has the keyboard  ·  click the editors to take it back  ·  " .. keys.label_for("save") .. " reloads your code"
@@ -989,8 +994,48 @@ end
 function Workspace:settings_game(x, y, w)
   local d = self.project.data
   local f, fb = theme.font("sans", 14), theme.font("bold", 14)
+  local f12 = theme.font("sans", 12)
   ui.text("Screen", x, y, "accent2", fb)
   y = para(("%d x %d pixels, sprites %d x %d."):format(d.width, d.height, d.sprite_size, d.sprite_size), x, y + 24, w)
+  local fl = ui.flow(x, y, w, 28, 6)
+  for _, sc in ipairs(projects.SCREENS) do
+    local bw = f12:getWidth(sc[3]) + 18
+    local bx, by = fl:place(bw)
+    if ui.button(sc[3], bx, by, bw, 28, { font = f12, style = (d.width == sc[1] and d.height == sc[2]) and "accent" or "normal",
+        tip = sc[4] .. ". Your art and map stay as they are; only the game's window changes." }) then
+      d.width, d.height = sc[1], sc[2]
+      projects.save_data(self.project)
+      self.map.screen_w, self.map.screen_h = d.width, d.height
+    end
+  end
+  y = fl:bottom() + 14
+  ui.text("Colours", x, y, "accent2", fb)
+  y = para("Every colour number keeps working; it just looks different. (A copy goes in the time machine first.)", x, y + 24, w)
+  fl = ui.flow(x, y, w, 28, 6)
+  local current = "custom"
+  for _, pr in ipairs(require("runtime.palette").PRESETS) do
+    local same = true
+    for i = 1, 32 do
+      local want = (pr.colors and pr.colors[i]) or require("runtime.palette").DEFAULT[i]
+      local have = (d.colors and d.colors[i]) or require("runtime.palette").DEFAULT[i]
+      if want ~= have then same = false; break end
+    end
+    if same then current = pr.id end
+  end
+  for _, pr in ipairs(require("runtime.palette").PRESETS) do
+    local bw = f12:getWidth(pr.name) + 18
+    local bx, by = fl:place(bw)
+    if ui.button(pr.name, bx, by, bw, 28, { font = f12, style = current == pr.id and "accent" or "normal", tip = pr.about })
+        and current ~= pr.id then
+      self:save_all(true)
+      pcall(history.snapshot, self.project, "before_colours", 0)
+      self.sprites:apply_colors(pr.colors)
+      projects.save_data(self.project)
+      self:save_all(true)
+      self:say("Colours: " .. pr.name)
+    end
+  end
+  y = fl:bottom() + 14
   if ui.button(d.crt and "TV look: on" or "TV look: off", x, y, 150, 32,
       { style = d.crt and "accent" or "normal", font = f,
         tip = "An old-TV look for your game: soft lines between pixel rows and darker corners" }) then
@@ -1599,6 +1644,8 @@ function Workspace:keypressed(key)
   elseif p and keys.is("screenshot", key) then self:screenshot()
   elseif p and keys.is("pause", key) then p:set_paused(not p.paused)
   elseif p and keys.is("step", key) then p:step()
+  elseif p and keys.is("debug", key) then
+    self.show_debug = not self.show_debug
   elseif p and keys.is("record", key) then
     if self.recording then self:stop_recording() elseif not self.gif_job then self:start_recording() end
   elseif key == "escape" and beside and p.focused then

@@ -68,6 +68,8 @@ return function(app)
   local function ws_for(p) return Workspace.new(app, p) end
   local SCENES = {
     { "home", function() app.screen = Home.new(app) end },
+    { "home/new project", function() app.screen = Home.new(app); app.screen.newbox = { text = "" }
+      app.screen.new_screen, app.screen.new_colors = 4, "gameboy" end, function() require("ui.ui").focus = nil end },
     { "home/shortcuts", function() app.screen = Home.new(app); shortcuts.show() end, function() shortcuts.open = false end },
   }
   for _, tab in ipairs({ "code", "sprites", "map", "sfx", "music", "events" }) do

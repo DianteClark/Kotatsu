@@ -390,6 +390,75 @@ function Player:present(x, y, w, h)
   return dx, dy, dw, dh
 end
 
+-- the debug view (Kotatsu's play toolbar): painted collision, and a box around every table in the game
+-- that has an x and a y (the player, enemies in a list...), with its name. Drawn over the game picture.
+local DEBUG_COLL = { { 0.9, 0.3, 0.3 }, { 1, 0.65, 0.3 }, { 0.4, 0.85, 0.5 }, { 0.5, 0.6, 1 } }
+function Player:draw_debug()
+  local v = self.view
+  if not v then return end
+  local s = v.scale
+  local cx, cy = 0, 0
+  if self.camera_pos then cx, cy = self.camera_pos() end
+  local ts = self.sprite_size
+  love.graphics.push("all")
+  love.graphics.origin()
+  love.graphics.setScissor(v.x, v.y, self.W * s, self.H * s)
+  love.graphics.setLineWidth(1)
+  -- collision cells on screen
+  local m = self.map
+  if m and m.collision then
+    local x0, y0 = math.max(0, math.floor(cx / ts)), math.max(0, math.floor(cy / ts))
+    local x1 = math.min(m.width - 1, math.floor((cx + self.W) / ts))
+    local y1 = math.min(m.height - 1, math.floor((cy + self.H) / ts))
+    for ty = y0, y1 do
+      for tx = x0, x1 do
+        local k = m.collision[ty * m.width + tx + 1]
+        local c = DEBUG_COLL[k]
+        if c then
+          local sx, sy = v.x + (tx * ts - cx) * s, v.y + (ty * ts - cy) * s
+          love.graphics.setColor(c[1], c[2], c[3], 0.25)
+          love.graphics.rectangle("fill", sx, sy, ts * s, ts * s)
+          love.graphics.setColor(c[1], c[2], c[3], 0.8)
+          love.graphics.rectangle("line", sx + 0.5, sy + 0.5, ts * s - 1, ts * s - 1)
+        end
+      end
+    end
+  end
+  -- things with x and y: global tables, and tables inside global lists
+  local lf = love.graphics.getFont()
+  local shown = 0
+  local function box(t, name)
+    if shown > 300 or type(t.x) ~= "number" or type(t.y) ~= "number" then return end
+    shown = shown + 1
+    local w = type(t.w) == "number" and t.w or ts
+    local h = type(t.h) == "number" and t.h or ts
+    local sx, sy = v.x + (t.x - cx) * s, v.y + (t.y - cy) * s
+    love.graphics.setColor(0.3, 1, 0.9, 0.9)
+    love.graphics.rectangle("line", sx + 0.5, sy + 0.5, w * s - 1, h * s - 1)
+    love.graphics.setColor(0, 0, 0, 0.6)
+    love.graphics.rectangle("fill", sx, sy - 14, lf:getWidth(name) + 6, 14)
+    love.graphics.setColor(0.3, 1, 0.9, 1)
+    love.graphics.print(name, sx + 3, sy - 14)
+  end
+  local names = {}
+  for k, val in pairs(self.env) do
+    if not self.builtin[k] and type(k) == "string" and type(val) == "table" then names[#names + 1] = k end
+  end
+  table.sort(names)
+  for _, k in ipairs(names) do
+    local t = self.env[k]
+    if type(t.x) == "number" and type(t.y) == "number" then
+      box(t, k)
+    else
+      for i, item in ipairs(t) do
+        if type(item) == "table" then box(item, k .. "[" .. i .. "]") end
+        if i > 100 then break end
+      end
+    end
+  end
+  love.graphics.pop()
+end
+
 -- sound effects ------------------------------------------------------------------
 function Player:play_sfx(n)
   if n == -1 then self:stop_audio(); return end

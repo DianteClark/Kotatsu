@@ -20,13 +20,15 @@ local TEMPLATE = [[
 function _init()
   t = 0
   steam = {}
+  -- the middle of the screen (whatever size it is)
+  cx, cy = screen_width / 2, screen_height / 2
 end
 
 function _update()
   t += 1
   -- a new puff of steam every few frames
   if t % 6 == 0 then
-    add(steam, { x = 236 + rnd(8), y = 150, life = 60 })
+    add(steam, { x = cx - 4 + rnd(8), y = cy - 4, life = 50 })
   end
   for s in all(steam) do
     s.y -= 0.6
@@ -39,15 +41,17 @@ end
 function _draw()
   cls(17)
   -- the mug
-  rectfill(220, 160, 260, 200, 15)
-  rectfill(224, 164, 256, 168, 4)
-  circ(266, 178, 8, 15)
+  rectfill(cx - 16, cy, cx + 16, cy + 30, 15)
+  rectfill(cx - 13, cy + 3, cx + 13, cy + 6, 4)
+  circ(cx + 22, cy + 14, 6, 15)
   -- steam
   for s in all(steam) do
     circfill(s.x, s.y, s.life / 20, 6)
   end
-  print("hello, kotatsu!", 195, 100 + sin(t / 120) * 3, 7)
-  print("edit main.lua and press f5", 162, 230, 13)
+  local hi = "hello, kotatsu!"
+  print(hi, cx - text_width(hi) / 2, cy - 50 + sin(t / 120) * 3, 7)
+  local hint = screen_width < 240 and "f5: play" or "edit main.lua and press f5"
+  print(hint, cx - text_width(hint) / 2, screen_height - 20, 13)
 end
 ]]
 
@@ -108,12 +112,25 @@ function projects.save_data(p)
 end
 
 -- sprite_size: 8 (tiny, like PICO-8), 16 (the default) or 32 (big and detailed)
-function projects.create(name, sprite_size)
+-- screen sizes to start from (any size works; these are the usual ones)
+projects.SCREENS = {
+  { 480, 270, "Wide", "480 x 270: Kotatsu's usual size" },
+  { 320, 180, "Small", "320 x 180: chunky pixels, still wide" },
+  { 128, 128, "PICO-8", "128 x 128, like PICO-8" },
+  { 160, 144, "Game Boy", "160 x 144, like the Game Boy" },
+  { 640, 360, "Big", "640 x 360: lots of room" },
+}
+
+-- opts (all optional): width, height, colors (a palette preset's 32 colours)
+function projects.create(name, sprite_size, opts)
+  opts = opts or {}
   name = (name and name ~= "") and name or "My Game"
   local id = unique_id(projects.slug(name))
   local dir = ROOT .. "/" .. id
   love.filesystem.createDirectory(dir)
   local p = { id = id, dir = dir, data = projects.default_data(name, sprite_size) }
+  if opts.width then p.data.width, p.data.height = opts.width, opts.height end
+  if opts.colors then p.data.colors = opts.colors end
   projects.save_data(p)
   love.filesystem.write(dir .. "/main.lua", TEMPLATE)
   return p

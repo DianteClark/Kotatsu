@@ -264,8 +264,30 @@ function Home:draw_home(W, H)
         self.new_size = sz[1]
       end
     end
-    if ui.button("Create", lx, by + 110, lw / 2 - 6, 40, { style = "accent" }) then self:create() end
-    if ui.button("Cancel", lx + lw / 2 + 6, by + 110, lw / 2 - 6, 40) then self.newbox = nil; ui.focus = nil end
+    -- the screen size and the colours (both can be changed later in Settings)
+    local fl = ui.flow(lx + 56, by + 104, lw - 56, 26, 4)
+    ui.text("screen", lx, by + 110, "dim", fs)
+    for i, sc in ipairs(projects.SCREENS) do
+      local bwid = fs:getWidth(sc[3]) + 16
+      local bx, byy = fl:place(bwid)
+      if ui.button(sc[3], bx, byy, bwid, 26, { font = fs, style = (self.new_screen or 1) == i and "accent" or "normal", tip = sc[4] }) then
+        self.new_screen = i
+      end
+    end
+    local cy2 = fl:bottom() + 8
+    ui.text("colours", lx, cy2 + 6, "dim", fs)
+    fl = ui.flow(lx + 56, cy2, lw - 56, 26, 4)
+    for _, pr in ipairs(palette.PRESETS) do
+      local bwid = fs:getWidth(pr.name) + 16
+      local bx, byy = fl:place(bwid)
+      if ui.button(pr.name, bx, byy, bwid, 26, { font = fs, style = (self.new_colors or "kotatsu") == pr.id and "accent" or "normal",
+          tip = pr.about }) then
+        self.new_colors = pr.id
+      end
+    end
+    local cby = fl:bottom() + 12
+    if ui.button("Create", lx, cby, lw / 2 - 6, 40, { style = "accent" }) then self:create() end
+    if ui.button("Cancel", lx + lw / 2 + 6, cby, lw / 2 - 6, 40) then self.newbox = nil; ui.focus = nil end
   else
     if ui.button("+  New Project", lx, by, lw, 46, { style = "accent", font = theme.font("bold", 16) }) then
       self.newbox = { text = "" }
@@ -511,7 +533,9 @@ function Home:draw_comfort(x, y, w)
 end
 
 function Home:create()
-  local p = projects.create(self.newbox.text ~= "" and self.newbox.text or "My Game", self.new_size or 16)
+  local sc = projects.SCREENS[self.new_screen or 1]
+  local p = projects.create(self.newbox.text ~= "" and self.newbox.text or "My Game", self.new_size or 16,
+    { width = sc[1], height = sc[2], colors = palette.preset(self.new_colors or "kotatsu") })
   self.newbox = nil
   ui.focus = nil
   self:open(p)

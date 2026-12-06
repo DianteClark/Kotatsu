@@ -281,6 +281,37 @@ function Sprite:refresh(all)
 end
 function Sprite:refresh_image() self.image:replacePixels(self.data) end
 
+-- a whole new set of colours (a preset, or nil for Kotatsu's own). Every pixel keeps its colour number,
+-- so a red (8) pixel shows as the new colour 8.
+function Sprite:apply_colors(colors)
+  local old = {}
+  for i = 0, palette.size - 1 do local c = palette.rgb[i]; old[i] = { c[1], c[2], c[3] } end
+  palette.apply(colors)
+  local new = palette.rgb
+  local cache = {}
+  local function remap(_, _, r, g, b, a)
+    if a < 0.5 then return r, g, b, a end
+    local key = math.floor(r * 255 + 0.5) * 65536 + math.floor(g * 255 + 0.5) * 256 + math.floor(b * 255 + 0.5)
+    local best = cache[key]
+    if not best then
+      local bd = math.huge
+      best = 0
+      for i = 0, palette.size - 1 do
+        local c = old[i]
+        local d = (c[1] - r) ^ 2 + (c[2] - g) ^ 2 + (c[3] - b) ^ 2
+        if d < bd then best, bd = i, d end
+      end
+      cache[key] = best
+    end
+    local n = new[best]
+    return n[1], n[2], n[3], a
+  end
+  for _, l in ipairs(self.layers) do l.data:mapPixel(remap) end
+  self:refresh(true)
+  self.project.data.colors = colors
+  self.dirty = true
+end
+
 -- importing art ----------------------------------------------------------------------
 -- Drop an .aseprite / .ase / .png file on the window. Each frame goes into the sheet starting at the
 -- sprite you have selected. Aseprite tags become animations. Colours snap to the nearest palette colour.

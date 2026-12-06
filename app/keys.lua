@@ -18,6 +18,7 @@ keys.ACTIONS = {
   { id = "pause", label = "Pause / resume (while playing)", default = { "f7" } },
   { id = "step", label = "Step one frame (while playing)", default = { "f8" } },
   { id = "record", label = "Record a GIF (while playing)", default = { "f9" } },
+  { id = "debug", label = "Debug view (while playing)", default = { "f10" } },
 }
 
 local BY_ID = {}
