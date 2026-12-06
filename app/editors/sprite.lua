@@ -606,7 +606,8 @@ function Sprite:keypressed(key)
       return
     end
   end
-  if key == "1" or key == "2" or key == "3" then self.brush = tonumber(key); return end
+  if key:match("^[1-8]$") then self.brush = tonumber(key); return end
+  if key == "u" then self:outline(); return end
   for _, t in ipairs(TOOLS) do if key == t.key then self.tool = t.id end end
   if key == "[" then self:step_sprite(-1) end
   if key == "]" then self:step_sprite(1) end
@@ -665,11 +666,15 @@ function Sprite:draw(x, y, w, h)
   local label_w = narrow and 0 or 28
   if not narrow then ui.text("size", tools_x, opt_y + 6, "faint", f12) end
   local bsz = math.floor((tools_w - label_w - 2) / 3)
-  for n = 1, 3 do
-    if ui.button(tostring(n), tools_x + label_w + (n - 1) * (bsz + 1), opt_y, bsz, 24,
-        { font = f12, style = self.brush == n and "accent" or "normal", tip = ("Brush %d pixel%s wide (%d)"):format(n, n > 1 and "s" or "", n) }) then
-      self.brush = n
-    end
+  local bx0 = tools_x + label_w
+  if ui.button("−", bx0, opt_y, bsz, 24, { font = f12, tip = "Smaller brush (keys 1 to 8 pick a size)" }) then
+    self.brush = math.max(1, self.brush - 1)
+  end
+  ui.rect("bg", bx0 + bsz + 1, opt_y, bsz, 24, 4)
+  ui.text(tostring(self.brush), bx0 + bsz + 1, opt_y + 5, "text", f12, "center", bsz)
+  ui.tip(("The pencil and eraser are %d pixel%s wide"):format(self.brush, self.brush > 1 and "s" or ""), bx0 + bsz + 1, opt_y, bsz, 24)
+  if ui.button("+", bx0 + 2 * (bsz + 1), opt_y, bsz, 24, { font = f12, tip = "Bigger brush (keys 1 to 8 pick a size)" }) then
+    self.brush = math.min(8, self.brush + 1)
   end
   if ui.button("Mirror", tools_x, opt_y + 30, tools_w, 24, { font = f12, style = self.mirror and "accent" or "normal",
       tip = "Draw on one side and the other side copies it (great for faces and characters)" }) then
@@ -679,10 +684,15 @@ function Sprite:draw(x, y, w, h)
       tip = "Only paint every other pixel, in a checkerboard: good for shading and see-through looks" }) then
     self.dither = not self.dither
   end
-  if opt_y + 110 < y + h then
-    ui.text("ℹ keys", tools_x, opt_y + 92, "faint", f12)
-    ui.tip("H / V: flip  ·  T: turn (with a selection)\nDel: clear\n[ ]: previous / next sprite\n1 2 3: brush size\n" ..
-           "Ctrl+C / X / V: copy, cut, paste\nCtrl+Z / Y: undo, redo\nRight-click: pick a colour", tools_x, opt_y + 88, 80, 22)
+  if ui.button("Outline", tools_x, opt_y + 86, tools_w, 24, { font = f12,
+      tip = "Put an outline in the chosen colour round everything on this sprite (U)" }) then
+    self:outline()
+  end
+  if opt_y + 138 < y + h then
+    ui.text("ℹ keys", tools_x, opt_y + 120, "faint", f12)
+    ui.tip("Shift+click: a straight line from your last dot\nShift with Line / Rect / Circle: straight, square, round\n" ..
+           "H / V: flip  ·  T: turn (with a selection)\nDel: clear\n[ ]: previous / next sprite\n1 to 8: brush size  ·  U: outline\n" ..
+           "Ctrl+C / X / V: copy, cut, paste\nCtrl+Z / Y: undo, redo\nRight-click: pick a colour", tools_x, opt_y + 116, 80, 22)
   end
 
   -- the work area: everything below is sized to fit it
@@ -808,9 +818,15 @@ function Sprite:draw(x, y, w, h)
   if self.tool == "select" then
     self:select_mouse(over, mx, my, cx, cy, canvas_px, canvas_ph)
   elseif over and ui.clicked(cx, cy, canvas_px, canvas_ph) then
+    local lp = self.last_point
+    local joined = ui.shift() and lp and lp.sprite == self.current and (self.tool == "pencil" or self.tool == "eraser")
     self.stroke = { x0 = mx, y0 = my, lx = mx, ly = my }
     if self.tool ~= "picker" then self:push_undo() end
-    self:apply_point(mx, my, true)
+    if joined then
+      line_points(lp.x, lp.y, mx, my, function(px, py) self:apply_point(px, py) end)   -- (Shift+click: a straight line)
+    else
+      self:apply_point(mx, my, true)
+    end
   elseif over and rdown then
     self.color = self:index_at(mx, my) or self.color
   end
@@ -822,9 +838,21 @@ function Sprite:draw(x, y, w, h)
       self.stroke.lx, self.stroke.ly = mx, my
       if self.tool == "picker" and over then self.color = self:index_at(mx, my) or self.color end
     else
-      self:finish_stroke(mx, my)
+      if self.tool == "pencil" or self.tool == "eraser" then
+        self.last_point = { x = self.stroke.lx, y = self.stroke.ly, sprite = self.current }
+      end
+      self:finish_stroke(self:constrain(mx, my))
       self.stroke = nil
     end
+  end
+  -- Shift held: show the straight line a Shift+click would draw
+  local lp = self.last_point
+  if over and not self.stroke and ui.shift() and lp and lp.sprite == self.current
+      and (self.tool == "pencil" or self.tool == "eraser") then
+    theme.set(self.tool == "eraser" and theme.a("text", 0.35) or palette.color(self.color))
+    line_points(lp.x, lp.y, mx, my, function(px, py)
+      if px >= 0 and py >= 0 and px < ew and py < eh then love.graphics.rectangle("fill", cx + px * zoom, cy + py * zoom, zoom, zoom) end
+    end)
   end
   -- shape preview
   if self.stroke and (self.tool == "line" or self.tool == "rect" or self.tool == "circle") then
@@ -835,9 +863,10 @@ function Sprite:draw(x, y, w, h)
       end
     end
     local s = self.stroke
-    if self.tool == "line" then line_points(s.x0, s.y0, mx, my, f)
-    elseif self.tool == "rect" then rect_points(s.x0, s.y0, mx, my, f)
-    else ellipse_points(s.x0, s.y0, mx, my, f) end
+    local ex, ey = self:constrain(mx, my)
+    if self.tool == "line" then line_points(s.x0, s.y0, ex, ey, f)
+    elseif self.tool == "rect" then rect_points(s.x0, s.y0, ex, ey, f)
+    else ellipse_points(s.x0, s.y0, ex, ey, f) end
   end
   if over then
     ui.border(theme.a("text", 0.6), cx + mx * zoom, cy + my * zoom, zoom, zoom)
@@ -1369,10 +1398,12 @@ end
 -- one dot of paint, with the brush size, mirror and dither settings
 function Sprite:dab(px, py, c)
   local half = math.floor((self.brush - 1) / 2)
+  local mid, r2 = (self.brush - 1) / 2, (self.brush / 2) ^ 2
   for dy = 0, self.brush - 1 do
     for dx = 0, self.brush - 1 do
       local x, y = px - half + dx, py - half + dy
-      if not self.dither or (x + y) % 2 == 0 then
+      local round = self.brush < 4 or (dx - mid) ^ 2 + (dy - mid) ^ 2 <= r2     -- (big brushes are round)
+      if round and (not self.dither or (x + y) % 2 == 0) then
         self:set(x, y, c)
         if self.mirror then self:set(self:ew() - 1 - x, y, c) end
       end
@@ -1391,6 +1422,52 @@ function Sprite:apply_point(px, py, first)
   elseif t == "picker" and first then
     self.color = self:index_at(px, py) or self.color
   end
+end
+
+-- with Shift held, shapes snap: lines to flat, upright or diagonal, boxes and circles to squares
+function Sprite:constrain(mx, my)
+  local s = self.stroke
+  if not (s and ui.shift()) then return mx, my end
+  local dx, dy = mx - s.x0, my - s.y0
+  local t = self.tool
+  if t == "rect" or t == "circle" then
+    local d = math.max(math.abs(dx), math.abs(dy))
+    return s.x0 + (dx < 0 and -d or d), s.y0 + (dy < 0 and -d or d)
+  elseif t == "line" then
+    local ax, ay = math.abs(dx), math.abs(dy)
+    if ax > ay * 2 then return mx, s.y0
+    elseif ay > ax * 2 then return s.x0, my end
+    local d = math.max(ax, ay)
+    return s.x0 + (dx < 0 and -d or d), s.y0 + (dy < 0 and -d or d)
+  end
+  return mx, my
+end
+
+-- an outline in the chosen colour round everything drawn on this sprite (every see-through pixel that
+-- touches a drawn one, up, down, left or right)
+function Sprite:outline()
+  local ew, eh = self:ew(), self:eh()
+  local edge = {}
+  for y = 0, eh - 1 do
+    for x = 0, ew - 1 do
+      local _, _, _, a = self:get(x, y)
+      if a < 0.5 then
+        for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+          local nx, ny = x + d[1], y + d[2]
+          if nx >= 0 and ny >= 0 and nx < ew and ny < eh then
+            local _, _, _, na = self:get(nx, ny)
+            if na >= 0.5 then edge[#edge + 1] = { x, y }; break end
+          end
+        end
+      end
+    end
+  end
+  if #edge == 0 then return 0 end
+  self:push_undo()
+  for _, e in ipairs(edge) do self:set(e[1], e[2], self.color) end
+  self:refresh()
+  self.dirty = true
+  return #edge
 end
 
 function Sprite:finish_stroke(mx, my)

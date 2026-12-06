@@ -88,6 +88,8 @@ function Code:check_external()
 end
 
 -- syntax colours -------------------------------------------------------------------
+local DECL = { ["local"] = true, ["function"] = true }
+local CONST = { ["true"] = true, ["false"] = true, ["nil"] = true }
 function Code:rehighlight()
   local lines = { {} }
   local tokens = lexer.tokenize(table.concat(self.lines, "\n"))
@@ -96,14 +98,17 @@ function Code:rehighlight()
   self.words = words
   for i, t in ipairs(tokens) do
     local color = "text"
-    if t.type == "keyword" then color = "kw"
+    if t.type == "keyword" then
+      color = DECL[t.text] and "decl" or (CONST[t.text] and "const" or "kw")
     elseif t.type == "string" then color = "str"
     elseif t.type == "number" then color = "num"
     elseif t.type == "comment" then color = "com"
     elseif t.type == "op" then color = "op"
     elseif t.type == "name" then
       local nxt = tokens[i + 1]
-      if API[t.text] or (nxt and nxt.text == "(") or t.text:match("^_") then color = "fn" end
+      if API[t.text] then color = "api"                                  -- Kotatsu's own commands
+      elseif (nxt and nxt.text == "(") or t.text:match("^_") then color = "fn"
+      else color = "var" end
     end
     local first = true
     for piece in (t.text .. "\n"):gmatch("(.-)\n") do

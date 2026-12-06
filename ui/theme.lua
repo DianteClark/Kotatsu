@@ -18,12 +18,21 @@ theme.hex = hex
 --   on_accent              text on accent buttons
 --   errbg                  the "oops" box behind error messages
 --   kw str num com fn op   code colours: keywords, "strings", numbers, -- comments, functions, + - = ( )
+--   decl var api const     more code colours (themes without them borrow kw / text / fn / num):
+--                          local and function, your variables, Kotatsu's own commands, true false nil
 theme.THEMES = {
   { id = "kotatsu", name = "Kotatsu", c = {
     bg = "1e1a24", panel = "29232f", panel2 = "332b3a", line = "43394b", text = "f4e9d8", dim = "a89cae",
     faint = "6f6577", accent = "ff9e5e", accent2 = "ffcf8a", good = "8ed081", bad = "ff6b6b", hover = "3d3446",
     press = "4a3f55", deep = "16131a", curline = "2a2431", on_accent = "2a1d14", errbg = "2b1d24",
-    kw = "ff9e5e", str = "a8d982", num = "ffcf8a", com = "7d7287", fn = "8ec9ff", op = "d9c7e6" } },
+    kw = "ff8f5a", decl = "f78fd8", const = "c39bff", str = "b7ec7a", num = "ffd36b", com = "857a90",
+    fn = "7fd4ff", api = "5ee6c4", var = "eadff5", op = "d9c7e6" } },
+  { id = "vivid", name = "Vivid", c = {
+    bg = "1e1e1e", panel = "252526", panel2 = "2d2d30", line = "3e3e42", text = "d4d4d4", dim = "a0a0a0",
+    faint = "6e6e6e", accent = "3794ff", accent2 = "75beff", good = "89d185", bad = "f48771", hover = "37373d",
+    press = "45454b", deep = "181818", curline = "282828", on_accent = "ffffff", errbg = "3a1d1d",
+    kw = "c586c0", decl = "569cd6", str = "ce9178", num = "b5cea8", com = "6a9955", fn = "dcdcaa", op = "d4d4d4",
+    var = "9cdcfe", api = "4ec9b0", const = "569cd6" } },
   { id = "matcha", name = "Matcha", c = {
     bg = "1a211c", panel = "222b25", panel2 = "2b362e", line = "3a473d", text = "e8f0e0", dim = "a3b3a0",
     faint = "6b7a68", accent = "9ccf6a", accent2 = "d8e8a0", good = "9ccf6a", bad = "ff7b72", hover = "324036",
@@ -60,7 +69,12 @@ for _, t in ipairs(theme.THEMES) do theme.THEMES_BY_ID[t.id] = t end
 function theme.apply(id)
   local t = theme.THEMES[1]
   for _, th in ipairs(theme.THEMES) do if th.id == id then t = th end end
-  for k, v in pairs(t.c) do
+  local cols = {}
+  for k, v in pairs(t.c) do cols[k] = v end
+  -- (the extra code colours: a theme without them uses its nearest ones)
+  local borrow = { decl = "kw", var = "text", api = "fn", const = "num" }
+  for k, from in pairs(borrow) do cols[k] = cols[k] or cols[from] end
+  for k, v in pairs(cols) do
     local c = hex(v)
     -- change the colour tables in place, so anything holding on to one sees the new colour too
     if theme.c[k] then for i = 1, 4 do theme.c[k][i] = c[i] end else theme.c[k] = c end

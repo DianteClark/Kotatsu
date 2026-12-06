@@ -74,11 +74,12 @@ function ui.end_frame()
   if ok and cur then love.mouse.setCursor(cur) end
   ui.cursor = nil
   ui.wheel = 0
+  ui.wheel_x = 0
   ui.consumed = false
 end
 
--- call from love.wheelmoved
-function ui.on_wheel(dy) ui.wheel = ui.wheel + dy end
+-- call from love.wheelmoved (dx: sideways, from a trackpad's two-finger swipe or a tilting wheel)
+function ui.on_wheel(dy, dx) ui.wheel = ui.wheel + dy; ui.wheel_x = (ui.wheel_x or 0) + (dx or 0) end
 
 -- modifier keys, tracked from key events (in order), so quick shortcuts are never missed
 local MODS = { lctrl = 1, rctrl = 1, lgui = 1, rgui = 1, lshift = 1, rshift = 1, lalt = 1, ralt = 1 }

@@ -192,7 +192,7 @@ function love.quit()
   if app.screen and app.screen.save_all then app.screen:save_all(true) end
   pcall(require("app.updater").on_quit)     -- Windows: swap in a fresh Kotatsu.exe if one is waiting
 end
-function love.wheelmoved(_, dy) ui.on_wheel(dy) end
+function love.wheelmoved(dx, dy) ui.on_wheel(dy, dx) end
 -- dragging a file onto the window (an .aseprite or .png goes into the sprite sheet)
 function love.filedropped(file)
   if app.screen and app.screen.filedropped then app.screen:filedropped(file) end

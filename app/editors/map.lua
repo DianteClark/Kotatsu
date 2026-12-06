@@ -624,7 +624,8 @@ function Map:draw(x, y, w, h)
   local function on(r) return ui.inside(r.x, r.y, r.w, r.h) end
   local over_view = ui.inside(x, y, vw, h) and not (on(L.mini) or on(L.vbar) or on(L.hbar) or on(L.zoom))
 
-  -- wheel scrolls (Shift+wheel sideways), Ctrl+wheel zooms
+  -- wheel scrolls (Shift+wheel sideways), Ctrl+wheel zooms; a trackpad's two-finger swipe moves both ways
+  if ui.inside(x, y, vw, h) and ui.wheel_x ~= 0 then self.camx = self.camx + ui.wheel_x * 80 / self.zoom end
   if ui.inside(x, y, vw, h) and ui.wheel ~= 0 then
     if ui.ctrl() then self:zoom_by(ui.wheel > 0 and 1 or -1, ui.mx, ui.my)
     elseif ui.shift() then self.camx = self.camx - ui.wheel * 80 / self.zoom
@@ -753,7 +754,9 @@ function Map:draw(x, y, w, h)
   if self.stroke then
     if ui.down and not panning then
       if self.tool == "brush" then self:paint(mtx, mty)
-      elseif self.tool == "eraser" then self:set(mtx, mty, 0)
+      elseif self.tool == "eraser" then
+        local es = self.erase_size or 1                -- (a bigger eraser clears a square of tiles)
+        for dy = 0, es - 1 do for dx = 0, es - 1 do self:set(mtx + dx, mty + dy, 0) end end
       elseif self.tool == "terrain" then self:paint_terrain(mtx, mty) end
     elseif not ui.down then
       if self.tool == "rect" then
@@ -778,6 +781,7 @@ function Map:draw(x, y, w, h)
   if over_view then
     local pw, ph = self.stamp.w, self.stamp.h
     if (self.tool ~= "brush" and self.tool ~= "rect") or self:coll_mode() then pw, ph = 1, 1 end
+    if self.tool == "eraser" then pw, ph = self.erase_size or 1, self.erase_size or 1 end
     if self.stroke and self.tool == "rect" then
       local x0, y0 = math.min(self.stroke.x0, mtx), math.min(self.stroke.y0, mty)
       ui.rect(theme.a("accent", 0.25), ox + x0 * ts, oy + y0 * ts,
@@ -864,6 +868,19 @@ function Map:draw_panel(bx, y, pw, mtx, mty)
         self.dirty = true
       end
     else
+      if self.tool == "eraser" then
+        fl:text("eraser size", font, "dim")
+        local es = self.erase_size or 1
+        local ex, ey = fl:place(28)
+        if ui.button("−", ex, ey, 28, 28, { font = font, tip = "Smaller eraser" }) then self.erase_size = math.max(1, es - 1) end
+        local nx, ny = fl:place(28)
+        ui.text(tostring(es), nx, ny + 6, "text", font, "center", 28)
+        local px2, py2 = fl:place(28)
+        if ui.button("+", px2, py2, 28, 28, { font = font, tip = "Bigger eraser (up to 6 × 6 tiles)" }) then
+          self.erase_size = math.min(6, es + 1)
+        end
+        fl:newline()
+      end
       fl:text("layers", font, "dim")
       for li, layer in ipairs(self.map.layers) do
         local label = layer.name .. (self.hidden[li] and " (off)" or "")
@@ -976,7 +993,7 @@ function Map:draw_panel(bx, y, pw, mtx, mty)
     y = fl:bottom() + 10
   end
   -- the mouse and key help lives in a tooltip, so it never crowds the panel
-  local help = "Right-click: pick a tile\nWheel: scroll (Shift+wheel: sideways)\nCtrl+wheel: zoom\nSpace+drag or middle-drag: move around\n" ..
+  local help = "Right-click: pick a tile\nWheel or two fingers: scroll (Shift+wheel: sideways)\nCtrl+wheel: zoom\nSpace+drag or middle-drag: move around\n" ..
                "Arrows: move around\nClick the active layer again to hide it\nTab: grid on/off\nCtrl+Z / Ctrl+Y: undo / redo"
   ui.text("ℹ mouse & keys", bx, y + 4, "faint", f12)
   ui.tip(help, bx, y, 120, 22)
