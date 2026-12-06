@@ -132,6 +132,7 @@ function love.load(args)
   require("ui.theme").apply(projects.settings().theme or "kotatsu")
   require("ui.theme").ui_size = opts.ui_size or projects.settings().ui_size or 1
   require("ui.theme").readable = opts.readable or projects.settings().readable or false
+  ui.nav.on = projects.settings().keyboard_nav or false
   if opts.theme then require("ui.theme").apply(opts.theme) end
   app:go_home()
   if opts.example then
@@ -175,6 +176,8 @@ function love.keypressed(key, scancode, isrepeat)
   end
   -- the shortcuts window (when open) gets every key, so you can pick a new one
   if require("app.shortcuts_dialog").keypressed(key) then return end
+  -- keyboard navigation (when it's turned on): Tab moves between buttons, Enter presses
+  if ui.nav_key(key) then return end
   -- the screen gets first look (the command palette lives there)
   if app.screen and app.screen.prekey and app.screen:prekey(key) then return end
   if ui.keypressed(key) then return end
@@ -184,6 +187,7 @@ end
 
 function love.textinput(t)
   if ui.ctrl() then return end      -- Ctrl+1 etc. are shortcuts, not typing
+  if ui.nav.swallow then ui.nav.swallow = false; return end   -- (Space pressed a button, it isn't typing)
   if require("app.shortcuts_dialog").open then return end
   if ui.focus then ui.textinput(t)
   elseif app.screen and app.screen.textinput then app.screen:textinput(t) end

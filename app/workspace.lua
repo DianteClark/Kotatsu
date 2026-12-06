@@ -360,6 +360,12 @@ function Workspace:commands()
   add("Save everything", keys.label_for("save"), function(ws) ws:save_all() end)
   add("Keyboard shortcuts (change them)", "", function() shortcuts.show() end)
   add("Take the tour (the main parts of Kotatsu)", "", function(ws) tour.start(ws) end)
+  add(ui.nav.on and "Keyboard navigation: turn off" or "Keyboard navigation: turn on (Tab between buttons)", "", function()
+    ui.nav.on = not ui.nav.on
+    local st = projects.settings()
+    st.keyboard_nav = ui.nav.on
+    projects.save_settings(st)
+  end)
   add("Library (sprites, sounds, songs, text, packs)", keys.label_for("library"), function(ws) LibraryWindow.open(ws) end)
   add("Guide: notes for this project", "", function(ws) ws.show_guide = true; ws.guide.page = "notes" end)
   add(theme.readable and "Readable text: turn off" or "Readable text: turn on (easier letters)", "", function()
@@ -1661,6 +1667,9 @@ end
 
 function Workspace:draw()
   local W, H = ui.width(), ui.height()
+  -- (the code editor uses Tab for indenting, so keyboard navigation uses Ctrl+Tab there)
+  ui.wants_tab = self.tab == "code" and not self.player and not (self.settings or self.timemachine or self.importer
+    or self.snips or self.lib or self.tour or self.palette.open or shortcuts.open)
   ui.disabled = (self.settings or self.timemachine or self.importer or self.snips or self.lib or self.tour or self.palette.open or shortcuts.open)
     and true or false
   ui.rect("bg", 0, 0, W, H)

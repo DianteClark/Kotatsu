@@ -59,7 +59,51 @@ local function note(kind, x, y, w, h, label, extra)
 end
 ui.note = note
 
+-- keyboard navigation (turned on in the comfort settings): Tab / Shift+Tab move between buttons, Enter or
+-- Space presses the one with the ring. Where Tab means something else (the code editor, text boxes),
+-- Ctrl+Tab moves instead.
+ui.nav = { on = false, index = 0, count = 0, last_count = 0, press = false, age = 0 }
+
+-- (called by every button) is this the button the keyboard is on, and was it pressed?
+local function nav_slot(x, y, w, h)
+  local nav = ui.nav
+  if not nav.on or ui.disabled then return false end
+  nav.count = nav.count + 1
+  if nav.count ~= nav.index then return false end
+  ui.border("accent2", x - 3, y - 3, w + 6, h + 6, 8)
+  ui.border("accent2", x - 2, y - 2, w + 4, h + 4, 7)
+  if nav.press then
+    nav.press = false
+    return true
+  end
+  return false
+end
+
+-- returns true if the key was used for moving around
+function ui.nav_key(key)
+  local nav = ui.nav
+  if not nav.on then return false end
+  if key == "tab" and (ui.ctrl() or (not ui.focus and not ui.wants_tab)) then
+    local n = math.max(1, nav.count)      -- (buttons drawn in the frame just finished)
+    local back = love.keyboard.isDown("lshift", "rshift")
+    nav.index = back and ((nav.index - 2) % n + 1) or (nav.index % n + 1)
+    return true
+  end
+  if (key == "return" or key == "kpenter" or key == "space") and nav.index > 0 and not ui.focus and not ui.wants_tab then
+    nav.press, nav.age = true, 0
+    nav.swallow = key == "space"
+    return true
+  end
+  if key == "escape" and nav.index > 0 then nav.index = 0 end
+  return false
+end
+
 function ui.begin_frame()
+  local nav = ui.nav
+  nav.last_count, nav.count = nav.count, 0
+  if nav.index > nav.last_count then nav.index = 0 end
+  if nav.press then nav.age = nav.age + 1; if nav.age > 2 then nav.press = false end end
+  ui.wants_tab = false
   ui.mx, ui.my = love.mouse.getPosition()
   ui.mx, ui.my = ui.mx / ui.scale, ui.my / ui.scale
   ui.pressed, ui.released, ui.rpressed = pending_press, pending_release, pending_rpress
@@ -250,6 +294,7 @@ function ui.button(label, x, y, w, h, opts)
     ui.text(shown, x, y + (h - font:getHeight()) / 2, color, font, "center", w)
   end
   ui.audit_skip = false
+  if nav_slot(x, y, w, h) then return true end
   return ui.clicked(x, y, w, h)
 end
 
@@ -331,6 +376,7 @@ function ui.icon_button(icon, x, y, w, h, opts)
     ui.text(shown, ix + s + 6, y + (h - font:getHeight()) / 2, colour, font)
     ui.audit_skip = false
   end
+  if nav_slot(x, y, w, h) then return true end
   return ui.clicked(x, y, w, h)
 end
 

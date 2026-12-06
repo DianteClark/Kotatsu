@@ -2,6 +2,12 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### Comfort and accessibility
+- **Colour-blind friendly theme:** blue for "good" and orange for "oops" instead of green and red, with code
+  colours chosen to stay apart.
+- **Keyboard navigation** (**Tab keys** on the home screen, or the command palette): Tab and Shift+Tab move a
+  ring between buttons, Enter or Space presses. In the code editor, where Tab indents, use Ctrl+Tab.
+
 ### A tour for newcomers
 - The first time you open a project, a short **tour** points at the tabs, Play, the guide, the Library and
   Settings (Next / Enter, Skip / Esc). **Take the tour** in the command palette shows it again.

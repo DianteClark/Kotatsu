@@ -125,4 +125,34 @@ check("0.12.1 -> now leaves the font note out", not has(from121, "Monogram"))
 check("nothing new when up to date", Home.news_since(projects.VERSION) == nil)
 
 press()
+-- keyboard navigation: Tab moves between buttons, Enter presses the one with the ring
+do
+  local ui = require("ui.ui")
+  local was_on, was_focus = ui.nav.on, ui.focus
+  ui.nav.on, ui.nav.index, ui.focus = true, 0, nil
+  local function frame()
+    ui.begin_frame()
+    local hits = {}
+    for i = 1, 3 do if ui.button("b" .. i, 10, 10 + i * 40, 80, 30) then hits[#hits + 1] = i end end
+    if ui.icon_button("play", 10, 200, 30, 30) then hits[#hits + 1] = 4 end
+    return hits
+  end
+  frame()
+  check("nav: counts buttons", ui.nav.count == 4)
+  ui.nav_key("tab"); ui.nav_key("tab")
+  check("nav: tab moves", ui.nav.index == 2)
+  ui.nav_key("return")
+  local hits = frame()
+  check("nav: enter presses the ringed one", #hits == 1 and hits[1] == 2)
+  check("nav: only once", #frame() == 0)
+  for _ = 1, 3 do ui.nav_key("tab") end
+  check("nav: wraps round", ui.nav.index == 1)
+  ui.wants_tab = true
+  check("nav: tab is left alone where it means indent", not ui.nav_key("tab"))
+  ui.wants_tab = false
+  ui.nav.on = false
+  check("nav: off means tab does nothing", not ui.nav_key("tab"))
+  ui.nav.on, ui.nav.index, ui.focus = was_on, 0, was_focus
+end
+
 return passed, failed

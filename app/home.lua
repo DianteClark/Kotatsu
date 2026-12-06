@@ -571,7 +571,17 @@ function Home:draw_comfort(x, y, w)
       tip = "Atkinson Hyperlegible: letters made to be hard to mix up (l, I, 1, O, 0). Easier on tired eyes too." }) then
     theme.set_readable(not theme.readable)
   end
-  if ui.button("Keyboard shortcuts", x + 158, y, math.min(150, w - 158), 26, { font = fs,
+  local kw = math.floor((w - 158 - 8) / 2)
+  if ui.button(ui.nav.on and "Tab keys: on" or "Tab keys: off", x + 158, y, kw, 26, { font = fs,
+      style = ui.nav.on and "accent" or "normal",
+      tip = "Move between buttons with Tab (Shift+Tab goes back) and press them with Enter or Space. " ..
+            "In the code editor, Ctrl+Tab." }) then
+    ui.nav.on = not ui.nav.on
+    local st = projects.settings()
+    st.keyboard_nav = ui.nav.on
+    projects.save_settings(st)
+  end
+  if ui.button("Shortcuts", x + 166 + kw, y, kw, 26, { font = fs,
       tip = "See and change the keys for Play, Save, the guide…" }) then
     shortcuts.show()
   end

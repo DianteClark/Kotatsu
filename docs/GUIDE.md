@@ -224,6 +224,9 @@ with `main.lua` and a starter. Everything is saved as plain files you can open w
 - **Packs** share a few things between projects: in the Library, **Make a pack from some of these**, tick
   what you want, name it. Add it to another project from **Library > Packs**, or drop a `.kpack` file on
   Kotatsu. Names come along, so code that says `spr("hero")` keeps working.
+- **Comfort:** on the home screen, **Readable text** switches to letters that are hard to mix up, **Tab keys**
+  lets you move between buttons with Tab (Ctrl+Tab in the code editor) and press them with Enter, and the
+  theme swatches include a **colour-blind friendly** theme.
 - **Templates:** **Library > Templates > Save as a template** keeps the whole project to start new ones from.
 - **Hover a project** for **Rename** and **Delete**. Delete asks first and can't be undone.
 - **Where are my files?** In Kotatsu's own folder, so updating Kotatsu never touches them.

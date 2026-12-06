@@ -53,6 +53,12 @@ theme.THEMES = {
     faint = "9d9085", accent = "d9733b", accent2 = "b05a28", good = "3f8f3a", bad = "c8403c", hover = "ddd2c0",
     press = "d2c5b0", deep = "ddd4c4", curline = "efe7da", on_accent = "fffaf3", errbg = "fbe6e1",
     kw = "c0531f", str = "4f8a2e", num = "a0631a", com = "9a8e82", fn = "2f6fb0", op = "6a5470" } },
+  { id = "clear", name = "Colour-blind friendly", c = {
+    bg = "1b1d24", panel = "232631", panel2 = "2c303d", line = "40455a", text = "eef0f6", dim = "a9afc2",
+    faint = "6f758c", accent = "ffb000", accent2 = "ffd166", good = "4ea8ff", bad = "ff8c1a", hover = "343949",
+    press = "3f4558", deep = "14161c", curline = "252935", on_accent = "1b1300", errbg = "33240f",
+    kw = "ffb000", decl = "ff8c1a", const = "c7a0ff", str = "7cc4ff", num = "ffd166", com = "8a90a6",
+    fn = "4ea8ff", api = "a6e1ff", var = "eef0f6", op = "d6dae6" } },
   { id = "contrast", name = "High contrast", c = {
     bg = "000000", panel = "0f0f0f", panel2 = "1c1c1c", line = "6a6a6a", text = "ffffff", dim = "d8d8d8",
     faint = "a8a8a8", accent = "ffb000", accent2 = "ffd24d", good = "5fff5f", bad = "ff6060", hover = "2c2c2c",
