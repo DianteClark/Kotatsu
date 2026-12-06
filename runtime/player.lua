@@ -56,9 +56,18 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
 ]]
 local shared_font
 
-function Player.new(project)
+-- opts (all optional): replay = a tape from an earlier run (its buttons and mouse are played back, then
+-- you take over), pause_at = a frame to pause on (to step into a bug one frame at a time)
+function Player.new(project, opts)
+  opts = opts or {}
   local self = setmetatable({}, Player)
   self.project = project
+  -- every run is recorded (the random seed, then each frame's buttons and mouse), so it can be watched again:
+  -- with the same seed and the same presses, the game does exactly the same thing
+  self.seed = opts.replay and opts.replay.seed or (math.floor(love.timer.getTime() * 1000) % 2147483647)
+  math.randomseed(self.seed)
+  self.tape = { seed = self.seed, b = {}, mx = {}, my = {}, mb = {} }
+  self.replaying, self.pause_at = opts.replay, opts.pause_at
   self.W = project.data.width or 480
   self.H = project.data.height or 270
   self.sprite_size = project.data.sprite_size or 16
@@ -183,12 +192,44 @@ function Player:fail(err, trace)
   self.error = { message = msg, line = line, file = file or (line and "main.lua"), where = where }
 end
 
+-- the speed report: while it's on, Kotatsu peeks at which line of your code is running every 1000 steps or
+-- so, and counts. Lines that come up most are where the time goes. (LuaJIT's compiler is paused meanwhile,
+-- because it hides the steps; the game runs a little slower while you measure.)
+function Player:set_profiling(on)
+  if on and not self.profile then
+    self.profile = { lines = {}, total = 0 }
+    if jit then jit.off(); jit.flush() end
+  elseif not on and self.profile then
+    self.profile = nil
+    if jit then jit.on() end
+  end
+end
+
+local function profile_hook(prof)
+  return function()
+    -- the nearest line of the game's own code (time spent inside spr, map... counts for the line that called it)
+    for level = 2, 12 do
+      local info = debug.getinfo(level, "Sl")
+      if not info then break end
+      if info.short_src:sub(1, 5) == "game/" and info.currentline > 0 then
+        local k = info.short_src:sub(6) .. ":" .. info.currentline
+        prof.lines[k] = (prof.lines[k] or 0) + 1
+        break
+      end
+    end
+    prof.total = prof.total + 1
+  end
+end
+
 function Player:call(f, ...)
   local trace
+  local prof = self.profile
+  if prof then debug.sethook(profile_hook(prof), "", 1000) end
   local ok, err = xpcall(f, function(e)
     trace = debug.traceback("", 2)
     return e
   end, ...)
+  if prof then debug.sethook() end
   if not ok then
     self:fail(err, trace)
     return false
@@ -199,8 +240,19 @@ end
 -- one game frame (60 of these a second)
 function Player:tick()
   local t0 = love.timer.getTime()
-  self.input:update(self.focused)
   self.frame = self.frame + 1
+  local src, f = self.replaying, self.frame
+  if src and src.b[f] then
+    local bits, fake = src.b[f], {}
+    for i = 0, 5 do fake[i] = math.floor(bits / 2 ^ i) % 2 == 1 end
+    self.input.fake = fake
+  elseif src then
+    self.replaying, self.input.fake, self.replay_done = nil, nil, true      -- (the tape is over: you take over)
+  end
+  self.input:update(self.focused)
+  local tape = self.tape
+  tape.b[f] = self.input:btn()
+  tape.mx[f], tape.my[f], tape.mb[f] = self:mouse_state()
   if self.run_jobs and not self:call(self.run_jobs) then return false end
   if self.kit_update and not self:call(self.kit_update) then return false end
   local update = self.env._update60 or self.env._update
@@ -218,6 +270,10 @@ function Player:update(dt)
   while self.acc >= STEP do
     self.acc = self.acc - STEP
     if not self:tick() then return end
+    if self.pause_at and self.frame >= self.pause_at then
+      self.pause_at, self.paused, self.acc = nil, true, 0
+      return
+    end
   end
 end
 
@@ -370,8 +426,12 @@ function Player:render()
   end
   love.graphics.pop()
   -- how busy is the game? (share of one 1/60 s frame spent updating and drawing, smoothed)
-  local used = ((self.update_time or 0) + love.timer.getTime() - t0) / STEP
+  self.draw_time = love.timer.getTime() - t0
+  local used = ((self.update_time or 0) + self.draw_time) / STEP
   self.cpu = self.cpu * 0.9 + used * 0.1
+  -- the last 2 seconds of frame times, for the speed report
+  self.times = self.times or {}
+  self.times[(self.frame % 120) + 1] = (self.update_time or 0) + self.draw_time
 end
 
 -- show the game screen inside a rectangle of the editor, scaled up in whole steps
@@ -521,6 +581,18 @@ function Player:update_music()
     self.music_intro = nil
     if self.music_after_intro then self.music_after_intro:play(); self.music_after_intro = nil end
   end
+end
+
+-- the mouse right now: x, y and buttons (1 left, 2 right, 4 middle, added up); taped while replaying
+function Player:mouse_state()
+  local src, f = self.replaying, self.frame
+  if src and src.mx and src.mx[f] then return src.mx[f], src.my[f], src.mb[f] end
+  local mx, my = self:mouse_pos()
+  local b = 0
+  if love.mouse.isDown(1) then b = b + 1 end
+  if love.mouse.isDown(2) then b = b + 2 end
+  if love.mouse.isDown(3) then b = b + 4 end
+  return mx, my, b
 end
 
 function Player:mouse_pos()

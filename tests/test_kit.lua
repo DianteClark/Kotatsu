@@ -128,6 +128,48 @@ check("t: falls back to the first language", tg.env.t("quote") == 'say "hi"')
 check("t: unknown key shows the key", tg.env.t("nope") == "nope")
 check("t: languages", #tg.env.languages() == 2 and not pcall(tg.env.language, "de"))
 
-for _, x in ipairs({ g, a, m, s, pg, tg }) do x:stop_audio() end
+-- replays: the same seed and the same presses do exactly the same thing
+local code = [[
+function _init() x = rnd(100) end
+function _update()
+  if btn(1) then x += rnd(3) end
+  if btn(4) then y = (y or 0) + 1 end
+  local mx = mouse()
+  if frame_err and time() * 60 >= 30 then boom.x = 1 end
+end
+function _draw() cls(0) end
+]]
+local r1 = game(code)
+for i = 1, 50 do r1.input.fake = { [1] = i % 3 ~= 0, [4] = i % 7 == 0 }; r1:tick() end
+local r2 = game(code)
+r2.replaying = nil
+r2 = Player.new(p, { replay = r1.tape })
+for _ = 1, 50 do r2:tick() end
+check("replay: same result", r2.env.x == r1.env.x and r2.env.y == r1.env.y and r2.seed == r1.seed)
+r2:tick()
+check("replay: hands back control at the end", r2.replay_done and r2.replaying == nil and r2.input.fake == nil)
+love.filesystem.write(p.dir .. "/main.lua", "frame_err = true\n" .. code)
+local r3 = Player.new(p)
+r3.input.fake = {}
+for _ = 1, 40 do if not r3.error then r3:tick() end end
+check("replay: the run broke", r3.error ~= nil)
+local r4 = Player.new(p, { replay = r3.tape, pause_at = r3.frame - 1 })
+for _ = 1, 10 do r4:update(1 / 10) end
+check("replay: stops just before the error", r4.paused and r4.frame == r3.frame - 1 and not r4.error)
+r4:step()
+check("replay: step shows it", r4.error ~= nil)
+
+-- the speed report finds the busy line
+local sp = game("function _update()\n  local s = 0\n  for i = 1, 20000 do s = s + sqrt(i) end\n  x = s\nend\nfunction _draw() cls(0) end\n")
+sp:set_profiling(true)
+for _ = 1, 20 do sp:tick(); sp.dirty = true; sp:render() end
+local best, bestn = nil, 0
+for k, n in pairs(sp.profile.lines) do if n > bestn then best, bestn = k, n end end
+check("speed: busiest line", best == "main.lua:3" and sp.profile.total > 50)
+check("speed: frame times", sp.times and #sp.times > 0 and (sp.update_time or 0) > 0)
+sp:set_profiling(false)
+check("speed: compiler back on", not jit or jit.status())
+
+for _, x in ipairs({ g, a, m, s, pg, tg, r1, r2, r3, r4, sp }) do x:stop_audio() end
 projects.delete(p.id)
 return passed, failed

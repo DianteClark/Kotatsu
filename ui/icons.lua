@@ -166,6 +166,12 @@ D.text = function(x, y, s)         -- lines of writing
   g.line(x + s * 0.2, y + s * 0.5, x + s * 0.7, y + s * 0.5)
   g.line(x + s * 0.2, y + s * 0.7, x + s * 0.6, y + s * 0.7)
 end
+D.gauge = function(x, y, s)        -- a speedometer
+  lw(s)
+  g.arc("line", "open", x + s / 2, y + s * 0.62, s * 0.32, math.pi, math.pi * 2)
+  g.line(x + s / 2, y + s * 0.62, x + s * 0.68, y + s * 0.4)
+  g.circle("fill", x + s / 2, y + s * 0.62, s * 0.06)
+end
 D.library = function(x, y, s)      -- books on a shelf
   lw(s)
   g.rectangle("line", x + s * 0.18, y + s * 0.22, s * 0.14, s * 0.56)

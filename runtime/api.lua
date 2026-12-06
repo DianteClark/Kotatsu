@@ -399,14 +399,7 @@ function api.new(player)
   function env.btn(i) return player.input:btn(i) end
   function env.btnp(i) return player.input:btnp(i) end
   function env.key(k) return player.focused and love.keyboard.isDown(k) end
-  function env.mouse()
-    local mx, my = player:mouse_pos()
-    local b = 0
-    if love.mouse.isDown(1) then b = b + 1 end
-    if love.mouse.isDown(2) then b = b + 2 end
-    if love.mouse.isDown(3) then b = b + 4 end
-    return mx, my, b
-  end
+  function env.mouse() return player:mouse_state() end
 
   -- time ----------------------------------------------------------------------
   function env.time() return player.frame / 60 end

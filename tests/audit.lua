@@ -163,6 +163,16 @@ return function(app)
     app.screen = ws_for(meadow); LW.open(app.screen, "templates") end }
   SCENES[#SCENES + 1] = { "project/palette", function() app.screen = ws_for(meadow); app.screen.palette:show() end,
     function() app.screen.palette:close() end }
+  SCENES[#SCENES + 1] = { "project/play with speed and variables", function()
+    app.screen = ws_for(meadow); app.screen.show_speed, app.screen.show_vars = true, true; app.screen:play("full")
+    for _ = 1, 30 do app.screen.player:tick() end end, function() app.screen:stop(); app.screen.show_speed = false end }
+  SCENES[#SCENES + 1] = { "project/beside with speed", function()
+    app.screen = ws_for(meadow); app.screen.show_speed = true; app.screen:play("beside")
+    for _ = 1, 30 do app.screen.player:tick() end end, function() app.screen:stop(); app.screen.show_speed = false end }
+  SCENES[#SCENES + 1] = { "project/game error", function()
+    app.screen = ws_for(meadow); app.screen:play("full")
+    app.screen.player.error = { message = "attempt to index a nil value (global 'boss')", line = 12, file = "main.lua", where = {} } end,
+    function() app.screen:stop() end }
   SCENES[#SCENES + 1] = { "project/play", function() app.screen = ws_for(meadow); app.screen:play("full") end,
     function() app.screen:stop() end }
 

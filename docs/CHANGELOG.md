@@ -2,6 +2,14 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### Finding bugs and slow spots
+- **Watch it again:** every run is recorded (its random numbers and every button press). When your game hits
+  an error, **Watch it again** replays the run and pauses one frame before it broke, with Variables open:
+  press **Step** to see it happen. **Replay** in the play toolbar re-runs what you just did at any time; when
+  the recording ends, you take over.
+- **Speed report** (**Speed** in the play toolbar): how long updating and drawing take, the slowest recent
+  frame, memory, and the **busiest lines of your code** (click one to jump there).
+
 ### Little things that make a big difference
 - **Sprites:** **Shift+click** draws a straight line from your last dot (Aseprite-style, with a preview).
   Holding **Shift** keeps Line flat, upright or diagonal and makes Rect and Circle perfect squares and circles.

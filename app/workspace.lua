@@ -680,12 +680,36 @@ function Workspace:play(mode)
   if over then self:say(over); return end
   self:save_all(true)
   if self.recording then self:stop_recording() end
+  if self.player then self.player:stop_audio(); self.player:set_profiling(false) end
   self.player = Player.new(self.project)
   self.player.focused = true
+  if self.show_speed then self.player:set_profiling(true) end
   self.play_mode = mode or self.play_mode or "full"
   if self.play_mode ~= "beside" then self.play_mode = "full" end
   self.sync_t, self.map_version = 0, self.map.version
   self.show_vars = self.show_vars or false
+end
+
+-- watch the last run again: the same random numbers and the same presses, so the game does exactly the
+-- same thing. to_error: pause one frame before it broke (then Step shows it happen, with Variables open)
+function Workspace:replay(to_error)
+  local old = self.player
+  if not old then return end
+  local tape = old.tape
+  local stop_at = to_error and old.error and math.max(1, old.frame - 1) or nil
+  old:stop_audio()
+  old:set_profiling(false)
+  self:save_all(true)
+  self.player = Player.new(self.project, { replay = tape, pause_at = stop_at })
+  self.player.focused = true
+  if self.show_speed then self.player:set_profiling(true) end
+  if stop_at then
+    self.show_vars = true
+    self:say(("Replaying to frame %d, just before the error. Press Step (%s) to watch it happen."):format(
+      stop_at, keys.label_for("step")))
+  else
+    self:say("Replaying what you just did. Press any button when it ends to carry on yourself.")
+  end
 end
 
 function Workspace:stop()
@@ -693,6 +717,7 @@ function Workspace:stop()
   local p = self.player
   if p then
     p:stop_audio()
+    p:set_profiling(false)
     -- a little picture of the game for the home screen (when it ran for a moment without errors)
     if not p.error and p.frame > 30 then pcall(p.screenshot, p, self.project.dir .. "/thumb.png", 1) end
   end
@@ -847,7 +872,18 @@ function Workspace:draw_play_toolbar(x, y, w)
       and not self.gif_job then
     if self.recording then self:stop_recording() else self:start_recording() end
   end
+  if btn("rotate", p.replaying and "Replaying…" or "Replay", "Watch this run again from the start: the same presses and the " ..
+      "same random numbers, so it plays out exactly the same (handy for bugs that are hard to make happen twice)",
+      p.replaying ~= nil) and not p.replaying then
+    self:replay(false)
+    return
+  end
   if btn("eye", "Variables", "Show your game's variables, changing live", self.show_vars) then self.show_vars = not self.show_vars end
+  if btn("gauge", "Speed", "The speed report: how long each frame takes, memory, and the lines of your code that " ..
+      "take the most time", self.show_speed) then
+    self.show_speed = not self.show_speed
+    p:set_profiling(self.show_speed)
+  end
   if btn("grid", "Debug", "Debug view (" .. keys.label_for("debug") .. "): boxes around things with x and y, with their names, " ..
       "and the collision you painted", self.show_debug) then
     self.show_debug = not self.show_debug
@@ -879,19 +915,84 @@ function Workspace:draw_variables(x, y, w, h)
   end
 end
 
+-- the speed report
+function Workspace:draw_speed(x, y, w, h)
+  local p = self.player
+  ui.rect("panel", x, y, w, h)
+  ui.rect("line", x, y, 1, h)
+  ui.rect("line", x, y, w, 1)
+  local f, fm, fb = theme.font("sans", 12), theme.font("mono", 12), theme.font("bold", 12)
+  ui.text("Speed", x + 12, y + 8, "accent2", fb)
+  local ms = function(sec)
+    local v = (sec or 0) * 1000
+    return (v < 1 and "%.2f ms" or "%.1f ms"):format(v)
+  end
+  local worst = 0
+  for _, t in pairs(p.times or {}) do worst = math.max(worst, t) end
+  local rows = {
+    { "update", ms(p.update_time) }, { "draw", ms(p.draw_time) },
+    { "slowest (2 s)", ms(worst), worst > 1 / 60 and "bad" or "text" },
+    { "memory", ("%.1f MB"):format(collectgarbage("count") / 1024) },
+  }
+  local ry = y + 30
+  for _, r in ipairs(rows) do
+    ui.text(r[1], x + 12, ry, "dim", f)
+    ui.text(r[2], x + 12, ry, r[3] or "text", fm, "right", w - 24)
+    ry = ry + 18
+  end
+  ui.text("a frame has 16.7 ms", x + 12, ry, "faint", f)
+  ry = ry + 26
+  ui.text("Busiest lines of your code", x + 12, ry, "dim", fb)
+  ry = ry + 20
+  local prof = p.profile
+  if not prof or prof.total < 20 then
+    ui.text("measuring…", x + 12, ry, "faint", f)
+    return
+  end
+  local list = {}
+  for k, n in pairs(prof.lines) do list[#list + 1] = { k = k, n = n } end
+  table.sort(list, function(a, b) return a.n > b.n end)
+  for i = 1, math.min(#list, 8) do
+    if ry > y + h - 26 then break end
+    local it = list[i]
+    local file, line = it.k:match("^(.*):(%d+)$")
+    local pct = math.floor(it.n * 100 / prof.total + 0.5)
+    local label = ("%3d%%  %s line %s"):format(pct, file == "main.lua" and "" or (file .. " "), line):gsub("  +line", "  line")
+    if ui.button(theme.fit(label, fm, w - 40), x + 8, ry, w - 16, 22, { style = "ghost", font = fm, align = "left",
+        tip = "Open " .. file .. " at line " .. line }) then
+      if self.play_mode ~= "beside" then self:stop() end
+      self:open_script(file, tonumber(line))
+      return
+    end
+    ry = ry + 24
+  end
+  if ry < y + h - 40 and ui.button("Start counting again", x + 8, y + h - 34, w - 16, 26, { font = f }) then
+    prof.lines, prof.total = {}, 0
+  end
+end
+
 function Workspace:draw_game(x, y, w, h)
   ui.rect("deep", x, y, w, h)
   local p = self.player
   local beside = self.play_mode == "beside"
   self:draw_play_toolbar(x, y, w)
   y, h = y + 34, h - 34
-  if self.show_vars then
+  if self.show_vars or self.show_speed then
+    -- the side panel: Variables, the speed report, or both (one above the other)
+    local function panels(px, py, pw, ph)
+      if self.show_vars and self.show_speed then
+        local half = math.floor(ph / 2)
+        self:draw_variables(px, py, pw, half)
+        self:draw_speed(px, py + half, pw, ph - half)
+      elseif self.show_vars then self:draw_variables(px, py, pw, ph)
+      else self:draw_speed(px, py, pw, ph) end
+    end
     if beside then
-      local vh = math.floor(h * 0.4)
-      self:draw_variables(x, y + h - vh, w, vh)
+      local vh = math.floor(h * 0.45)
+      panels(x, y + h - vh, w, vh)
       h = h - vh
     else
-      self:draw_variables(x + w - 300, y, 300, h)
+      panels(x + w - 300, y, 300, h)
       w = w - 300
     end
   end
@@ -929,7 +1030,12 @@ function Workspace:draw_game(x, y, w, h)
       self:stop()
       self:open_script(self.last_error.file, self.last_error.line)
     end
-    if ui.button("Restart", p.error.line and cx + 186 or cx + 24, cy + ch - 50, 110, 34) then self:play() end
+    local rx = p.error.line and cx + 186 or cx + 24
+    if ui.button("Restart", rx, cy + ch - 50, 110, 34) then self:play() end
+    if ui.icon_button("rotate", rx + 122, cy + ch - 50, 170, 34, { label = "Watch it again",
+        tip = "Replay this run up to just before the error, then step into it one frame at a time" }) then
+      self:replay(true)
+    end
   end
 end
 
