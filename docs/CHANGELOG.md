@@ -2,6 +2,18 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### Little things that make a big difference
+- **Sprites:** **Shift+click** draws a straight line from your last dot (Aseprite-style, with a preview).
+  Holding **Shift** keeps Line flat, upright or diagonal and makes Rect and Circle perfect squares and circles.
+  Brushes go up to **8 pixels** (round from 4; keys 1 to 8), and **Outline** (U) puts an outline in the chosen
+  colour round the whole sprite.
+- **Map:** the eraser has a **size** (up to 6 × 6 tiles), and a trackpad's **two-finger swipe** scrolls sideways
+  too. In the Library, **Take off the map** removes every tile of a sprite from every scene.
+- **Code:** brighter, more varied colours (declarations, variables, `true`/`false`/`nil` and Kotatsu's own
+  commands each get their own), plus a new **Vivid** theme in the style of VS Code.
+- **Scripts:** drag a script or folder onto a folder to move it (or onto empty space for the top level).
+  Kotatsu's own folders (scenes, sprite layers, sounds) no longer show up in the script list.
+
 ### The game kit
 - **Dialogue:** `say("hi!", { name = "owl" })` opens a box that types itself out; `ask(question, choices, fn)`
   asks with choices; `talking()` tells you a box is open.

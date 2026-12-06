@@ -271,10 +271,21 @@ function LW.draw_things(ws, x, y, w, h)
         return
       end
     else
-      ui.text(theme.fit(u.text, f12, rw - 16), rx + 8, cy + 4, "text", f12)
+      ui.text(theme.fit(u.text, f12, rw - (u.map and 150 or 16)), rx + 8, cy + 4, "text", f12)
+      if u.map and not st.cleared then
+        st.cleared = true          -- (one button takes it off every scene's map)
+        if ui.button("Take off the map", rx + rw - 140, cy, 140, 24, { font = f12,
+            tip = "Remove every tile of this sprite from the map, in every scene (the sprite stays). Undo with the time machine." }) then
+          local n = library.clear_from_map(ws.project, chosen.n)
+          ws:reload_everything()
+          st.used = nil
+          ws:say(("Took %d tile%s off the map"):format(n, n == 1 and "" or "s"))
+        end
+      end
     end
     cy = cy + 26
   end
+  st.cleared = nil
   -- delete (asks first if it's used somewhere)
   local label = st.confirm and "Yes, delete it" or "Delete"
   if ui.button(label, rx + rw - 140, del_y + 10, 140, 34, { style = st.confirm and "danger" or "normal",

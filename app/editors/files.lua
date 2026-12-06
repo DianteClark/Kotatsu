@@ -3,6 +3,7 @@
 -- Click a script to open it. Click a folder to open or close it.
 -- "+ Script" and "+ Folder" make new ones (inside the folder you picked).
 -- Pick something, then Rename or Delete at the bottom. Renaming to "enemies/slime" moves it into a folder.
+-- Or drag a script (or a folder) onto a folder to move it there; drag it to empty space for the top level.
 
 local ui = require("ui.ui")
 local theme = require("ui.theme")
@@ -97,6 +98,50 @@ function Files:hidden(e)
   return false
 end
 
+-- dragging a script or folder to another folder
+function Files:update_drag(x, top, w, bottom, drop, drop_y)
+  local d = self.drag
+  if not d then return end
+  if ui.down then
+    if not d.started and (math.abs(ui.mx - d.x0) > 6 or math.abs(ui.my - d.y0) > 6) then d.started = true end
+    if d.started then
+      ui.hand = true
+      -- below the last row (or above the first) means the top level
+      if not drop and ui.inside(x, top, w, bottom - top) then drop = "" end
+      d.drop = drop
+      if drop and drop_y then ui.border("accent", x + 4, drop_y, w - 8, ROW, 5)
+      elseif drop == "" then ui.border("accent", x + 4, top, w - 8, bottom - top, 5) end
+      local name = d.path:match("[^/]+$")
+      local f = theme.font("sans", 13)
+      ui.rect("panel2", ui.mx + 12, ui.my + 4, f:getWidth(name) + 16, 24, 6)
+      ui.text(name, ui.mx + 20, ui.my + 8, "text", f)
+    end
+    return
+  end
+  -- let go
+  self.drag = nil
+  if not d.started then
+    if d.folder then self.closed[d.path] = not self.closed[d.path] end
+    return
+  end
+  local into = d.drop
+  if into == nil then return end
+  local parent = d.path:match("^(.*)/[^/]+$") or ""
+  if into == parent or into == d.path then return end
+  local base = d.path:match("[^/]+$")
+  local to = into == "" and base or (into .. "/" .. base)
+  local name, why = scripts.clean_name(to, d.folder)
+  if not name then self.hooks.say(why); return end
+  self.hooks.before()
+  local moved, err = scripts.rename(self.dir, d.path, name)
+  if not moved then self.hooks.say(err); return end
+  self:refresh()
+  if into ~= "" then self.closed[into] = nil end
+  self.sel = name
+  self.hooks.moved(moved)
+  self.hooks.say(("Moved %s to %s"):format(base, into == "" and "the top" or into))
+end
+
 function Files:draw(x, y, w, h, open_path)
   ui.rect("panel", x, y, w, h)
   ui.rect("line", x + w - 1, y, 1, h)
@@ -114,6 +159,7 @@ function Files:draw(x, y, w, h, open_path)
   self.scroll = math.max(0, math.min(self.scroll, #shown * ROW - (bottom - top)))
   ui.scissor(x, top, w, bottom - top)
   ui.clip(x, top, w, bottom - top)
+  local drop, drop_y
   for i, e in ipairs(shown) do
     local ry = top + (i - 1) * ROW - self.scroll
     if ry > bottom then break end
@@ -139,11 +185,19 @@ function Files:draw(x, y, w, h, open_path)
     if ui.clicked(x + 4, math.max(ry, top), w - 8, ROW) then
       self.sel = e.path
       self.ask = nil
-      if e.folder then self.closed[e.path] = not self.closed[e.path] else self.hooks.open(e.path) end
+      -- (a folder opens or closes when you let go, so it can be dragged too)
+      if not e.folder then self.hooks.open(e.path) end
+      if e.path ~= "main.lua" then self.drag = { path = e.path, folder = e.folder, x0 = ui.mx, y0 = ui.my } end
+    end
+    -- where a dragged thing would land: in this folder, or in the folder this script is in
+    if self.drag and self.drag.started and hover then
+      drop = e.folder and e.path or (e.path:match("^(.*)/[^/]+$") or "")
+      drop_y = ry
     end
   end
   ui.scissor()
   ui.clip()
+  self:update_drag(x, top, w, bottom, drop, drop_y)
 
   -- bottom: a name box while making / renaming, or Rename / Delete for the picked thing
   local by = y + h - 44

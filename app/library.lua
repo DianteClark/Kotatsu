@@ -183,7 +183,8 @@ function library.used_by(project, kind, n)
         for _, t in pairs(layer.tiles or {}) do if t == n then count = count + 1 end end
       end
       if count > 0 then
-        out[#out + 1] = { text = ("map%s: %d tile%s"):format(sc == "main" and "" or (" (" .. sc .. ")"), count, count == 1 and "" or "s") }
+        out[#out + 1] = { text = ("map%s: %d tile%s"):format(sc == "main" and "" or (" (" .. sc .. ")"), count, count == 1 and "" or "s"),
+                          map = true }
       end
     end
     -- animations that show it
@@ -211,6 +212,26 @@ function library.used_by(project, kind, n)
     if count > 0 then out[#out + 1] = { text = ("events: %d block%s"):format(count, count == 1 and "" or "s") } end
   end
   return out
+end
+
+-- take a sprite off the map, in every scene and layer (the sprite itself stays). Returns how many tiles.
+function library.clear_from_map(project, n)
+  local dir = project.dir
+  pcall(history.snapshot, project, "before_clear_map", 0)
+  local total = 0
+  local list = { "main" }
+  for _, sc in ipairs(assets.scenes(dir)) do if sc ~= "main" then list[#list + 1] = sc end end
+  for _, sc in ipairs(list) do
+    local m = assets.load_map(dir, sc)
+    local count = 0
+    for _, layer in ipairs(m.layers or {}) do
+      for i, t in pairs(layer.tiles or {}) do
+        if t == n then layer.tiles[i] = 0; count = count + 1 end
+      end
+    end
+    if count > 0 then assets.save_map(dir, m, sc); total = total + count end
+  end
+  return total
 end
 
 -- naming --------------------------------------------------------------------------------------------------

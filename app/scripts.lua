@@ -5,7 +5,8 @@
 local scripts = {}
 
 -- folder names we never show (exports and backups aren't scripts)
-local SKIP = { [".git"] = true }
+-- (folders that hold Kotatsu's own files, not scripts: map scenes, sprite layers, dropped-in sound files)
+local SKIP = { [".git"] = true, scenes = true, ["sprite-layers"] = true, sounds = true }
 
 -- every script and folder, as a sorted tree turned into a flat list:
 -- { { path = "enemies", name = "enemies", folder = true, depth = 0 }, { path = "enemies/slime.lua", ... } }

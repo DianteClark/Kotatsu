@@ -52,6 +52,16 @@ check("used by: map, not comments", texts(library.used_by(p, "sprites", 2)) == "
 check("used by: automatic name in code", texts(library.used_by(p, "sprites", 4)) == "main.lua line 5")
 check("used by: sounds in other scripts", texts(library.used_by(p, "sfx", 3)) == "lib/extra.lua line 1")
 
+-- taking a sprite off the map
+local m2 = assets.new_map(10, 10)
+m2.layers[1].tiles[5] = 1
+assets.save_map(p.dir, m2, "cave")
+check("clear from map: every scene", library.clear_from_map(p, 2) == 2 and library.clear_from_map(p, 1) == 1
+  and texts(library.used_by(p, "sprites", 2)) == "" and find(library.items(p).sprites, 2))
+m = assets.new_map(10, 10)
+m.layers[1].tiles[1], m.layers[1].tiles[2] = 2, 2
+assets.save_map(p.dir, m)
+
 -- names
 check("name: letters only", not library.check_name(p, "sprites", 4, "2bad"))
 check("name: not another's automatic name", not library.check_name(p, "sprites", 4, "sprite_9"))
