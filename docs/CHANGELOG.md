@@ -2,6 +2,11 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### The Sound lab
+- The SFX tab's presets became the **Sound lab**: Jump, Coin, Laser, Explosion, Hit, Power up and Blip make a
+  **new variation every click**, and **change it** gives Mutate, Higher, Lower (Shift: an octave), Reverse,
+  Louder and Softer.
+
 ### Light and dark
 - `darkness(0.9)` darkens the screen and `light(x, y, r)` lets light through in soft circles: torches,
   lamps, caves, night time. The dark is dithered in your palette, so games keep their pixel-art look.

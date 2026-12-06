@@ -26,4 +26,22 @@ for i = 0, data:getSampleCount() - 1, 11 do peak = math.max(peak, math.abs(data:
 check("music renders sound", peak > 0.05 and peak <= 1)
 check("two patterns are twice as long", math.abs(data:getDuration() - 2 * 32 * music.step_seconds(m)) < 0.01)
 check("song_from starts at the asked pattern", music.song_from({ song = { 0, 1, 2 } }, 1)[1] == 1)
+-- the Sound lab
+local jump = audio.PRESETS[1][2]()
+local up = audio.transpose(jump, 12)
+check("lab: higher by an octave", up.notes[1][1] == math.min(63, jump.notes[1][1] + 12) and jump.notes[1][1] ~= up.notes[1][1])
+check("lab: stays in range", audio.transpose(jump, 200).notes[1][1] == 63)
+local rev = audio.reverse(jump)
+local len = audio.length(jump)
+check("lab: reverse", rev.notes[1][1] == jump.notes[len][1] and rev.notes[len][1] == jump.notes[1][1] and audio.length(rev) == len)
+check("lab: softer, never silent", audio.loudness(jump, -10).notes[1][3] == 1 and audio.loudness(jump, 10).notes[1][3] == 7)
+local same = true
+for _ = 1, 10 do
+  local m = audio.mutate(jump)
+  if audio.length(m) ~= len then same = false end
+end
+check("lab: mutate keeps the shape", same)
+local differ = false
+for _ = 1, 10 do if audio.PRESETS[2][2]().notes[1][1] ~= audio.PRESETS[2][2]().notes[1][1] then differ = true end end
+check("lab: a new variation each time", differ)
 return passed, failed

@@ -352,7 +352,12 @@ the Game Boy's 160×144 and 4 greens, 1-bit black and white... Colour numbers ke
 ## 15. SFX
 
 64 sounds × 32 notes. Drag in the big area for pitch, drag the bottom row for volume, right-drag to silence.
-Choose a **pen wave** and **effect** first. Try the **presets**, then tweak. Space plays. In code: `sfx(3)`.
+Choose a **pen wave** and **effect** first. Space plays. In code: `sfx(3)` (or its name from the Library).
+
+**The Sound lab:** the **make** row (Jump, Coin, Laser, Explosion, Hit, Power up, Blip, Random) makes a new
+sound in one click, and a different one every click, so keep clicking until one fits. Then **change it**:
+**Mutate** nudges it a little (click a few times to explore), **Higher** / **Lower** move every note (hold
+Shift for an octave), **Reverse** plays it backwards, **Louder** / **Softer**. Ctrl+Z undoes any of them.
 
 ## 15½. Playing notes with your keyboard
 

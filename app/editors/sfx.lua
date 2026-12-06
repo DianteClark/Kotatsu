@@ -187,13 +187,35 @@ function Sfx:draw(x, y, w, h)
   if ui.button("-", bx, by, 24, 28, { font = font }) then self:push_undo(); def.speed = math.max(1, def.speed - 1); self:changed() end
   ui.text(tostring(def.speed), bx + 24, by + 6, "text", font, "center", 30)
   if ui.button("+", bx + 54, by, 24, 28, { font = font }) then self:push_undo(); def.speed = math.min(64, def.speed + 1); self:changed() end
-  fl:text("presets", font, "dim")
+  fl:newline()
+  -- the Sound lab: make a new sound from an idea (a new variation every click), then change it
+  fl:text("make", font, "dim")
   for _, p in ipairs(audio.PRESETS) do
     local bw = font:getWidth(p[1]) + 16
     bx, by = fl:place(bw)
-    if ui.button(p[1], bx, by, bw, 28, { font = font }) then
+    if ui.button(p[1], bx, by, bw, 28, { font = font, tip = "A new " .. p[1]:lower() .. " sound (click again for another)" }) then
       self:push_undo()
       self.bank[self.slot] = p[2]()
+      self:changed()
+      self:play()
+    end
+  end
+  fl:newline()
+  fl:text("change it", font, "dim")
+  local changes = {
+    { "Mutate", "A small random change: click a few times to explore", function(d) return audio.mutate(d) end },
+    { "Higher", "Every note up a step (Shift: an octave)", function(d) return audio.transpose(d, ui.shift() and 12 or 1) end },
+    { "Lower", "Every note down a step (Shift: an octave)", function(d) return audio.transpose(d, ui.shift() and -12 or -1) end },
+    { "Reverse", "Play it backwards", function(d) return audio.reverse(d) end },
+    { "Louder", "Every note a little louder", function(d) return audio.loudness(d, 1) end },
+    { "Softer", "Every note a little softer", function(d) return audio.loudness(d, -1) end },
+  }
+  for _, c in ipairs(changes) do
+    local bw = font:getWidth(c[1]) + 16
+    bx, by = fl:place(bw)
+    if ui.button(c[1], bx, by, bw, 28, { font = font, tip = c[2] }) and audio.length(def) > 0 then
+      self:push_undo()
+      self.bank[self.slot] = c[3](def)
       self:changed()
       self:play()
     end

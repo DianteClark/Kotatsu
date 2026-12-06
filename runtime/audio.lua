@@ -120,16 +120,43 @@ local function make(speed, fn)
   return def
 end
 
+-- the Sound lab's makers: each click gives a new variation on the idea (like sfxr)
+local function r(a, b) return math.random(a, b) end
+local function pick(t) return t[math.random(#t)] end
 audio.PRESETS = {
-  { "Jump", function() return make(4, function(i) if i <= 8 then return 20 + i * 3, 3, 6 - math.floor(i / 3) end end) end },
-  { "Coin", function() return make(6, function(i)
-      if i == 1 then return 43, 3, 6 elseif i == 2 then return 50, 3, 6 elseif i <= 5 then return 50, 3, 7 - i, 0 end end) end },
-  { "Laser", function() return make(3, function(i) if i <= 10 then return 55 - i * 4, 2, 6, 0 end end) end },
-  { "Explosion", function() return make(6, function(i) if i <= 14 then return 30 - i, 5, math.max(1, 7 - math.floor(i / 2)) end end) end },
-  { "Hit", function() return make(3, function(i) if i <= 4 then return 24 - i * 2, 5, 7 - i end end) end },
-  { "Power up", function() return make(4, function(i)
-      if i <= 16 then return 24 + ({ 0, 4, 7, 12 })[(i - 1) % 4 + 1] + math.floor((i - 1) / 4) * 2, 1, 5 end end) end },
-  { "Blip", function() return make(5, function(i) if i <= 2 then return 40, 0, 6 end end) end },
+  { "Jump", function()
+      local base, step, len, w = r(16, 26), r(2, 4), r(6, 10), pick({ 3, 4, 1 })
+      return make(r(3, 5), function(i) if i <= len then return base + i * step, w, math.max(1, 6 - math.floor(i * 5 / len)) end end)
+    end },
+  { "Coin", function()
+      local a, w = r(38, 46), pick({ 3, 4, 0 })
+      local b = a + pick({ 5, 7, 12 })
+      return make(r(5, 7), function(i)
+        if i == 1 then return a, w, 6 elseif i == 2 then return b, w, 6 elseif i <= 5 then return b, w, 7 - i, 0 end end)
+    end },
+  { "Laser", function()
+      local top, fall, len, w = r(48, 60), r(3, 5), r(7, 12), pick({ 2, 3, 4 })
+      return make(r(2, 4), function(i) if i <= len then return math.max(0, top - i * fall), w, 6, 0 end end)
+    end },
+  { "Explosion", function()
+      local base, len = r(24, 34), r(10, 18)
+      return make(r(5, 8), function(i)
+        if i <= len then return math.max(0, base - i + r(-1, 1)), 5, math.max(1, 7 - math.floor(i * 6 / len)) end
+      end)
+    end },
+  { "Hit", function()
+      local base, len, w = r(18, 30), r(3, 6), pick({ 5, 5, 3 })
+      return make(r(2, 4), function(i) if i <= len then return math.max(0, base - i * 2), w, 7 - math.floor(i * 6 / len) end end)
+    end },
+  { "Power up", function()
+      local base, chord, rise, w = r(18, 30), pick({ { 0, 4, 7, 12 }, { 0, 3, 7, 10 }, { 0, 5, 7, 12 } }), r(1, 3), pick({ 1, 3, 0 })
+      return make(r(3, 5), function(i)
+        if i <= 16 then return base + chord[(i - 1) % 4 + 1] + math.floor((i - 1) / 4) * rise, w, 5 end end)
+    end },
+  { "Blip", function()
+      local p, w, len = r(34, 52), pick({ 0, 1, 3, 4 }), r(1, 3)
+      return make(r(4, 6), function(i) if i <= len then return p, w, 6 end end)
+    end },
   { "Random", function()
       local w, speed = math.random(0, 5), math.random(2, 10)
       local base, dir = math.random(10, 50), math.random(-3, 3)
@@ -140,6 +167,55 @@ audio.PRESETS = {
       end)
     end },
 }
+
+-- changing a sound (each gives back a new sound; the old one is untouched) ------------------------------
+local function copy(def)
+  local out = { speed = def.speed, notes = {} }
+  for i, n in ipairs(def.notes) do out.notes[i] = { n[1], n[2], n[3], n[4] } end
+  return out
+end
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+
+-- all notes up or down (12 = an octave)
+function audio.transpose(def, by)
+  local out = copy(def)
+  for _, n in ipairs(out.notes) do if n[3] > 0 then n[1] = clamp(n[1] + by, 0, 63) end end
+  return out
+end
+
+-- louder or softer
+function audio.loudness(def, by)
+  local out = copy(def)
+  for _, n in ipairs(out.notes) do if n[3] > 0 then n[3] = clamp(n[3] + by, 1, 7) end end
+  return out
+end
+
+-- the sounding notes backwards
+function audio.reverse(def)
+  local out = copy(def)
+  local len = audio.length(def)
+  for i = 1, len do
+    local src = def.notes[len + 1 - i]
+    out.notes[i] = { src[1], src[2], src[3], src[4] }
+  end
+  return out
+end
+
+-- a small random nudge: a few pitches move, maybe the speed or a wave changes
+function audio.mutate(def)
+  local out = copy(def)
+  local len = math.max(1, audio.length(def))
+  for i = 1, len do
+    local n = out.notes[i]
+    if n[3] > 0 and math.random() < 0.4 then n[1] = clamp(n[1] + math.random(-3, 3), 0, 63) end
+  end
+  if math.random() < 0.3 then out.speed = clamp(out.speed + math.random(-1, 1), 1, 64) end
+  if math.random() < 0.2 then
+    local w = math.random(0, 5)
+    for i = 1, len do if out.notes[i][3] > 0 then out.notes[i][2] = w end end
+  end
+  return out
+end
 
 -- sfx.json: { "sfx": { "0": {...}, "5": {...} } } (only slots that have notes)
 function audio.load_bank(dir, json)
