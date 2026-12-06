@@ -29,6 +29,15 @@ for _, path in ipairs(export.runtime_files()) do
 end
 love.filesystem.unmount("export-check.love")
 love.filesystem.remove("export-check.love")
+-- (a real game using the kit, kept for running by hand: love <save folder>/export-kit-game.love)
+do
+  local kp = projects.create("Export kit game")
+  love.filesystem.write(kp.dir .. "/main.lua", 'function _init() say("hello from an exported game", { name = "owl" }) ' ..
+    'm = machine({ a = {} }, "a") end\nfunction _draw() cls(1) darkness(0.5) light(240, 135, 60) print(t("hi"), 8, 8, 7) end\n')
+  love.filesystem.write(kp.dir .. "/text.csv", "key,en\nhi,hello\n")
+  love.filesystem.write("export-kit-game.love", export.build_love(kp))
+  projects.delete(kp.id)
+end
 for _, m in ipairs(missing) do print("FAIL missing from exports: " .. m) end
 check(".love has every module the runtime needs", #missing == 0 and blob:find("runtime/kit.lua", 1, true) ~= nil)
 
