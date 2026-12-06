@@ -44,26 +44,34 @@ end
 -- returns flags (sprite number -> bits) and anims (name -> { start, frames, speed })
 function assets.load_sprite_info(dir)
   local raw = assets.read(dir .. "/sprites.json")
-  local flags, anims = {}, {}
+  local flags, anims, sizes = {}, {}, {}
   local t = raw and json.decode(raw)
   if t then
     for k, v in pairs(t.flags or {}) do flags[tonumber(k)] = v end
+    -- big sprites: "sizes": { "34": [2, 2] } (sprite 34 is 2 x 2 cells)
+    for k, v in pairs(t.sizes or {}) do
+      if type(v) == "table" and tonumber(v[1]) and tonumber(v[2]) then sizes[tonumber(k)] = { v[1], v[2] } end
+    end
     for name, a in pairs(t.anims or {}) do
       anims[name] = { start = a.start or 1, frames = math.max(1, a.frames or 1), speed = math.max(1, a.speed or 8),
                       -- big sprites (made of several cells) jump `step` cells per frame and are w x h cells
                       step = a.step, w = a.w, h = a.h }
     end
   end
-  return flags, anims
+  return flags, anims, sizes
 end
 
 function assets.load_flags(dir) return (assets.load_sprite_info(dir)) end
 
 -- extra: more fields to keep in sprites.json (the editor keeps its layer list there)
-function assets.save_sprite_info(dir, flags, anims, extra)
+function assets.save_sprite_info(dir, flags, anims, extra, sizes)
   local out = {}
   for k, v in pairs(flags) do if v ~= 0 then out[tostring(k)] = v end end
   local t = { flags = out, anims = anims or {} }
+  if sizes and next(sizes) then
+    t.sizes = {}
+    for k, v in pairs(sizes) do t.sizes[tostring(k)] = { v[1], v[2] } end
+  end
   for k, v in pairs(extra or {}) do t[k] = v end
   love.filesystem.write(dir .. "/sprites.json", json.encode(t, true))
 end

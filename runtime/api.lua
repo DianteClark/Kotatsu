@@ -219,7 +219,9 @@ function api.new(player)
     if not sheet then return end
     local size = player.sprite_size
     local cols = floor(sheet:getWidth() / size)
-    w, h = w or 1, h or 1
+    -- a big sprite (made 2x2 or 4x4 in the Sprites tab) is drawn whole unless you say otherwise
+    local big = player.sizes and player.sizes[n]
+    w, h = w or (big and big[1]) or 1, h or (big and big[2]) or 1
     local sx, sy = (n % cols) * size, floor(n / cols) * size
     env.sspr(sx, sy, w * size, h * size, x, y, nil, nil, fx, fy)
   end

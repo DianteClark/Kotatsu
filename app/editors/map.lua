@@ -934,6 +934,16 @@ function Map:draw_panel(bx, y, pw, mtx, mty)
     if ui.clicked(sx, sy, sheet_w, sheet_h) then
       self.pick = { math.floor((ui.mx - sx) / cell), math.floor((ui.my - sy) / cell) }
       if self.tool == "eraser" then self.tool = "brush" end
+      -- a big sprite (2x2, 4x4...) is picked whole
+      local _, _, sizes = require("runtime.assets").load_sprite_info(self.project.dir)
+      for top, b in pairs(sizes) do
+        local tx, ty = top % self.cols, math.floor(top / self.cols)
+        if self.pick[1] >= tx and self.pick[1] < tx + b[1] and self.pick[2] >= ty and self.pick[2] < ty + b[2] then
+          self.stamp = { x = tx, y = ty, w = b[1], h = b[2] }
+          self.pick = nil
+          break
+        end
+      end
     end
     if self.pick then
       local cx = math.max(0, math.min(self.cols - 1, math.floor((ui.mx - sx) / cell)))
