@@ -37,6 +37,8 @@ courses.RANKS = {
     courses = {
       { id = "advanced_lua", title = "Advanced Lua", blurb = "Classes with metatables, closures, and coroutines for cutscenes.",
         lessons = require("app.learn.advanced_lua") },
+      { id = "game_kit", title = "The game kit", blurb = "Title screens with states and menus, talking, and save slots.",
+        lessons = require("app.learn.game_kit") },
     },
   },
   {

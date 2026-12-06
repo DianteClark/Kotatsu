@@ -674,6 +674,10 @@ fade_out(30) after(30, function() go(title) fade_in(30) end)   -- a smooth scene
 
 ## 31. Talking and dialogue boxes
 
+The quick way: `say("the cave is north.", { name = "owl" })` opens a dialogue box that types itself out,
+and `ask("take the lamp?", { "yes", "no" }, function(n) ... end)` asks a question. `talking()` is true while
+a box is open. (Chapter 51 has all of the game kit.) Here's how to make your own, if you want it different:
+
 ```lua
 lines = { "hi there!", "the cave is north.", "take this lamp." }
 line_i = 0   -- 0 means "not talking"
@@ -1241,6 +1245,67 @@ Watch the **CPU** number while the game runs (the play toolbar). If it's getting
 | changing a table you thought was a copy | the "original" changes too | `copy(t)` |
 | `local x` inside `if` then using x after `end` | x is nil out there | make it before the `if` |
 
+## 51. The game kit
+
+Ready-made pieces most games need. They're plain Kotatsu functions, so mix them with your own code freely.
+
+**Screens with `machine()`**
+
+```lua
+function _init()
+  start_menu = menu({ "start", "how to play", "quit" })
+  game = machine({
+    title = {
+      update = function(m)
+        local pick = start_menu:update()
+        if pick == "start" then m:go("play", 3) end
+      end,
+      draw = function() print("cave quest", 200, 60, 7) start_menu:draw() end,
+    },
+    play = {
+      enter = function(m, lives) p = { x = 40, y = 100, lives = lives } end,
+      update = function(m) if p.lives <= 0 then m:go("over") end end,
+      draw = function() print("lives " .. p.lives, 8, 8, 7) end,
+    },
+    over = {
+      update = function(m) if m.time > 60 and btnp(4) then m:go("title") end end,
+      draw = function() print("game over", 200, 120, 8) end,
+    },
+  }, "title")
+end
+function _update() game:update() end
+function _draw() cls(1) game:draw() end
+```
+
+`m.time` counts frames since the state began (handy for "wait a second before Z works"), and `m.last`
+is where it came from. Extra values given to `go` arrive in `enter`.
+
+**Talking:** `say({ "line one", "line two" }, { name = "owl", done = function() door_open = true end })`.
+Check `if not talking() then ... end` around your own movement and button code.
+
+**Enemies that find their way:** `path(ex, ey, px, py)` works in map cells (pixel / sprite size) and walks
+round walls painted with Collision (or flag 0 tiles). Recompute it every few frames, not every frame:
+
+```lua
+function chase(e)
+  local s = 16
+  local route = path(flr(e.x / s), flr(e.y / s), flr(p.x / s), flr(p.y / s))
+  if route and route[1] then e.tx, e.ty = route[1].x * s, route[1].y * s end
+end
+```
+
+**Save slots:** `save_game(1, { level = 4, coins = 31 })`, then next time `data = load_game(1) or new_game()`.
+`save_info(1)` gives the time it was saved, for a "continue" menu.
+
+**Controllers:** `print("press " .. button_name(4) .. " to start", ...)` says Z on a keyboard, A on an Xbox
+pad and Cross on a PlayStation one. `rumble(0.6, 10)` shakes the pad on a big hit. Let players choose keys
+with `btn_keys(4, { "space" })`.
+
+**Translations:** write every line of text on the **Text** page of the Library, with a column per language.
+In code, `t("hello", name)` gives the line in the current language (`{1}` is filled with name).
+`language("fr")` switches; `languages()` lists them. The table is `text.csv`, so translators can use any
+spreadsheet.
+
 ---
 
 # Appendix: cheat sheet
@@ -1256,7 +1321,10 @@ INPUT    btn(b) btnp(b)  0← 1→ 2↑ 3↓ 4=O(z) 5=X(x)  key(name) mouse()
 SOUND    sfx(n) sfx(-1) music(n) music(-1)
 MATHS    flr ceil abs sqrt min max mid sgn sin cos atan2 rnd srand time()
 TABLES   add del deli count all foreach   STRINGS sub chr ord split tostr tonum ..
-SAVE     store(name,value) fetch(name)    DEBUG printh(...)
+SAVE     store(name,value) fetch(name)  save_game(n,t) load_game(n) save_info(n)   DEBUG printh(...)
+KIT      say(s,[opts]) ask(q,choices,fn) talking() menu(items) machine(states,first) path(sx,sy,tx,ty)
+         rumble() controller() button_name(b) btn_keys(b,keys) t(key,...) language(code)
+NAMES    spr("hero",x,y) sfx("jump") music("theme")  (named in the Library, Ctrl+L)
 EXTRAS   x += 1   x -= 1   x *= 2   a != b
 COLOURS  0 black 1 navy 2 plum 3 green 4 brown 5 grey 6 silver 7 white 8 red 9 orange
          10 yellow 11 lime 12 sky 13 lavender 14 pink 15 peach (16-31: darker / warmer shades)

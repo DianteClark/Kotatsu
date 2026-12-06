@@ -160,6 +160,12 @@ D.package = function(x, y, s)      -- a box
   g.line(x + s * 0.18, y + s * 0.32, x + s * 0.5, y + s * 0.46, x + s * 0.82, y + s * 0.32)
   g.line(x + s * 0.5, y + s * 0.46, x + s * 0.5, y + s * 0.84)
 end
+D.text = function(x, y, s)         -- lines of writing
+  lw(s)
+  g.line(x + s * 0.2, y + s * 0.3, x + s * 0.8, y + s * 0.3)
+  g.line(x + s * 0.2, y + s * 0.5, x + s * 0.7, y + s * 0.5)
+  g.line(x + s * 0.2, y + s * 0.7, x + s * 0.6, y + s * 0.7)
+end
 D.library = function(x, y, s)      -- books on a shelf
   lw(s)
   g.rectangle("line", x + s * 0.18, y + s * 0.22, s * 0.14, s * 0.56)

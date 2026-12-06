@@ -15,20 +15,42 @@ local NAMES = { left = 0, right = 1, up = 2, down = 3, o = 4, x = 5, a = 4, b = 
 Input.NAMES = NAMES
 
 function Input.new()
-  return setmetatable({ held = {}, frames = {} }, Input)
+  local keys = {}
+  for i = 0, 5 do keys[i] = { unpack(KEYS[i]) } end
+  return setmetatable({ held = {}, frames = {}, keys = keys, last = "keyboard" }, Input)
 end
+
+-- which kind of gamepad is it? (for showing the right button names)
+local function kind_of(js)
+  local name = (js:getName() or ""):lower()
+  if name:find("xbox") or name:find("x%-box") or name:find("xinput") then return "xbox" end
+  if name:find("playstation") or name:find("dualshock") or name:find("dualsense") or name:find("ps%d")
+      or name:find("sony") then return "playstation" end
+  if name:find("nintendo") or name:find("switch") or name:find("joy%-con") then return "switch" end
+  return "gamepad"
+end
+Input.kind_of = kind_of
 
 local function pad_down(i)
   for _, js in ipairs(love.joystick.getJoysticks()) do
     if js:isGamepad() then
-      if js:isGamepadDown(PAD[i]) then return true end
+      if js:isGamepadDown(PAD[i]) then return true, js end
       local ax, ay = js:getGamepadAxis("leftx"), js:getGamepadAxis("lefty")
       if (i == 0 and ax < -0.5) or (i == 1 and ax > 0.5) or (i == 2 and ay < -0.5) or (i == 3 and ay > 0.5) then
-        return true
+        return true, js
       end
     end
   end
   return false
+end
+
+-- change which keyboard keys press button i (games can let players pick their own keys)
+function Input:set_keys(i, list)
+  if not self.keys[i] then error("there's no button " .. tostring(i) .. " (buttons are 0 to 5)", 3) end
+  for _, k in ipairs(list) do
+    if not pcall(love.keyboard.isDown, k) then error(("\"%s\" isn't a key name Kotatsu knows"):format(tostring(k)), 3) end
+  end
+  self.keys[i] = { unpack(list) }
 end
 
 -- call once per game frame
@@ -38,10 +60,13 @@ function Input:update(enabled)
     if self.fake then
       down = self.fake[i] == true      -- pretend presses (used by lesson checks and tests)
     elseif enabled then
-      for _, k in ipairs(KEYS[i]) do
-        if love.keyboard.isDown(k) then down = true end
+      for _, k in ipairs(self.keys[i]) do
+        if love.keyboard.isDown(k) then down = true; self.last = "keyboard" end
       end
-      down = down or pad_down(i)
+      if not down then
+        local pad, js = pad_down(i)
+        if pad then down, self.last = true, kind_of(js) end
+      end
     end
     self.held[i] = down
     self.frames[i] = down and (self.frames[i] or 0) + 1 or 0

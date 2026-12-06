@@ -2,6 +2,19 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### The game kit
+- **Dialogue:** `say("hi!", { name = "owl" })` opens a box that types itself out; `ask(question, choices, fn)`
+  asks with choices; `talking()` tells you a box is open.
+- **Menus and screens:** `menu({ "start", "quit" })` with `m:update()` / `m:draw()`, and `machine()` for a
+  game's states (title, play, game over) with enter / update / draw / exit.
+- **Pathfinding:** `path(sx, sy, tx, ty)` finds the shortest way round your painted walls.
+- **Save slots:** `save_game`, `load_game`, `save_info`, `delete_save`.
+- **Controllers:** `rumble()`, `controller()`, `button_name()` ("press A" on a pad, "press Z" on a
+  keyboard, "Cross" on PlayStation), and `btn_keys()` to change keys.
+- **Translations:** a **Text** page in the Library (a column per language, saved as `text.csv`) and `t()`,
+  `language()`, `languages()` in code.
+- New course **The game kit** (title screens, talking, save slots) and guide chapter 51.
+
 ### The Library
 - **Library** (books button in the top bar, or **Ctrl+L**): every sprite, sound and song in your project.
   Search by name, hear sounds, and pick one to:

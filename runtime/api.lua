@@ -535,6 +535,9 @@ function api.new(player)
 
   -- timers, tweens, fades, overlap, tile_at, flag_at (see runtime/helpers.lua)
   player.run_jobs = require("runtime.helpers").install(env, player)
+  -- dialogue, menus, state machines, path(), save slots, controllers, t() (see runtime/kit.lua)
+  local k = require("runtime.kit").install(env, player)
+  player.kit_update, player.kit_draw = k.update, k.draw
   return env
 end
 

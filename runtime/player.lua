@@ -202,6 +202,7 @@ function Player:tick()
   self.input:update(self.focused)
   self.frame = self.frame + 1
   if self.run_jobs and not self:call(self.run_jobs) then return false end
+  if self.kit_update and not self:call(self.kit_update) then return false end
   local update = self.env._update60 or self.env._update
   if update and not self:call(update) then return false end
   self.dirty = true
@@ -347,6 +348,13 @@ function Player:render()
   love.graphics.setLineStyle("rough")
   love.graphics.setPointSize(1)
   self:call(draw)
+  -- dialogue boxes (say / ask), over the game and not moved by its camera
+  if self.kit_draw and not self.error then
+    local ox, oy = self.env.camera()
+    love.graphics.setScissor()
+    self:call(self.kit_draw)
+    self.env.camera(ox, oy)
+  end
   -- the fade, over everything the game drew
   local f = self.fade
   if f and f.amount > 0 then

@@ -10,6 +10,7 @@ local music = require("runtime.music")
 local json = require("lib.json")
 local library = require("app.library")
 local projects = require("app.projects")
+local csv = require("runtime.csv")
 
 local LW = {}
 
@@ -17,6 +18,7 @@ local PAGES = {
   { "sprites", "Sprites", "sprite" },
   { "sfx", "Sounds", "wave" },
   { "music", "Songs", "note" },
+  { "text", "Text", "text" },
   { "packs", "Packs", "package" },
   { "templates", "Templates", "copy" },
 }
@@ -81,7 +83,7 @@ function LW.draw(ws, W, H)
   local nx, ny, nw = x + 16, y + 64, 150
   local counts = { sprites = #st.items.sprites, sfx = #st.items.sfx, music = #st.items.music }
   for i, pg in ipairs(PAGES) do
-    if i == 4 then ny = ny + 14; ui.rect("line", nx + 8, ny - 8, nw - 16, 1) end
+    if i == 5 then ny = ny + 14; ui.rect("line", nx + 8, ny - 8, nw - 16, 1) end
     local on = st.page == pg[1]
     local label = pg[2] .. (counts[pg[1]] and ("  " .. counts[pg[1]]) or "")
     if ui.icon_button(pg[3], nx, ny, nw, 34, { label = label, style = on and "accent" or "ghost" }) and not on then
@@ -93,6 +95,7 @@ function LW.draw(ws, W, H)
   local bx = nx + nw + 16
   ui.rect("line", bx - 8, y + 64, 1, ch - 84)
   local bw = x + cw - 24 - bx
+  if st.page == "text" then return LW.draw_text(ws, bx, y + 64, bw, ch - 84) end
   if st.page == "packs" then return LW.draw_packs(ws, bx, y + 64, bw, ch - 84) end
   if st.page == "templates" then return LW.draw_templates(ws, bx, y + 64, bw, ch - 84) end
   LW.draw_things(ws, bx, y + 64, bw, ch - 84)
@@ -290,6 +293,113 @@ function LW.draw_things(ws, x, y, w, h)
   if st.confirm then
     ui.text(("Still used in %d place%s."):format(#st.used, #st.used == 1 and "" or "s"), rx, del_y + 18, "bad", f12, "left", rw - 150)
   end
+end
+
+-- text: every line of text in the game, in every language (text.csv; t("key") in code) ------------------
+local function text_rows(ws)
+  local path = ws.project.dir .. "/text.csv"
+  local raw = love.filesystem.getInfo(path) and love.filesystem.read(path) or nil
+  local rows = raw and csv.parse(raw) or {}
+  if #rows == 0 then rows = { { "key", "en" } } end
+  local cols = #rows[1]
+  for _, r in ipairs(rows) do for c = 1, cols do r[c] = r[c] or "" end end
+  return rows
+end
+local function save_text(ws, rows)
+  love.filesystem.write(ws.project.dir .. "/text.csv", csv.write(rows))
+end
+
+function LW.draw_text(ws, x, y, w, h)
+  local st = ws.lib
+  local f, f12, fb = theme.font("sans", 13), theme.font("sans", 12), theme.font("bold", 12)
+  st.rows = st.rows or text_rows(ws)
+  local rows = st.rows
+  ui.text('Every line of text in your game, in every language. In code: t("key"). Put {1}, {2} where values go: ' ..
+    't("hello", name). Opens in any spreadsheet too (text.csv).', x, y, "dim", f12, "left", w)
+  local cy = y + 40
+  -- add a line / a language
+  if ui.icon_button("plus", x, cy, 120, 30, { label = "Line", style = "accent", tip = "Add a line of text" }) then
+    local n = #rows
+    local key = "line_" .. n
+    local taken = {}
+    for r = 2, #rows do taken[rows[r][1]] = true end
+    while taken[key] do n = n + 1; key = "line_" .. n end
+    local row = { key }
+    for c = 2, #rows[1] do row[c] = "" end
+    rows[#rows + 1] = row
+    save_text(ws, rows)
+    st.cell = { r = #rows, c = 1, box = { text = key } }
+    ui.focus = st.cell.box
+  end
+  st.lang_box = st.lang_box or { text = "" }
+  ui.textbox(st.lang_box, x + w - 250, cy, 140, 30, "language: fr, es…")
+  if ui.icon_button("plus", x + w - 104, cy, 104, 30, { label = "Language", tip = "Add a column for another language" })
+      or st.lang_box.committed then
+    st.lang_box.committed = false
+    local code = st.lang_box.text:gsub("[^%w_%-]", "")
+    local exists = false
+    for c = 2, #rows[1] do if rows[1][c] == code then exists = true end end
+    if code ~= "" and not exists then
+      rows[1][#rows[1] + 1] = code
+      for r = 2, #rows do rows[r][#rows[1]] = "" end
+      save_text(ws, rows)
+      st.lang_box.text = ""
+    end
+  end
+  cy = cy + 42
+  -- the table
+  local cols = #rows[1]
+  local cw = math.floor((w - 30) / cols)
+  local rh = 30
+  for c = 1, cols do
+    ui.text(theme.fit(c == 1 and "KEY" or rows[1][c]:upper(), fb, cw - 10), x + (c - 1) * cw + 6, cy, "accent", fb)
+  end
+  cy = cy + 20
+  ui.rect("line", x, cy, w, 1)
+  local top, view = cy + 4, y + h - cy - 8
+  st.tscroll = st.tscroll or 0
+  if ui.inside(x, top, w, view) and ui.wheel ~= 0 then st.tscroll = st.tscroll - ui.wheel * 30 end
+  st.tscroll = math.max(0, math.min(st.tscroll, (#rows - 1) * rh - view))
+  ui.scissor(x, top, w, view)
+  ui.clip(x, top, w, view)
+  if #rows == 1 then ui.text("No text yet: press + Line.", x + 6, top + 8, "faint", f) end
+  for r = 2, #rows do
+    local ry = top + (r - 2) * rh - st.tscroll
+    if ry + rh > top and ry < top + view then
+      local hover = ui.inside(x, ry, w, rh)
+      if hover then ui.rect("hover", x, ry, w, rh, 4) end
+      for c = 1, cols do
+        local cx = x + (c - 1) * cw
+        local editing = st.cell and st.cell.r == r and st.cell.c == c
+        if editing then
+          ui.textbox(st.cell.box, cx + 2, ry + 1, cw - 4, rh - 2)
+          if st.cell.box.committed or ui.focus ~= st.cell.box then
+            local v = st.cell.box.text
+            if c == 1 then v = v:gsub("[^%w_%.%-]", "_") end
+            if not (c == 1 and v == "") then rows[r][c] = v end
+            save_text(ws, rows)
+            st.cell = nil
+          end
+        else
+          local v = rows[r][c]
+          ui.text(theme.fit(v ~= "" and v or "…", c == 1 and theme.font("mono", 12) or f, cw - 12), cx + 6, ry + 7,
+            v ~= "" and (c == 1 and "accent2" or "text") or "faint", c == 1 and theme.font("mono", 12) or f)
+          if ui.clicked(cx, ry, cw, rh) then
+            st.cell = { r = r, c = c, box = { text = v } }
+            ui.focus = st.cell.box
+          end
+        end
+      end
+      if hover and ui.icon_button("trash", x + w - 28, ry + 3, 24, 24, { style = "ghost", tip = "Delete this line" }) then
+        table.remove(rows, r)
+        save_text(ws, rows)
+        st.cell = nil
+        break
+      end
+    end
+  end
+  ui.scissor()
+  ui.clip()
 end
 
 -- packs ------------------------------------------------------------------------------------------------

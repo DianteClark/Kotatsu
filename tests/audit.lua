@@ -151,6 +151,10 @@ return function(app)
     app.screen.lib.sel = 5 end }
   SCENES[#SCENES + 1] = { "library/songs", function()
     app.screen = ws_for(meadow); LW.open(app.screen, "music"); app.screen.lib.sel = 0 end }
+  SCENES[#SCENES + 1] = { "library/text", function()
+    love.filesystem.write(meadow.dir .. "/text.csv", "key,en,fr,es\nhello,\"Hello, {1}!\",Bonjour {1} !,Hola {1}\nquit,Quit,Quitter,Salir\n" ..
+      "a_very_long_key_name_for_testing,A very long line of text that will not fit the column,,\n")
+    app.screen = ws_for(meadow); LW.open(app.screen, "text") end }
   SCENES[#SCENES + 1] = { "library/packs", function()
     require("app.library").save_pack(meadow, { sprites = { 1, 5 } }, "Audit pack")
     app.screen = ws_for(meadow); LW.open(app.screen, "packs") end }

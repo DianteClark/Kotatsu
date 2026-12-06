@@ -135,6 +135,25 @@ Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, 
 | `sound(name, [loop])` | play a sound file you dropped on the window (in `sounds/`). `sound("theme", true)` loops it |
 | `stop_sound([name])` | stop that sound file, or all of them |
 
+## The game kit (ready-made pieces)
+
+| Function | Notes |
+|---|---|
+| `say(text, [opts])` | a dialogue box that types itself out; O (Z) goes on. `text` can be a list of lines. opts: `name`, `colour`, `top`, `speed`, `done` (a function for when it's over) |
+| `ask(question, choices, fn)` | a question with choices; `fn(number, label)` gets the one picked |
+| `talking()` | true while a box is open (skip your own button checks then) |
+| `menu(items, [opts])` | a menu: `m:update()` returns the picked label and number (O picks, up/down move); `m:draw([x], [y])` (centred if left out). Items are labels or `{ label = "Quit", action = fn }`. opts: `colour`, `pick` (colour of the chosen line), `gap` |
+| `machine(states, [first], ...)` | a state machine: `m:go("play", ...)`, `m:update()`, `m:draw()`, `m.state`, `m.last`, `m.time` (frames in this state), `m:is("play")`. Each state can have `enter(m, ...)`, `update(m)`, `draw(m)`, `exit(m)` |
+| `path(sx, sy, tx, ty, [free], [opts])` | the shortest way between two map cells round walls: a list of `{ x, y }` cells (not counting the start), `{}` if already there, nil if there's no way. `free(x, y)` says if a cell is walkable (default: no wall there). opts: `diagonal`, `limit` |
+| `save_game(slot, data)` / `load_game(slot)` | keep a table in a save slot / get it back (nil if empty) |
+| `save_info(slot)` / `delete_save(slot)` | `{ time = "Dec 05, 19:44", when = seconds }` or nil / empty the slot |
+| `rumble([strength], [frames])` | shake the gamepad (0 to 1, default 0.5 for 12 frames) |
+| `controller()` | what the player last used: `"keyboard"`, `"xbox"`, `"playstation"`, `"switch"` or `"gamepad"` |
+| `button_name(b)` | what button b is called right now: `"Z"`, `"A"`, `"Cross"`... (for "press Z to start") |
+| `btn_keys(b, keys)` | which keyboard keys press button b: `btn_keys(4, { "space", "z" })` |
+| `t(key, ...)` | a line of text in the player's language, from **Library > Text** (`text.csv`). `{1}`, `{2}` are filled with the values after the key |
+| `language([code])` / `languages()` | choose the language (`language("fr")`) or ask which one; list them all |
+
 ## Helpers (less typing)
 
 | Function | Notes |
