@@ -2,6 +2,10 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### A tour for newcomers
+- The first time you open a project, a short **tour** points at the tabs, Play, the guide, the Library and
+  Settings (Next / Enter, Skip / Esc). **Take the tour** in the command palette shows it again.
+
 ### Project notes
 - A **Notes** page beside the guide: jot down ideas, bugs and things to do for this project, and tick them
   off. Kept in the project as `notes.json`.

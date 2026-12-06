@@ -174,6 +174,10 @@ return function(app)
     app.screen = ws_for(meadow); app.screen:play("full")
     app.screen.player.error = { message = "attempt to index a nil value (global 'boss')", line = 12, file = "main.lua", where = {} } end,
     function() app.screen:stop() end }
+  for step = 1, 6 do
+    SCENES[#SCENES + 1] = { "tour/step " .. step, function()
+      app.screen = ws_for(meadow); app.screen.tour = { step = step } end, function() app.screen.tour = nil end }
+  end
   SCENES[#SCENES + 1] = { "project/play", function() app.screen = ws_for(meadow); app.screen:play("full") end,
     function() app.screen:stop() end }
 

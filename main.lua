@@ -25,6 +25,8 @@ end
 
 function app:open_project(p)
   self.screen = Workspace.new(self, p)
+  local tour = require("app.tour")
+  if tour.wanted() then tour.start(self.screen) end
   love.window.setTitle("Kotatsu · " .. (p.data.name or p.id))
 end
 

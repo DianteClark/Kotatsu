@@ -25,6 +25,7 @@ local history = require("app.history")
 local web_export = require("app.web_export")
 local GuidePanel = require("app.guide_panel")
 local LibraryWindow = require("app.library_window")
+local tour = require("app.tour")
 local snippets = require("app.snippets")
 local keys = require("app.keys")
 local shortcuts = require("app.shortcuts_dialog")
@@ -358,6 +359,9 @@ function Workspace:commands()
   end)
   add("Save everything", keys.label_for("save"), function(ws) ws:save_all() end)
   add("Keyboard shortcuts (change them)", "", function() shortcuts.show() end)
+  add("Take the tour (the main parts of Kotatsu)", "", function(ws) tour.start(ws) end)
+  add("Library (sprites, sounds, songs, text, packs)", keys.label_for("library"), function(ws) LibraryWindow.open(ws) end)
+  add("Guide: notes for this project", "", function(ws) ws.show_guide = true; ws.guide.page = "notes" end)
   add(theme.readable and "Readable text: turn off" or "Readable text: turn on (easier letters)", "", function()
     theme.set_readable(not theme.readable)
   end)
@@ -798,6 +802,7 @@ function Workspace:draw_topbar(W)
     theme.set("accent"); love.graphics.circle("fill", nx + 4, 24, 4)
   end
 
+  self.tabs_rect = { tx, 0, tw * #TABS, TOP }
   for i, t in ipairs(TABS) do
     if ui.button(t.label, tx + (i - 1) * tw, 0, tw, TOP, { style = "tab",
         active = self.tab == t.id and (not self.player or self.play_mode == "beside"),
@@ -1656,7 +1661,7 @@ end
 
 function Workspace:draw()
   local W, H = ui.width(), ui.height()
-  ui.disabled = (self.settings or self.timemachine or self.importer or self.snips or self.lib or self.palette.open or shortcuts.open)
+  ui.disabled = (self.settings or self.timemachine or self.importer or self.snips or self.lib or self.tour or self.palette.open or shortcuts.open)
     and true or false
   ui.rect("bg", 0, 0, W, H)
   local x, y, w, h = 0, TOP, W, H - TOP - STATUS
@@ -1702,6 +1707,7 @@ function Workspace:draw()
   if self.importer then self:draw_importer(W, H) end
   if self.snips then self:draw_snippets(W, H) end
   if self.lib then LibraryWindow.draw(self, W, H) end
+  if self.tour then tour.draw(self, W, H) end
   self.palette:draw(W, H, self)
   shortcuts.draw(W, H)
 end
@@ -1764,6 +1770,7 @@ function Workspace:example_has_keys()
 end
 
 function Workspace:keypressed(key)
+  if self.tour then return tour.keypressed(self, key) end
   if self.timemachine and key ~= "escape" then return end
   if self:example_has_keys() then
     if key == "escape" then self.guide.running.focus = false end
