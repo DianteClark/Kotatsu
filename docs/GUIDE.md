@@ -1301,6 +1301,22 @@ end
 pad and Cross on a PlayStation one. `rumble(0.6, 10)` shakes the pad on a big hit. Let players choose keys
 with `btn_keys(4, { "space" })`.
 
+**Light and dark:** `darkness(0.9)` makes the screen dark, and `light(x, y, r)` lets light through in a
+soft circle (call it in `_draw` for every lamp, torch or glowing thing, every frame):
+
+```lua
+-- Run me, then move the mouse over the picture: you're carrying a lamp
+function _draw()
+  cls(3)
+  for i = 0, 20 do circfill(i * 24, 200 + sin(i / 7) * 10, 10, 11) end
+  rectfill(60, 60, 140, 120, 4)
+  darkness(0.9, 1)
+  local mx, my = mouse()
+  light(mx, my, 60)
+  light(100, 90, 30 + sin(time()) * 4, 0.8)   -- a flickering fire
+end
+```
+
 **Translations:** write every line of text on the **Text** page of the Library, with a column per language.
 In code, `t("hello", name)` gives the line in the current language (`{1}` is filled with name).
 `language("fr")` switches; `languages()` lists them. The table is `text.csv`, so translators can use any
@@ -1324,6 +1340,7 @@ TABLES   add del deli count all foreach   STRINGS sub chr ord split tostr tonum 
 SAVE     store(name,value) fetch(name)  save_game(n,t) load_game(n) save_info(n)   DEBUG printh(...)
 KIT      say(s,[opts]) ask(q,choices,fn) talking() menu(items) machine(states,first) path(sx,sy,tx,ty)
          rumble() controller() button_name(b) btn_keys(b,keys) t(key,...) language(code)
+LIGHT    darkness(amount,[colour]) light(x,y,[r],[strength])
 NAMES    spr("hero",x,y) sfx("jump") music("theme")  (named in the Library, Ctrl+L)
 EXTRAS   x += 1   x -= 1   x *= 2   a != b
 COLOURS  0 black 1 navy 2 plum 3 green 4 brown 5 grey 6 silver 7 white 8 red 9 orange

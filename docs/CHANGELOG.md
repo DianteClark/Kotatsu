@@ -2,6 +2,10 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### Light and dark
+- `darkness(0.9)` darkens the screen and `light(x, y, r)` lets light through in soft circles: torches,
+  lamps, caves, night time. The dark is dithered in your palette, so games keep their pixel-art look.
+
 ### Finding bugs and slow spots
 - **Watch it again:** every run is recorded (its random numbers and every button press). When your game hits
   an error, **Watch it again** replays the run and pauses one frame before it broke, with Variables open:

@@ -159,6 +159,23 @@ check("replay: stops just before the error", r4.paused and r4.frame == r3.frame 
 r4:step()
 check("replay: step shows it", r4.error ~= nil)
 
+-- lighting
+local lt = game("function _init() darkness(1, 1) end\nfunction _draw() cls(7) light(240, 135, 40) end\n")
+lt:tick(); lt:render()
+local idx = lt:capture_indices()
+local white = select(2, idx:gsub(string.char(7), ""))
+local W = 480
+local function at(x, y) return idx:byte(y * W + x + 1) end
+check("light: lit in the middle, dark far away", at(240, 135) == 7 and at(10, 10) == 1 and at(470, 260) == 1)
+check("light: a soft round patch", white > 1500 and white < 40 * 40 * 4)
+local lt2 = game("function _init() darkness(0.5) end\nfunction _draw() cls(7) end\n")
+lt2:tick(); lt2:render()
+local half = select(2, lt2:capture_indices():gsub(string.char(7), ""))
+check("darkness: half dark is dithered", half > 480 * 270 * 0.35 and half < 480 * 270 * 0.65)
+local lt3 = game("function _init() darkness(0.9) darkness(0) end\nfunction _draw() cls(7) end\n")
+lt3:tick(); lt3:render()
+check("darkness(0) turns it off", select(2, lt3:capture_indices():gsub(string.char(7), "")) == 480 * 270)
+
 -- the speed report finds the busy line
 local sp = game("function _update()\n  local s = 0\n  for i = 1, 20000 do s = s + sqrt(i) end\n  x = s\nend\nfunction _draw() cls(0) end\n")
 sp:set_profiling(true)
@@ -170,6 +187,6 @@ check("speed: frame times", sp.times and #sp.times > 0 and (sp.update_time or 0)
 sp:set_profiling(false)
 check("speed: compiler back on", not jit or jit.status())
 
-for _, x in ipairs({ g, a, m, s, pg, tg, r1, r2, r3, r4, sp }) do x:stop_audio() end
+for _, x in ipairs({ g, a, m, s, pg, tg, r1, r2, r3, r4, sp, lt, lt2, lt3 }) do x:stop_audio() end
 projects.delete(p.id)
 return passed, failed

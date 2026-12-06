@@ -42,6 +42,35 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   return vec4(col, 1.0);
 }
 ]]
+-- lighting: darkness everywhere except where lights are, dithered in one palette colour like the fade
+-- (so the game keeps its own colours). The mask is white where it's lit.
+local LIGHT_SHADER = [[
+extern float amount;
+extern vec3 col;
+extern Image pattern;
+vec4 effect(vec4 color, Image mask, vec2 tc, vec2 sc) {
+  float dark = amount * (1.0 - Texel(mask, tc).r);
+  if (Texel(pattern, sc / 4.0).r >= dark) discard;
+  return vec4(col, 1.0);
+}
+]]
+local light_blob          -- a soft round light, shared by every game
+local function soft_light()
+  if light_blob then return light_blob end
+  local n = 64
+  local d = love.image.newImageData(n, n)
+  for y = 0, n - 1 do
+    for x = 0, n - 1 do
+      local dx, dy = (x + 0.5) / n * 2 - 1, (y + 0.5) / n * 2 - 1
+      local k = math.max(0, 1 - math.sqrt(dx * dx + dy * dy))
+      k = math.min(1, k * 1.6)                    -- (a bright middle that fades out at the edge)
+      d:setPixel(x, y, k, k, k, 1)
+    end
+  end
+  light_blob = love.graphics.newImage(d)
+  return light_blob
+end
+
 -- the old-TV look: every game pixel row gets a darker line under it, and the corners dim a little
 local CRT_SHADER = [[
 extern float rows;
@@ -403,7 +432,39 @@ function Player:render()
   love.graphics.setFont(self.fonts[self.font_name] or self.fonts.default)
   love.graphics.setLineStyle("rough")
   love.graphics.setPointSize(1)
+  self.lights = {}
   self:call(draw)
+  -- darkness and lights (darkness() and light() in the game)
+  local dk = self.dark
+  if dk and dk.amount > 0 and not self.error then
+    self.light_mask = self.light_mask or love.graphics.newCanvas(self.W, self.H)
+    self.light_shader = self.light_shader or love.graphics.newShader(LIGHT_SHADER)
+    love.graphics.push("all")
+    love.graphics.setCanvas(self.light_mask)
+    love.graphics.origin()
+    love.graphics.setScissor()
+    love.graphics.setShader()
+    love.graphics.clear(0, 0, 0, 1)
+    love.graphics.setBlendMode("lighten", "premultiplied")
+    local blob = soft_light()
+    for _, l in ipairs(self.lights) do
+      local k = math.max(0, math.min(1, l.k))
+      love.graphics.setColor(k, k, k, 1)
+      love.graphics.draw(blob, l.x - l.r, l.y - l.r, 0, l.r * 2 / 64, l.r * 2 / 64)
+    end
+    love.graphics.pop()
+    love.graphics.setCanvas(self.canvas)
+    love.graphics.origin()
+    love.graphics.setScissor()
+    love.graphics.setShader(self.light_shader)
+    self.light_shader:send("amount", math.min(1, dk.amount))
+    local c = require("runtime.palette").color(dk.colour)
+    self.light_shader:send("col", { c[1], c[2], c[3] })
+    self.light_shader:send("pattern", self.fade_pattern)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(self.light_mask, 0, 0)
+    love.graphics.setShader()
+  end
   -- dialogue boxes (say / ask), over the game and not moved by its camera
   if self.kit_draw and not self.error then
     local ox, oy = self.env.camera()

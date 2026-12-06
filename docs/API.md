@@ -135,6 +135,13 @@ Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, 
 | `sound(name, [loop])` | play a sound file you dropped on the window (in `sounds/`). `sound("theme", true)` loops it |
 | `stop_sound([name])` | stop that sound file, or all of them |
 
+## Light and dark
+
+| Function | Notes |
+|---|---|
+| `darkness(amount, [colour])` | darken the whole screen: 0 off, 1 pitch black. The dark is dithered in one palette colour (default 0), so the game keeps its colours. It stays until you change it |
+| `light(x, y, [r], [strength])` | let light through in a soft circle of radius r (default 32). Call it in `_draw` every frame, once per light; it moves with `camera()` |
+
 ## The game kit (ready-made pieces)
 
 | Function | Notes |

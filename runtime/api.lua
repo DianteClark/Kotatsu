@@ -111,6 +111,16 @@ function api.new(player)
     return ox, oy
   end
 
+  -- lighting: darkness(0.8) makes everything dark (0 = off, 1 = pitch black), light(x, y, r) lets light
+  -- through in a soft circle (call it in _draw every frame, once per light). colour: what the dark is made of
+  function env.darkness(amount, colour)
+    player.dark = { amount = math.max(0, amount or 0), colour = colour or 0 }
+  end
+  function env.light(x, y, r, strength)
+    local list = player.lights
+    if list then list[#list + 1] = { x = px(x), y = py(y), r = math.max(1, r or 32), k = strength or 1 } end
+  end
+
   function env.clip(x, y, w, h)
     if x then g.setScissor(floor(x), floor(y), floor(w), floor(h)) else g.setScissor() end
   end
