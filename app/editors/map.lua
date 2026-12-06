@@ -11,6 +11,7 @@
 
 local ui = require("ui.ui")
 local theme = require("ui.theme")
+local Panel = require("ui.panel")
 local assets = require("runtime.assets")
 
 local Map = {}
@@ -415,11 +416,9 @@ end
 
 function Map:draw(x, y, w, h)
   ui.rect("deep", x, y, w, h)
-  local font = theme.font("sans", 13)
-  -- the side panel can be resized (drag its edge) or folded away (« »)
-  self.panel = self.panel or { w = math.min(560, math.floor(w * 0.36)) }
-  self.panel.w = math.max(300, math.min(self.panel.w, math.floor(w * 0.6)))
-  local panel_w = self.panel_hidden and 26 or self.panel.w
+  -- the side panel (the shared tidy one): fold it away, drag its edge, sections fold open and closed
+  self.panel = self.panel or Panel.new("map", 340, 260)
+  local panel_w = self.panel:width(w)
   local vw = w - panel_w
   self.view = { x = x, y = y, w = vw, h = h }
   if not self.fitted then self.fitted = true; self:fit() end
@@ -583,115 +582,128 @@ function Map:draw(x, y, w, h)
   self:draw_overlays(L, x, y, vw, h)
   ui.scissor()
 
-  -- side panel: tools and the sheet
-  local px = x + vw
-  ui.rect("panel", px, y, panel_w, h)
-  ui.rect("line", px, y, 1, h)
-  if self.panel_hidden then
-    if ui.collapse_button(true, px + 2, y + 6, false, "Show the tools and tiles") then self.panel_hidden = false end
-    return
-  end
-  ui.resize_edge(self.panel, px, y, h, "left", 300, math.floor(w * 0.6))
-  if ui.collapse_button(false, px + panel_w - 26, y + h - 30, false, "Hide this panel to see more map") then
-    self.panel_hidden = true
-  end
-  local bx = px + 16
-  local bw = math.floor((panel_w - 32 - 2 * 8) / 3)
-  for i, t in ipairs(TOOLS) do
-    local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
-    if ui.button(t.label .. " " .. t.key:upper(), bx + col * (bw + 8), y + 12 + row * 36, bw, 30,
-        { style = self.tool == t.id and "accent" or "normal", font = theme.font("sans", 13), tip = t.tip }) then
-      self.tool = t.id
-    end
-  end
-  local oy2 = y + 88
-  -- tool options
-  if self.tool == "object" then
-    ui.text("object type", bx, oy2 + 6, "dim", font)
-    ui.textbox(self.object_kind, bx + 86, oy2, 160, 28, "player")
-    ui.text(#self.map.objects .. " objects", bx + 260, oy2 + 6, "faint", font)
-  elseif self.tool == "terrain" then
-    local name = self.terrain and ("terrain from tile " .. self.map.terrains[self.terrain].base) or "no terrain yet"
-    ui.text(name, bx, oy2 + 6, "dim", font)
-    if ui.button("Make terrain from picked tile", bx + 170, oy2, 210, 28, { font = font }) then
-      local base = self.stamp.y * self.cols + self.stamp.x
-      local found
-      for i, t in ipairs(self.map.terrains) do if t.base == base then found = i end end
-      if not found then
-        table.insert(self.map.terrains, { name = "terrain" .. (#self.map.terrains + 1), base = base })
-        found = #self.map.terrains
-      end
-      self.terrain = found
-      self.dirty = true
-    end
-  else
-    -- layers
-    ui.text("layers", bx, oy2 + 6, "dim", font)
-    local lx = bx + 50
-    for li, layer in ipairs(self.map.layers) do
-      local label = layer.name .. (self.hidden[li] and " (off)" or "")
-      local lw = theme.font("sans", 13):getWidth(label) + 24
-      if ui.button(label, lx, oy2, lw, 28,
-          { style = li == self.layer and "accent" or "normal", font = font }) then
-        if li == self.layer then self.hidden[li] = not self.hidden[li] else self.layer = li end
-      end
-      lx = lx + lw + 6
-    end
-    if #self.map.layers < 6 and ui.button("+", lx, oy2, 28, 28, { font = font }) then
-      local tiles = {}
-      for i = 1, self.map.width * self.map.height do tiles[i] = 0 end
-      table.insert(self.map.layers, { name = "layer" .. (#self.map.layers + 1), tiles = tiles })
-      self.layer = #self.map.layers
-      self.dirty = true
-    end
-  end
-  local scale = math.max(1, math.floor(math.min((panel_w - 32) / self.sheet:getWidth(), (h - 220) / self.sheet:getHeight())))
-  local sx, sy = bx, y + 128
-  local sheet_w, sheet_h = self.sheet:getWidth() * scale, self.sheet:getHeight() * scale
-  ui.rect("bg", sx, sy, sheet_w, sheet_h)
-  love.graphics.setColor(1, 1, 1)
-  love.graphics.draw(self.sheet, sx, sy, 0, scale, scale)
-  local cell = self.size * scale
-  if ui.clicked(sx, sy, sheet_w, sheet_h) then
-    self.pick = { math.floor((ui.mx - sx) / cell), math.floor((ui.my - sy) / cell) }
-    if self.tool == "eraser" then self.tool = "brush" end
-  end
-  if self.pick then
-    local cx = math.max(0, math.min(self.cols - 1, math.floor((ui.mx - sx) / cell)))
-    local cy = math.max(0, math.min(self.cols - 1, math.floor((ui.my - sy) / cell)))
-    local x0, x1 = math.min(self.pick[1], cx), math.max(self.pick[1], cx)
-    local y0, y1 = math.min(self.pick[2], cy), math.max(self.pick[2], cy)
-    self.stamp = { x = x0, y = y0, w = x1 - x0 + 1, h = y1 - y0 + 1 }
-    if not ui.down then self.pick = nil end
-  end
-  ui.border("accent", sx + self.stamp.x * cell - 1, sy + self.stamp.y * cell - 1,
-            self.stamp.w * cell + 2, self.stamp.h * cell + 2)
+  -- side panel: tools, tiles, and the map's size
+  self.panel:draw(x + vw, y, panel_w, h, function(bx, py, pw)
+    return self:draw_panel(bx, py, pw, over_view and mtx, mty)
+  end)
+end
 
-  local info_y = sy + sheet_h + 12
-  local n = self.stamp.y * self.cols + self.stamp.x
-  ui.text(("tile %d%s"):format(n, (self.stamp.w > 1 or self.stamp.h > 1) and
-          ("  (stamp %dx%d)"):format(self.stamp.w, self.stamp.h) or ""), bx, info_y, "text", font)
-  if over_view then
-    ui.text(("map x %d  y %d"):format(mtx, mty), bx, info_y + 20, "dim", font)
-  end
-  -- map size: - / + change it 16 tiles at a time
+function Map:draw_panel(bx, y, pw, mtx, mty)
+  local font = theme.font("sans", 13)
   local f12 = theme.font("sans", 12)
-  ui.text("map size", bx, info_y + 46, "faint", f12)
-  local cx = bx + 60
-  local function size_stepper(label, value, set)
-    if ui.button("-", cx, info_y + 40, 22, 24, { font = f12, tip = "16 tiles smaller" }) then set(value - 16) end
-    ui.text(value .. " " .. label, cx + 22, info_y + 46, "text", f12, "center", 62)
-    if ui.button("+", cx + 84, info_y + 40, 22, 24, { font = f12, tip = "16 tiles bigger" }) then set(value + 16) end
-    cx = cx + 118
+  local panel = self.panel
+  local open
+  open, y = panel:section("tools", "Tools", bx, y, panel.first_row_w)
+  if open then
+    local bw = math.floor((pw - 2 * 6) / 3)
+    for i, t in ipairs(TOOLS) do
+      local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+      if ui.button(t.label .. " " .. t.key:upper(), bx + col * (bw + 6), y + row * 34, bw, 30,
+          { style = self.tool == t.id and "accent" or "normal", font = font, tip = t.tip }) then
+        self.tool = t.id
+      end
+    end
+    y = y + 2 * 34 + 4
+    -- what the tool needs (it wraps onto more rows when the panel is narrow)
+    local fl = ui.flow(bx, y, pw, 28, 6)
+    if self.tool == "object" then
+      fl:text("object type", font, "dim")
+      local tbx, tby = fl:place(150)
+      ui.textbox(self.object_kind, tbx, tby, 150, 28, "player")
+      fl:text(#self.map.objects .. " objects", f12, "faint")
+    elseif self.tool == "terrain" then
+      fl:text(self.terrain and ("terrain from tile " .. self.map.terrains[self.terrain].base) or "no terrain yet", font, "dim")
+      local tbx, tby = fl:place(210)
+      if ui.button("Make terrain from picked tile", tbx, tby, 210, 28, { font = font }) then
+        local base = self.stamp.y * self.cols + self.stamp.x
+        local found
+        for i, t in ipairs(self.map.terrains) do if t.base == base then found = i end end
+        if not found then
+          table.insert(self.map.terrains, { name = "terrain" .. (#self.map.terrains + 1), base = base })
+          found = #self.map.terrains
+        end
+        self.terrain = found
+        self.dirty = true
+      end
+    else
+      fl:text("layers", font, "dim")
+      for li, layer in ipairs(self.map.layers) do
+        local label = layer.name .. (self.hidden[li] and " (off)" or "")
+        local lw = font:getWidth(label) + 24
+        local lbx, lby = fl:place(lw)
+        if ui.button(label, lbx, lby, lw, 28, { style = li == self.layer and "accent" or "normal", font = font,
+            tip = "Click the active layer again to hide or show it" }) then
+          if li == self.layer then self.hidden[li] = not self.hidden[li] else self.layer = li end
+        end
+      end
+      if #self.map.layers < 6 then
+        local lbx, lby = fl:place(28)
+        if ui.icon_button("plus", lbx, lby, 28, 28, { style = "normal", tip = "Add a layer" }) then
+          local tiles = {}
+          for i = 1, self.map.width * self.map.height do tiles[i] = 0 end
+          table.insert(self.map.layers, { name = "layer" .. (#self.map.layers + 1), tiles = tiles })
+          self.layer = #self.map.layers
+          self.dirty = true
+        end
+      end
+    end
+    y = fl:bottom() + 12
   end
-  size_stepper("wide", self.map.width, function(v) self:resize(v, self.map.height) end)
-  size_stepper("high", self.map.height, function(v) self:resize(self.map.width, v) end)
-  info_y = info_y + 8
+
+  local n = self.stamp.y * self.cols + self.stamp.x
+  open, y = panel:section("tiles", "Tiles", bx, y, pw, { right = ("tile %d%s"):format(n,
+    (self.stamp.w > 1 or self.stamp.h > 1) and (" · %dx%d"):format(self.stamp.w, self.stamp.h) or "") })
+  if open then
+    local scale = math.min(pw / self.sheet:getWidth(), 2)
+    if scale >= 1 then scale = math.floor(scale) end
+    local sx, sy = bx, y
+    local sheet_w, sheet_h = self.sheet:getWidth() * scale, self.sheet:getHeight() * scale
+    ui.rect("bg", sx, sy, sheet_w, sheet_h)
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.draw(self.sheet, sx, sy, 0, scale, scale)
+    local cell = self.size * scale
+    ui.tip("Click a tile to paint with it, or drag over several to paint a bigger stamp. Right-click on the map picks one.",
+           sx, sy, sheet_w, sheet_h)
+    if ui.clicked(sx, sy, sheet_w, sheet_h) then
+      self.pick = { math.floor((ui.mx - sx) / cell), math.floor((ui.my - sy) / cell) }
+      if self.tool == "eraser" then self.tool = "brush" end
+    end
+    if self.pick then
+      local cx = math.max(0, math.min(self.cols - 1, math.floor((ui.mx - sx) / cell)))
+      local cy = math.max(0, math.min(self.cols - 1, math.floor((ui.my - sy) / cell)))
+      local x0, x1 = math.min(self.pick[1], cx), math.max(self.pick[1], cx)
+      local y0, y1 = math.min(self.pick[2], cy), math.max(self.pick[2], cy)
+      self.stamp = { x = x0, y = y0, w = x1 - x0 + 1, h = y1 - y0 + 1 }
+      if not ui.down then self.pick = nil end
+    end
+    ui.border("accent", sx + self.stamp.x * cell - 1, sy + self.stamp.y * cell - 1,
+              self.stamp.w * cell + 2, self.stamp.h * cell + 2)
+    y = y + sheet_h + 8
+    if mtx then ui.text(("map x %d  y %d"):format(mtx, mty), bx, y, "dim", f12) end
+    y = y + 22
+  end
+
+  -- the map's size (not needed often, so it starts folded)
+  open, y = panel:section("size", "Map size", bx, y, pw, { closed = true,
+    right = ("%d x %d"):format(self.map.width, self.map.height) })
+  if open then
+    local fl = ui.flow(bx, y, pw, 26, 10)
+    local function size_stepper(label, value, set)
+      local sx, sy = fl:place(106, 26)
+      if ui.button("-", sx, sy, 22, 24, { font = f12, tip = "16 tiles smaller" }) then set(value - 16) end
+      ui.text(value .. " " .. label, sx + 22, sy + 5, "text", f12, "center", 62)
+      if ui.button("+", sx + 84, sy, 22, 24, { font = f12, tip = "16 tiles bigger" }) then set(value + 16) end
+    end
+    size_stepper("wide", self.map.width, function(v) self:resize(v, self.map.height) end)
+    size_stepper("high", self.map.height, function(v) self:resize(self.map.width, v) end)
+    y = fl:bottom() + 10
+  end
   -- the mouse and key help lives in a tooltip, so it never crowds the panel
   local help = "Right-click: pick a tile\nWheel: scroll (Shift+wheel: sideways)\nCtrl+wheel: zoom\nSpace+drag or middle-drag: move around\n" ..
                "Arrows: move around\nClick the active layer again to hide it\nTab: grid on/off\nCtrl+Z / Ctrl+Y: undo / redo"
-  ui.text("ℹ mouse & keys", bx, info_y + 66, "faint", f12)
-  ui.tip(help, bx, info_y + 62, 120, 22)
+  ui.text("ℹ mouse & keys", bx, y + 4, "faint", f12)
+  ui.tip(help, bx, y, 120, 22)
+  return y + 30
 end
 
 return Map

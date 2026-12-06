@@ -261,74 +261,79 @@ function Music:draw(x, y, w, h)
     end
   end
 
-  -- top controls
+  -- top controls: one tidy flow that wraps onto more rows when the space is narrow
   local left = lx + 4 * 46 + 20
-  local cx, cy = left, y + 12
-  if ui.button("Play pattern", cx, cy, 110, 28, { style = "accent", font = font }) then self:play({ self.pattern }) end
-  if ui.button("Play song", cx + 116, cy, 90, 28, { font = font }) then self:play(self.m.song) end
-  if ui.button("Stop", cx + 212, cy, 60, 28, { font = font }) then self:stop() end
-  cx = cx + 290
-  ui.text("tempo", cx, cy + 6, "dim", font)
-  if ui.button("-", cx + 46, cy, 24, 28, { font = font }) then self:push_undo(); self.m.bpm = math.max(40, self.m.bpm - 5); self.dirty = true end
-  ui.text(self.m.bpm .. " bpm", cx + 70, cy + 6, "text", font, "center", 60)
-  if ui.button("+", cx + 130, cy, 24, 28, { font = font }) then self:push_undo(); self.m.bpm = math.min(240, self.m.bpm + 5); self.dirty = true end
-  -- instruments
-  local iy = y + 48
-  ui.text("instrument", left, iy + 6, "dim", font)
-  local ix = left + 76
+  local f12 = theme.font("sans", 12)
+  local fl = ui.flow(left, y + 12, x + w - 10 - left, 28, 6)
+  local bx, by = fl:place(110)
+  if ui.button("Play pattern", bx, by, 110, 28, { style = "accent", font = font }) then self:play({ self.pattern }) end
+  bx, by = fl:place(90)
+  if ui.button("Play song", bx, by, 90, 28, { font = font }) then self:play(self.m.song) end
+  bx, by = fl:place(60)
+  if ui.button("Stop", bx, by, 60, 28, { font = font }) then self:stop() end
+  fl:skip(8)
+  bx, by = fl:place(46 + 24 + 60 + 24)
+  ui.text("tempo", bx, by + 6, "dim", font)
+  if ui.button("-", bx + 46, by, 24, 28, { font = font }) then self:push_undo(); self.m.bpm = math.max(40, self.m.bpm - 5); self.dirty = true end
+  ui.text(self.m.bpm .. " bpm", bx + 70, by + 6, "text", font, "center", 60)
+  if ui.button("+", bx + 130, by, 24, 28, { font = font }) then self:push_undo(); self.m.bpm = math.min(240, self.m.bpm + 5); self.dirty = true end
+  fl:newline()
+
+  -- instruments, and the chosen one's volume in the mix
+  fl:text("instrument", font, "dim")
   for i, inst in ipairs(music.INSTRUMENTS) do
     local bw = font:getWidth(inst.name) + 24
-    if ui.button(inst.name, ix, iy, bw, 26, { style = self.inst == i and "accent" or "normal", font = font }) then
+    bx, by = fl:place(bw, 26)
+    if ui.button(inst.name, bx, by, bw, 26, { style = self.inst == i and "accent" or "normal", font = font }) then
       self.inst = i
     end
     theme.set(palette.color(inst.color))
-    love.graphics.rectangle("fill", ix + 4, iy + 21, bw - 8, 3)
-    ix = ix + bw + 4
+    love.graphics.rectangle("fill", bx + 4, by + 21, bw - 8, 3)
   end
-
-  -- this instrument's volume in the mix
-  local f12 = theme.font("sans", 12)
   local vol = self.m.mix[self.inst] or 1
-  if ix + 160 < x + w then
-    ui.text("volume", ix + 8, iy + 6, "dim", f12)
-    if ui.button("-", ix + 56, iy, 22, 26, { font = f12, tip = "Quieter (this instrument only)" }) then
-      self.m.mix[self.inst] = math.max(0, math.floor(vol * 10 - 1 + 0.5) / 10); self.dirty = true
-    end
-    ui.text(math.floor(vol * 100 + 0.5) .. "%", ix + 78, iy + 6, "text", f12, "center", 44)
-    if ui.button("+", ix + 122, iy, 22, 26, { font = f12, tip = "Louder (this instrument only)" }) then
-      self.m.mix[self.inst] = math.min(2, math.floor(vol * 10 + 1 + 0.5) / 10); self.dirty = true
-    end
+  fl:skip(8)
+  bx, by = fl:place(144, 26)
+  ui.text("volume", bx, by + 6, "dim", f12)
+  if ui.button("-", bx + 48, by, 22, 26, { font = f12, tip = "Quieter (this instrument only)" }) then
+    self.m.mix[self.inst] = math.max(0, math.floor(vol * 10 - 1 + 0.5) / 10); self.dirty = true
   end
+  ui.text(math.floor(vol * 100 + 0.5) .. "%", bx + 70, by + 6, "text", f12, "center", 44)
+  if ui.button("+", bx + 114, by, 22, 26, { font = f12, tip = "Louder (this instrument only)" }) then
+    self.m.mix[self.inst] = math.min(2, math.floor(vol * 10 + 1 + 0.5) / 10); self.dirty = true
+  end
+  fl:newline()
 
   -- playing and writing with the computer keyboard, and chords
-  local ky = y + 82
-  if ui.button(self.recording and "● Recording" or "● Record", left, ky, 100, 26,
+  bx, by = fl:place(100, 26)
+  if ui.button(self.recording and "● Recording" or "● Record", bx, by, 100, 26,
       { font = f12, style = self.recording and "accent" or "normal",
         tip = "When on, every note you play on the keyboard (A W S E D F T G Y H U J K) is written at the blue cursor" }) then
     self.recording = not self.recording
   end
-  ui.text("keys play  ·  octave " .. (math.floor(self.octave / 12) + 2), left + 108, ky + 6, "dim", f12)
-  ui.tip("A W S E D F T G Y H U J K play notes like a piano. Z / X: octave down / up.", left + 108, ky, 130, 26)
-  if ui.button("Z", left + 240, ky, 22, 26, { font = f12, tip = "Octave down (Z)" }) then self.octave = math.max(0, self.octave - 12) end
-  if ui.button("X", left + 264, ky, 22, 26, { font = f12, tip = "Octave up (X)" }) then self.octave = math.min(48, self.octave + 12) end
-  local chx = left + 300
-  ui.text("chords", chx, ky + 6, "dim", f12)
-  chx = chx + 48
+  local okt = "octave " .. (math.floor(self.octave / 12) + 2)
+  bx, by = fl:place(f12:getWidth(okt) + 8 + 48, 26)
+  ui.text(okt, bx, by + 6, "dim", f12)
+  ui.tip("A W S E D F T G Y H U J K play notes like a piano. Z / X: octave down / up.", bx, by, f12:getWidth(okt), 26)
+  local ox = bx + f12:getWidth(okt) + 8
+  if ui.button("Z", ox, by, 22, 26, { font = f12, tip = "Octave down (Z)" }) then self.octave = math.max(0, self.octave - 12) end
+  if ui.button("X", ox + 24, by, 22, 26, { font = f12, tip = "Octave up (X)" }) then self.octave = math.min(48, self.octave + 12) end
+  fl:skip(8)
+  fl:text("chords", f12, "dim")
   for _, c in ipairs(CHORDS) do
     local bw = f12:getWidth(c[1]) + 16
-    if chx + bw > x + w - 10 then break end
-    if ui.button(c[1], chx, ky, bw, 26, { font = f12,
+    bx, by = fl:place(bw, 26)
+    if ui.button(c[1], bx, by, bw, 26, { font = f12,
         tip = c[1] .. " chord: " .. #c[3] .. " notes at the cursor (one beat long). Try C, F, G, C or Am, F, C, G." }) then
       self:chord(c)
     end
-    chx = chx + bw + 3
   end
+  local roll_top = fl:bottom() + 14
 
   -- piano roll
   local keys_w = 44
-  local rx, ry = left + keys_w, y + 134
+  local rx, ry = left + keys_w, roll_top
   local rw = x + w - rx - 16
-  local rh = h - 134 - 40
+  local rh = math.max(60, y + h - roll_top - 40)
   local step_w = math.floor(rw / music.STEPS)
   rw = step_w * music.STEPS
   local row_h = 14

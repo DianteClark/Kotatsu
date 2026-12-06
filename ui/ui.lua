@@ -34,6 +34,31 @@ function ui.intersect_scissor(x, y, w, h)
   love.graphics.intersectScissor(math.floor(x * s), math.floor(y * s), math.max(0, math.ceil(w * s)), math.max(0, math.ceil(h * s)))
 end
 
+-- the clutter checker (love . --audit): while ui.audit is a list, widgets note where they were drawn,
+-- so tests can find buttons on top of each other, text that runs into things, and labels cut short
+ui.audit = nil
+local function note(kind, x, y, w, h, label, extra)
+  if not ui.audit or ui.disabled or ui.audit_skip or w <= 0 or h <= 0 then return end
+  for _, c in ipairs(ui.covers) do      -- (under something floating on top: not on screen)
+    if x < c[1] + c[3] and x + w > c[1] and y < c[2] + c[4] and y + h > c[2] then return end
+  end
+  local s = ui.scale
+  local x0, y0, x1, y1 = x, y, x + w, y + h
+  local sx, sy, sw, sh = love.graphics.getScissor()
+  local clipped = false
+  if sx then
+    clipped = true
+    x0, y0 = math.max(x0, sx / s), math.max(y0, sy / s)
+    x1, y1 = math.min(x1, (sx + sw) / s), math.min(y1, (sy + sh) / s)
+  end
+  if x1 - x0 < 1 or y1 - y0 < 1 then return end   -- hidden (scrolled away)
+  local e = { kind = kind, x0 = x0, y0 = y0, x1 = x1, y1 = y1, label = tostring(label or ""), clipped = clipped,
+              full = { x, y, w, h } }
+  if extra then for k, v in pairs(extra) do e[k] = v end end
+  ui.audit[#ui.audit + 1] = e
+end
+ui.note = note
+
 function ui.begin_frame()
   ui.mx, ui.my = love.mouse.getPosition()
   ui.mx, ui.my = ui.mx / ui.scale, ui.my / ui.scale
@@ -41,6 +66,7 @@ function ui.begin_frame()
   pending_press, pending_release, pending_rpress = false, false, false
   ui.down = love.mouse.isDown(1)
   ui.hand = false
+  ui.covers = {}
 end
 
 function ui.end_frame()
@@ -93,7 +119,20 @@ function ui.collapse_button(collapsed, x, y, pointing_left, tip)
   return ui.button(label, x, y, 22, 22, { style = "ghost", font = theme.font("bold", 14), tip = tip })
 end
 
+-- covered areas: something floating on top (like the guide on a small window) blocks the mouse for
+-- whatever is drawn underneath it. ui.cover(x, y, w, h) before drawing the things below; ui.uncover() after.
+ui.covers = {}
+function ui.cover(x, y, w, h) ui.covers[#ui.covers + 1] = { x, y, w, h } end
+function ui.uncover() ui.covers = {} end
+local function covered(px, py)
+  for _, c in ipairs(ui.covers) do
+    if px >= c[1] and px < c[1] + c[3] and py >= c[2] and py < c[2] + c[4] then return true end
+  end
+  return false
+end
+
 function ui.inside(x, y, w, h)
+  if #ui.covers > 0 and covered(ui.mx, ui.my) then return false end
   return ui.mx >= x and ui.mx < x + w and ui.my >= y and ui.my < y + h
 end
 
@@ -127,6 +166,20 @@ end
 
 function ui.text(str, x, y, color, font, align, width)
   love.graphics.setFont(font or theme.font("sans", 14))
+  if ui.audit and str and str ~= "" then
+    local f = font or theme.font("sans", 14)
+    local w, n
+    if align and width then
+      local lw, lines = f:getWrap(tostring(str), width)
+      w, n = lw, #lines
+      if align == "center" then x = x + (width - lw) / 2 elseif align == "right" then x = x + width - lw end
+    else
+      w, n = 0, 0
+      for line in (tostring(str) .. "\n"):gmatch("(.-)\n") do w = math.max(w, f:getWidth(line)); n = n + 1 end
+    end
+    -- (the empty space above and below letters doesn't count)
+    note("text", x, y + 2, w, math.max(1, n * f:getHeight() - 4), str)
+  end
   theme.set(color or "text")
   if align then
     love.graphics.printf(str, math.floor(x), math.floor(y), width, align)
@@ -147,7 +200,7 @@ function ui.draw_tooltip()
   if tip_now ~= tip_last then tip_last, tip_since = tip_now, t end
   local text = tip_now
   tip_now = nil
-  if not text or ui.down or t - tip_since < 0.55 then return end
+  if not text or ui.down or t - tip_since < 0.55 or ui.audit then return end
   local font = theme.font("sans", 13)
   local maxw = 320
   local w, lines = font:getWrap(text, maxw)
@@ -184,12 +237,98 @@ function ui.button(label, x, y, w, h, opts)
   local color = style == "accent" and theme.c.on_accent or
                 ((style == "tab" and not opts.active) and theme.c.dim or theme.c.text)
   -- never let a label spill out of its button
-  ui.text(theme.fit(label, font, w - 8), x, y + (h - font:getHeight()) / 2, color, font, "center", w)
+  local shown = theme.fit(label, font, w - 8)
+  note("button", x, y, w, h, label, { cut = shown ~= tostring(label) and #tostring(label) > 1 })
+  ui.audit_skip = true
+  ui.text(shown, x, y + (h - font:getHeight()) / 2, color, font, "center", w)
+  ui.audit_skip = false
+  return ui.clicked(x, y, w, h)
+end
+
+-- flow layout: things go left to right and wrap onto a new row when they don't fit, so nothing ever
+-- runs off the edge or on top of something else.
+--   local f = ui.flow(x, y, w)            -- (row height 28, gap 6)
+--   local bx, by = f:place(80)            -- where an 80-wide thing goes
+--   f:text("speed", font, "dim")          -- a label, placed the same way
+--   f:newline()                           -- start a new row;  f:bottom() is the y below everything
+local Flow = {}
+Flow.__index = Flow
+function ui.flow(x, y, w, row_h, gap)
+  return setmetatable({ x0 = x, x = x, y = y, w = w, row_h = row_h or 28, gap = gap or 6, used = false }, Flow)
+end
+function Flow:place(bw, bh)
+  bh = bh or self.row_h
+  if self.used and self.x + bw > self.x0 + self.w then self:newline() end
+  local px, py = self.x, self.y
+  self.x = self.x + bw + self.gap
+  self.used = true
+  self.tall = math.max(self.tall or 0, bh)
+  return px, py
+end
+function Flow:newline()
+  if not self.used then return end
+  self.y = self.y + math.max(self.row_h, self.tall or 0) + self.gap
+  self.x, self.used, self.tall = self.x0, false, 0
+end
+function Flow:skip(px) self.x = self.x + px end
+function Flow:text(str, font, color)
+  font = font or theme.font("sans", 13)
+  local tx, ty = self:place(font:getWidth(str))
+  ui.text(str, tx, ty + (self.row_h - font:getHeight()) / 2, color or "dim", font)
+  return tx, ty
+end
+function Flow:bottom() return self.y + (self.used and (math.max(self.row_h, self.tall or 0)) or 0) end
+
+-- a foldable section header: "▾ Title" (click to fold). Returns open, and the y below the header.
+-- state is any table; sections remember being open/closed in state[key]
+function ui.section(state, key, title, x, y, w, opts)
+  opts = opts or {}
+  if state[key] == nil then state[key] = opts.open ~= false end
+  local f = theme.font("bold", 13)
+  local open = state[key]
+  local h = 26
+  local hover = ui.inside(x, y, w, h)
+  if hover then ui.hand = true; ui.rect("hover", x, y, w, h, 6) end
+  ui.text((open and "▾ " or "▸ ") .. title, x + 6, y + (h - f:getHeight()) / 2, "text", f)
+  if opts.right then ui.text(opts.right, x, y + (h - 14) / 2, "faint", theme.font("sans", 12), "right", w - 8) end
+  if ui.clicked(x, y, w, h) then state[key] = not open end
+  return state[key], y + h + 4
+end
+
+-- a button with a little drawn icon (see ui/icons.lua), and maybe a word after it.
+-- opts as for ui.button, plus label = "text after the icon". Always give a tip: it says what the icon means.
+function ui.icon_button(icon, x, y, w, h, opts)
+  opts = opts or {}
+  local hover = ui.inside(x, y, w, h)
+  if hover then ui.hand = true end
+  if opts.tip then ui.tip(opts.tip, x, y, w, h) end
+  local style = opts.style or "ghost"
+  local bg
+  if style == "accent" then bg = hover and theme.c.accent2 or theme.c.accent
+  elseif style == "ghost" then bg = hover and theme.c.hover or nil
+  else bg = (hover and ui.down) and theme.c.press or (hover and theme.c.hover or theme.c.panel2) end
+  if bg then ui.rect(bg, x, y, w, h, 6) end
+  local colour = style == "accent" and theme.c.on_accent or (opts.dim and theme.c.dim or theme.c.text)
+  local s = math.floor(math.min(h, 24) * 0.8)
+  local label = opts.label
+  local font = opts.font or theme.font(style == "accent" and "bold" or "sans", 13)
+  local total = s + (label and (6 + font:getWidth(label)) or 0)
+  local ix = label and (x + math.max(6, (w - total) / 2)) or (x + (w - s) / 2)
+  theme.set(colour)
+  require("ui.icons").draw(icon, math.floor(ix), math.floor(y + (h - s) / 2), s)
+  note("button", x, y, w, h, label or icon)
+  if label then
+    ui.audit_skip = true
+    ui.text(theme.fit(label, font, w - (ix - x) - s - 10), ix + s + 6, y + (h - font:getHeight()) / 2, colour, font)
+    ui.audit_skip = false
+  end
   return ui.clicked(x, y, w, h)
 end
 
 -- single-line text box; state = { text = "", focused = bool }
 function ui.textbox(state, x, y, w, h, placeholder)
+  note("box", x, y, w, h, placeholder or state.text)
+  ui.audit_skip = true
   if ui.clicked(x, y, w, h) then ui.focus = state end
   local focused = ui.focus == state
   ui.rect("bg", x, y, w, h, 6)
@@ -208,6 +347,7 @@ function ui.textbox(state, x, y, w, h, placeholder)
     ui.rect("accent", cx, y + math.max(4, (h - font:getHeight()) / 2), 2, math.min(h - 8, font:getHeight()))
   end
   love.graphics.setScissor(sx, sy, sw, sh)
+  ui.audit_skip = false
 end
 
 function ui.textinput(t)

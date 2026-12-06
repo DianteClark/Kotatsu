@@ -6,6 +6,7 @@
 
 local ui = require("ui.ui")
 local theme = require("ui.theme")
+local Panel = require("ui.panel")
 local palette = require("runtime.palette")
 local assets = require("runtime.assets")
 
@@ -551,34 +552,34 @@ end
 function Sprite:draw(x, y, w, h)
   ui.rect("bg", x, y, w, h)
   local font = theme.font("sans", 13)
+  local f12 = theme.font("sans", 12)
 
-  -- layout: tools | big canvas | palette + flags | sheet
-  local sheet_scale = math.max(1, math.floor(math.min((h - 60) / self.data:getHeight(), (w * 0.4) / self.data:getWidth())))
-  local sheet_w = self.data:getWidth() * sheet_scale
-  local sheet_x = x + w - sheet_w - 20
-  local tools_x, tools_w = x + 16, 96
-  local area_x = tools_x + tools_w + 16
-  local area_w = sheet_x - area_x - 20
-  local zoom = math.max(1, math.floor(math.min((area_w - 20) / self.size, (h - 270) / self.size)))
-  local canvas_px = self.size * zoom
-  local cx = area_x + math.floor((area_w - canvas_px) / 2)
-  local cy = y + 20
+  -- layout: tools | toolbar, canvas, frames, palette | the side panel (sheet, animations, layers)
+  self.panel = self.panel or Panel.new("sprites", 300, 240)
+  local pw = self.panel:width(w - 300)
+  self.panel:draw(x + w - pw, y, pw, h, function(px, py, pww) return self:draw_panel(px, py, pww) end)
+  local ww = w - pw
 
-  -- tool buttons
+  -- tool buttons (just the names when space is tight; the keys are in the tips)
+  local narrow = ww < 640
+  local tools_x, tools_w = x + 12, narrow and 72 or 96
+  local step = h < 460 and 31 or 34
   for i, t in ipairs(TOOLS) do
-    local by = y + 16 + (i - 1) * 34
+    local by = y + 12 + (i - 1) * step
     local active = self.tool == t.id
-    if ui.button(t.label .. "  " .. t.key:upper(), tools_x, by, tools_w, 30,
+    if ui.button(narrow and t.label or (t.label .. "  " .. t.key:upper()), tools_x, by, tools_w, step - 4,
         { style = active and "accent" or "normal", font = theme.font(active and "bold" or "sans", 13), tip = t.tip }) then
       self.tool = t.id
     end
   end
   -- brush options
-  local opt_y = y + 16 + #TOOLS * 34 + 8
-  local f12 = theme.font("sans", 12)
-  ui.text("size", tools_x, opt_y + 6, "faint", f12)
+  local opt_y = y + 12 + #TOOLS * step + 6
+  -- (the word "size" only when there's room; the tips say what the numbers are)
+  local label_w = narrow and 0 or 28
+  if not narrow then ui.text("size", tools_x, opt_y + 6, "faint", f12) end
+  local bsz = math.floor((tools_w - label_w - 2) / 3)
   for n = 1, 3 do
-    if ui.button(tostring(n), tools_x + 26 + (n - 1) * 24, opt_y, 22, 24,
+    if ui.button(tostring(n), tools_x + label_w + (n - 1) * (bsz + 1), opt_y, bsz, 24,
         { font = f12, style = self.brush == n and "accent" or "normal", tip = ("Brush %d pixel%s wide (%d)"):format(n, n > 1 and "s" or "", n) }) then
       self.brush = n
     end
@@ -587,18 +588,50 @@ function Sprite:draw(x, y, w, h)
       tip = "Draw on one side and the other side copies it (great for faces and characters)" }) then
     self.mirror = not self.mirror
   end
+  if ui.button("Dither", tools_x, opt_y + 58, tools_w, 24, { font = f12, style = self.dither and "accent" or "normal",
+      tip = "Only paint every other pixel, in a checkerboard: good for shading and see-through looks" }) then
+    self.dither = not self.dither
+  end
+  if opt_y + 110 < y + h then
+    ui.text("ℹ keys", tools_x, opt_y + 92, "faint", f12)
+    ui.tip("H / V: flip  ·  T: turn (with a selection)\nDel: clear\n[ ]: previous / next sprite\n1 2 3: brush size\n" ..
+           "Ctrl+C / X / V: copy, cut, paste\nCtrl+Z / Y: undo, redo\nRight-click: pick a colour", tools_x, opt_y + 88, 80, 22)
+  end
+
+  -- the work area: everything below is sized to fit it
+  local area_x = tools_x + tools_w + 14
+  local area_w = x + ww - area_x - 14
+  local anim = self.anim_sel and self.anims[self.anim_sel]
+  local sw = math.max(12, math.min(20, math.floor(area_w / 16)))
+  local strip_h = anim and 48 or 0
+  local below = (strip_h > 0 and strip_h + 10 or 0) + 10 + sw * 2 + 8 + (sw * 16 < 300 and 48 or 26)
+  local top = y + 48
+  local zoom = math.max(1, math.floor(math.min(area_w - 10, y + h - 8 - below - top) / self.size))
+  local canvas_px = self.size * zoom
+  local cx = area_x + math.floor((area_w - canvas_px) / 2)
+  local cy = top
+
+  -- the toolbar above the canvas
+  local fl = ui.flow(area_x, y + 10, area_w, 28, 4)
+  local tx0, ty0 = fl:place(font:getWidth("sprite 000") + 4)
+  ui.text(("sprite %d"):format(self.current), tx0, ty0 + 6, "text", theme.font("bold", 13))
+  local tbx, tby = fl:place(28)
+  if ui.icon_button("left", tbx, tby, 28, 28, { tip = "Previous sprite ([)" }) then self.current = math.max(0, self.current - 1) end
+  tbx, tby = fl:place(28)
+  if ui.icon_button("right", tbx, tby, 28, 28, { tip = "Next sprite (])" }) then self.current = math.min(self:count() - 1, self.current + 1) end
+  fl:skip(8)
+  local onion_label = narrow and nil or "Onion skin"
+  local ow = narrow and 30 or 112
+  tbx, tby = fl:place(ow)
+  if ui.icon_button("onion", tbx, tby, ow, 28, { label = onion_label, style = self.onion and "accent" or "ghost",
+      tip = "Onion skin: see the sprite before this one, faintly, while you draw (for animating)" }) then
+    self.onion = not self.onion
+  end
   if self.mirror then
     -- a faint line down the middle of the canvas shows the mirror
     theme.set(theme.a("accent", 0.5))
     love.graphics.rectangle("fill", cx + canvas_px / 2 - 1, cy, 2, canvas_px)
   end
-  if ui.button("Dither", tools_x, opt_y + 58, tools_w, 24, { font = f12, style = self.dither and "accent" or "normal",
-      tip = "Only paint every other pixel, in a checkerboard: good for shading and see-through looks" }) then
-    self.dither = not self.dither
-  end
-  ui.text("ℹ keys", tools_x, opt_y + 92, "faint", f12)
-  ui.tip("H / V: flip  ·  T: turn (with a selection)\nDel: clear\n[ ]: previous / next sprite\n1 2 3: brush size\n" ..
-         "Ctrl+C / X / V: copy, cut, paste\nCtrl+Z / Y: undo, redo\nRight-click: pick a colour", tools_x, opt_y + 88, 80, 22)
 
   -- the big canvas
   love.graphics.setColor(1, 1, 1)
@@ -698,13 +731,18 @@ function Sprite:draw(x, y, w, h)
   end
   if over then
     ui.border(theme.a("text", 0.6), cx + mx * zoom, cy + my * zoom, zoom, zoom)
-    ui.text(("x %d  y %d"):format(mx, my), cx, cy + canvas_px + 6, "faint", font)
+    ui.text(("x %d  y %d"):format(mx, my), area_x, ty0 + 6, "faint", font, "right", area_w)
   end
-  ui.text(("sprite %d"):format(self.current), cx, cy + canvas_px + 6, "dim", font, "right", canvas_px)
+
+  -- the frames of the chosen animation, under the canvas
+  local next_y = cy + canvas_px + 10
+  if anim then
+    self:draw_strip(anim, area_x, next_y, area_w, strip_h)
+    next_y = next_y + strip_h + 10
+  end
 
   -- palette
-  local pal_y = cy + canvas_px + 30
-  local sw = math.max(14, math.floor(math.min(canvas_px, area_w) / 16))
+  local pal_y = next_y
   local pal_x = area_x + math.floor((area_w - sw * 16) / 2)
   for i = 0, palette.size - 1 do
     local px = pal_x + (i % 16) * sw
@@ -724,55 +762,70 @@ function Sprite:draw(x, y, w, h)
       if self.tool == "eraser" then self.tool = "pencil" end
     end
   end
-  ui.text("colour " .. self.color, pal_x, pal_y + sw * 2 + 6, "dim", font)
-  if self.colour_edit then self:draw_colour_editor(pal_x, pal_y + sw * 2 + 4) end
 
-  -- flags (on the same line as "colour" when there's room, otherwise just under it)
-  local fx = pal_x + sw * 16 - 8 * 20
-  local fy = pal_y + sw * 2 + 6
-  if sw * 16 < 290 then fx, fy = pal_x + 44, fy + 22 end
-  ui.text("flags", fx - 44, fy, "dim", font)
+  -- the colour's number and the sprite's flags, under the palette (they wrap when space is tight)
+  local il = ui.flow(pal_x, pal_y + sw * 2 + 8, math.max(sw * 16, 200), 20, 6)
+  local cxp, cyp = il:place(font:getWidth("colour 00") + 10)
+  ui.text("colour " .. self.color, cxp, cyp + 2, "dim", font)
+  local fx, fy = il:place(font:getWidth("flags") + 6 + 8 * 20)
+  ui.text("flags", fx, fy + 2, "dim", font)
+  fx = fx + font:getWidth("flags") + 6
   local bits = self.flags[self.current] or 0
   for f = 0, 7 do
     local on = math.floor(bits / 2 ^ f) % 2 == 1
     local fbx = fx + f * 20
     if on then theme.set(palette.color(FLAG_COLORS[f + 1])) else theme.set("panel2") end
-    love.graphics.circle("fill", fbx + 8, fy + 8, 7)
-    ui.tip("Flag " .. f .. (f == 0 and ": often means 'solid' (walls)" or "") .. ". Your code reads it with fget(n, " .. f .. ").", fbx, fy, 16, 16)
-    if ui.clicked(fbx, fy, 16, 16) then
+    love.graphics.circle("fill", fbx + 8, fy + 10, 7)
+    ui.tip("Flag " .. f .. (f == 0 and ": often means 'solid' (walls)" or "") .. ". Your code reads it with fget(n, " .. f .. ").", fbx, fy + 2, 16, 16)
+    if ui.clicked(fbx, fy + 2, 16, 16) then
       self:push_undo()
       self.flags[self.current] = on and bits - 2 ^ f or bits + 2 ^ f
       self.dirty = true
     end
   end
+  if self.colour_edit then self:draw_colour_editor(pal_x, pal_y + sw * 2 + 4) end
+end
 
-  self:draw_anims(area_x, fy + 28, area_w, y + h - (fy + 28))
+-- the side panel: the sheet, the animations and the layers, each a section you can fold
+function Sprite:draw_panel(x, y, w)
+  local panel = self.panel
+  local open
+  open, y = panel:section("sheet", "Sheet", x, y, panel.first_row_w,
+    { right = ("%d / %d"):format(self.current, self:count() - 1) })
+  if open then y = y + self:draw_sheet(x, y, w) + 12 end
+  local n = 0
+  for _ in pairs(self.anims) do n = n + 1 end
+  open, y = panel:section("anims", "Animations", x, y, w, { right = n > 0 and tostring(n) or nil })
+  if open then y = y + self:draw_anim_list(x, y, w) + 12 end
+  open, y = panel:section("layers", "Layers", x, y, w, { right = #self.layers > 1 and tostring(#self.layers) or nil })
+  if open then y = y + self:draw_layers(x, y, w) + 12 end
+  return y
+end
 
-  -- the sprite sheet
-  local sy = y + 20
+-- the whole sprite sheet, as big as fits. Click a sprite to edit it.
+function Sprite:draw_sheet(x, y, w)
+  local sheet_w, sheet_h = self.data:getWidth(), self.data:getHeight()
+  local scale = math.min(w / sheet_w, 2)
+  if scale >= 1 then scale = math.floor(scale) end
   love.graphics.setColor(1, 1, 1)
-  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, self.data:getWidth(), self.data:getHeight(), 2, 2),
-                     sheet_x, sy, 0, sheet_scale, sheet_scale)
-  love.graphics.draw(self.image, sheet_x, sy, 0, sheet_scale, sheet_scale)
+  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, sheet_w, sheet_h, 2, 2), x, y, 0, scale, scale)
+  love.graphics.draw(self.image, x, y, 0, scale, scale)
   theme.set(theme.a("text", 0.05))
-  local cell = self.size * sheet_scale
+  local cell = self.size * scale
   for i = 1, self:cols() - 1 do
-    love.graphics.rectangle("fill", sheet_x + i * cell, sy, 1, self.data:getHeight() * sheet_scale)
-    love.graphics.rectangle("fill", sheet_x, sy + i * cell, self.data:getWidth() * sheet_scale, 1)
+    love.graphics.rectangle("fill", x + i * cell, y, 1, sheet_h * scale)
+    love.graphics.rectangle("fill", x, y + i * cell, sheet_w * scale, 1)
   end
   local sx0, sy0 = self:origin()
-  ui.border("accent", sheet_x + sx0 * sheet_scale - 1, sy + sy0 * sheet_scale - 1, cell + 2, cell + 2)
-  if ui.clicked(sheet_x, sy, sheet_w, self.data:getHeight() * sheet_scale) then
-    local col = math.floor((ui.mx - sheet_x) / cell)
-    local row = math.floor((ui.my - sy) / cell)
-    self.current = row * self:cols() + col
-  end
-  f12 = theme.font("sans", 12)
-  local cap_y = sy + self.data:getHeight() * sheet_scale + 6
-  ui.text(("sprite %d of %d  ·  ℹ"):format(self.current, self:count() - 1), sheet_x, cap_y, "faint", f12)
+  ui.border("accent", x + sx0 * scale - 1, y + sy0 * scale - 1, cell + 2, cell + 2)
   ui.tip("The sprite sheet: click a sprite to edit it. Sprite 0 is the empty map tile.\n" ..
-         "Drop .aseprite or .png files on the window to import them.", sheet_x, cap_y - 2, 160, 18)
-  self:draw_layers(sheet_x, cap_y + 24, sheet_w, y + h - cap_y - 30)
+         "Drop .aseprite or .png files on the window to import them.", x, y, sheet_w * scale, sheet_h * scale)
+  if ui.clicked(x, y, sheet_w * scale, sheet_h * scale) then
+    local col = math.floor((ui.mx - x) / cell)
+    local row = math.floor((ui.my - y) / cell)
+    self.current = math.max(0, math.min(self:count() - 1, row * self:cols() + col))
+  end
+  return sheet_h * scale
 end
 
 -- changing a palette colour --------------------------------------------------------
@@ -854,89 +907,104 @@ function Sprite:draw_colour_editor(x, y)
 end
 
 -- the layers list, under the sheet: eye = show/hide, click a name to draw on it
-function Sprite:draw_layers(x, y, w, h)
-  if h < 60 then return end
-  local f, fb = theme.font("sans", 12), theme.font("bold", 12)
-  ui.text("Layers", x, y, "accent2", fb)
-  local bx = x + w
-  local function small(label, tip, enabled)
-    bx = bx - 26
-    local hit = ui.button(label, bx, y - 4, 24, 22, { font = f, tip = tip })
+-- layers, top one first (like Aseprite). Returns the height used.
+function Sprite:draw_layers(x, y, w)
+  local f = theme.font("sans", 12)
+  local y0 = y
+  -- the layer buttons, in a row
+  local bx = x
+  local function icon(name, tip, enabled)
+    local hit = ui.icon_button(name, bx, y, 30, 26, { tip = tip, style = "normal", dim = enabled == false })
+    bx = bx + 34
     return hit and enabled ~= false
   end
-  if small("⇊", "Merge all layers into one", #self.layers > 1) then self:merge_layers() end
-  if small("▼", "Move this layer down", self.layer > 1) then self:move_layer(-1) end
-  if small("▲", "Move this layer up", self.layer < #self.layers) then self:move_layer(1) end
-  if small("-", "Delete this layer", #self.layers > 1) then self:delete_layer() end
-  if small("+", "Add a layer above this one") then self:add_layer() end
-  local ry = y + 22
-  local rows = math.max(1, math.floor((h - 26) / 24))
-  -- top layer first, like Aseprite
-  local shown = 0
+  if icon("plus", "Add a layer above this one") then self:add_layer() end
+  if icon("trash", "Delete this layer", #self.layers > 1) then self:delete_layer() end
+  if icon("up", "Move this layer up", self.layer < #self.layers) then self:move_layer(1) end
+  if icon("down", "Move this layer down", self.layer > 1) then self:move_layer(-1) end
+  if icon("layers", "Merge all layers into one", #self.layers > 1) then self:merge_layers() end
+  y = y + 34
   for i = #self.layers, 1, -1 do
-    if shown >= rows then break end
-    shown = shown + 1
     local l = self.layers[i]
     local active = i == self.layer
-    if active then ui.rect("hover", x, ry, w, 22, 4) end
-    if ui.button(l.visible and "◉" or "○", x + 2, ry + 1, 22, 20, { style = "ghost", font = f,
+    if active then ui.rect("hover", x, y, w, 26, 4) end
+    if ui.icon_button("eye", x + 2, y + 1, 26, 24, { dim = not l.visible,
         tip = l.visible and "Hide this layer" or "Show this layer" }) then
       l.visible = not l.visible
       self:compose(); self:refresh_image(); self.dirty = true
     end
-    ui.text(l.name, x + 30, ry + 4, active and "text" or "dim", f)
-    if ui.clicked(x + 26, ry, w - 26, 22) then self.layer = i end
-    ry = ry + 24
+    ui.text(theme.fit(l.name, f, w - 40), x + 34, y + 6, active and "text" or (l.visible and "dim" or "faint"), f)
+    if ui.clicked(x + 30, y, w - 30, 26) then self.layer = i end
+    y = y + 28
   end
   if #self.layers == 1 then
-    ui.text("+ adds a layer (outline on one, colours on another)", x, ry + 2, "faint", f, "left", w)
+    ui.text("+ adds a layer: outline on one, colours on another", x, y + 2, "faint", f, "left", w)
+    local _, lines = f:getWrap("+ adds a layer: outline on one, colours on another", w)
+    y = y + #lines * f:getHeight() + 6
   end
+  return y - y0
 end
 
--- animations: a run of sprites in a row, played at a speed (game frames per picture)
--- (everything stays inside the panel, even when it's squeezed by the game playing beside it)
-function Sprite:draw_anims(x, y, w, h)
-  local sx, sy, sw, sh = love.graphics.getScissor()
-  ui.intersect_scissor(x, y - 4, w, h + 4)
-  local old_clip = ui.clip_rect
-  ui.clip(x, y - 4, w, h + 4)
-  self:draw_anims_inner(x, y, w, h)
-  ui.clip_rect = old_clip
-  love.graphics.setScissor(sx, sy, sw, sh)
+-- which sprite an animation shows right now
+local function frame_now(a)
+  return a.start + (math.floor(love.timer.getTime() * 60 / a.speed) % a.frames) * (a.step or 1)
 end
 
-function Sprite:draw_anims_inner(x, y, w, h)
-  local font = theme.font("sans", 13)
-  -- a narrow panel puts its buttons in rows instead of along the right edge
-  local narrow = w < 560
-  ui.rect("panel", x, y, w, h - 8, 8)
-  -- things are placed left to right and wrap onto a new row when they run out of room
-  local right = x + w - 10
-  local fx, fy, row_h = x + 10, y + 4, 28
-  local function place(bw)
-    if fx + bw > right and fx > x + 10 then fx, fy = x + 10, fy + row_h + 4 end
-    local px, py = fx, fy
-    fx = fx + bw + 6
-    return px, py
-  end
-  ui.text("Animations", x + 10, y + 8, "text", theme.font("bold", 13))
-  fx = x + 100
-  local pv_room = 40  -- room for the little preview on the right
-  right = narrow and (x + w - 10) or (x + w - 246 - pv_room)
+-- one sprite (or a w x h block of them) drawn small, with the see-through checker behind
+function Sprite:draw_cells(n, cw, chh, x, y, size)
+  local px0, py0 = self:origin(n)
+  local pw, ph = self.size * cw, self.size * chh
+  local s = size / math.max(pw, ph)
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, pw, ph, 2, 2), x, y, 0, s, s)
+  love.graphics.draw(self.image, love.graphics.newQuad(px0, py0, pw, ph, self.data:getWidth(), self.data:getHeight()),
+                     x, y, 0, s, s)
+  return pw * s, ph * s
+end
+
+-- animations: a list (with a little moving preview of each), and the chosen one's settings below it.
+-- It looks the same with 2 animations or 200. Returns the height used.
+function Sprite:draw_anim_list(x, y, w)
+  local font, f12 = theme.font("sans", 13), theme.font("sans", 12)
+  local y0 = y
   local names = {}
   for name in pairs(self.anims) do names[#names + 1] = name end
   table.sort(names)
-  for _, name in ipairs(names) do
-    local bw = math.min(font:getWidth(name) + 20, 140)
-    local px, py = place(bw)
-    if ui.button(theme.fit(name, font, bw - 12), px, py, bw, 24, { style = self.anim_sel == name and "accent" or "normal", font = font }) then
-      self.anim_sel = name
-      self.anim_name = { text = name }
-      self.current = self.anims[name].start
+  -- lots of them? a search box
+  if #names > 6 then
+    self.anim_search = self.anim_search or { text = "" }
+    ui.textbox(self.anim_search, x, y, w, 28, "find an animation…")
+    y = y + 34
+    local q = self.anim_search.text:lower()
+    if q ~= "" then
+      local keep = {}
+      for _, n in ipairs(names) do if n:lower():find(q, 1, true) then keep[#keep + 1] = n end end
+      names = keep
     end
   end
-  local px, py = place(64)
-  if ui.button("+ New", px, py, 64, 24, { font = font }) then
+  for _, name in ipairs(names) do
+    local a = self.anims[name]
+    local sel = self.anim_sel == name
+    local hover = ui.inside(x, y, w, 32)
+    if sel or hover then ui.rect(sel and "panel2" or "hover", x, y, w, 32, 6) end
+    if sel then ui.rect("accent", x, y + 4, 3, 24, 2) end
+    self:draw_cells(frame_now(a), a.w or 1, a.h or 1, x + 8, y + 4, 24)
+    local info = a.frames .. (a.frames == 1 and " frame" or " frames") .. (a.map and " · map" or "")
+    ui.text(info, x, y + 9, "faint", f12, "right", w - 8)
+    ui.text(theme.fit(name, font, w - 52 - f12:getWidth(info) - 12), x + 40, y + 8, sel and "text" or "dim", font)
+    if ui.clicked(x, y, w, 32) then
+      self.anim_sel = name
+      self.anim_name = { text = name }
+      self.current = a.start
+    end
+    y = y + 34
+  end
+  if #names == 0 and next(self.anims) then
+    ui.text("No animation has that name.", x + 4, y + 4, "faint", f12)
+    y = y + 26
+  end
+  if ui.icon_button("plus", x, y, w, 28, { label = "New animation", style = "normal",
+      tip = "Starts at the sprite you're drawing. Draw the next frames in the sprites to its right." }) then
     local n = 1
     while self.anims["anim" .. n] do n = n + 1 end
     local name = "anim" .. n
@@ -944,36 +1012,22 @@ function Sprite:draw_anims_inner(x, y, w, h)
     self.anim_sel, self.anim_name = name, { text = name }
     self.dirty = true
   end
-  local cur = self.anim_sel and self.anims[self.anim_sel]
-  local mx, my = x + w - 236, y + 4
-  local ox, oy = x + w - 130, y + 4
-  if narrow then
-    if cur then mx, my = place(100) end
-    ox, oy = place(120)
-  end
-  if cur and ui.button(cur.map and "On map: yes" or "On map: no", mx, my, 100, 24,
-      { font = font, style = cur.map and "accent" or "normal",
-        tip = "Plays by itself wherever its first frame is used as a map tile (water, lava, flowers...)" }) then
-    cur.map = not cur.map or nil
-    self.dirty = true
-  end
-  if ui.button(self.onion and "Onion skin: on" or "Onion skin: off", ox, oy, 120, 24,
-      { style = self.onion and "accent" or "normal", font = font }) then
-    self.onion = not self.onion
-  end
+  y = y + 34
 
+  -- the chosen animation's settings
   local a = self.anim_sel and self.anims[self.anim_sel]
-  right = x + w - 10
-  fx, fy = x + 10, fy + row_h + 8
-  local ry = fy
   if not a then
-    ui.text("Pick a sprite, then + New. Draw the next frames in the sprites to its right.", x + 10, ry + 6, "faint",
-            font, "left", w - 20)
-    return
+    if not next(self.anims) then
+      ui.text("An animation is a few sprites in a row, played one after another.", x, y, "faint", f12, "left", w)
+      local _, lines = f12:getWrap("An animation is a few sprites in a row, played one after another.", w)
+      y = y + #lines * f12:getHeight() + 6
+    end
+    return y - y0
   end
-  -- rename
-  px, py = place(110)
-  ui.textbox(self.anim_name, px, py, 110, 28, "name")
+  y = y + 4
+  ui.rect("line", x, y, w, 1)
+  y = y + 10
+  ui.textbox(self.anim_name, x, y, w - 36, 28, "name")
   if self.anim_name.committed then
     self.anim_name.committed = false
     local new = self.anim_name.text:gsub("[^%w_]", "_")
@@ -984,74 +1038,75 @@ function Sprite:draw_anims_inner(x, y, w, h)
     end
     self.anim_name.text = self.anim_sel
   end
-  px, py = place(144)
-  if ui.button("Start here", px, py, 84, 28, { font = font }) then a.start = self.current; self.dirty = true end
-  ui.text("from " .. a.start, px + 90, py + 6, "dim", font)
-  local function stepper(label, value, lo, hi, set)
-    local bw = font:getWidth(label) + 6 + 84
-    local sx, sy = place(bw)
-    ui.text(label, sx, sy + 6, "dim", font)
-    sx = sx + font:getWidth(label) + 6
-    if ui.button("-", sx, sy, 24, 28, { font = font }) then set(math.max(lo, value - 1)); self.dirty = true end
-    ui.text(tostring(value), sx + 24, sy + 6, "text", font, "center", 30)
-    if ui.button("+", sx + 54, sy, 24, 28, { font = font }) then set(math.min(hi, value + 1)); self.dirty = true end
-  end
-  stepper("frames", a.frames, 1, 16, function(v) a.frames = v end)
-  stepper("speed", a.speed, 1, 60, function(v) a.speed = v end)
-  px, py = place(60)
-  if ui.button("Delete", px, py, 60, 28, { font = font }) then
+  if ui.icon_button("trash", x + w - 30, y, 30, 28, { style = "normal", tip = "Delete this animation (the sprites stay)" }) then
     self.anims[self.anim_sel] = nil
     self.anim_sel = next(self.anims)
     self.anim_name = { text = self.anim_sel or "" }
     self.dirty = true
-    return
+    return y + 34 - y0
   end
-  ry = fy
-  -- live preview
-  local frame = a.start + (math.floor(love.timer.getTime() * 60 / a.speed) % a.frames) * (a.step or 1)
+  y = y + 36
+  local fl = ui.flow(x, y, w, 28, 6)
+  local bx, by = fl:place(90)
+  if ui.button("Start here", bx, by, 90, 28, { font = f12, tip = "This animation starts at the sprite you're drawing" }) then
+    a.start = self.current; self.dirty = true
+  end
+  fl:text("from " .. a.start, f12, "faint")
+  fl:newline()
+  local function stepper(label, value, lo, hi, set, tip)
+    local sx, sy = fl:place(f12:getWidth(label) + 6 + 82)
+    ui.text(label, sx, sy + 6, "dim", f12)
+    ui.tip(tip, sx, sy, f12:getWidth(label), 28)
+    sx = sx + f12:getWidth(label) + 6
+    if ui.button("-", sx, sy, 24, 28, { font = f12 }) then set(math.max(lo, value - 1)); self.dirty = true end
+    ui.text(tostring(value), sx + 24, sy + 6, "text", f12, "center", 34)
+    if ui.button("+", sx + 58, sy, 24, 28, { font = f12 }) then set(math.min(hi, value + 1)); self.dirty = true end
+  end
+  stepper("frames", a.frames, 1, 16, function(v) a.frames = v end, "How many sprites in a row it plays")
+  stepper("speed", a.speed, 1, 60, function(v) a.speed = v end, "Game frames per picture: smaller is faster")
+  fl:newline()
+  bx, by = fl:place(w)
+  if ui.button(a.map and "Plays on the map: yes" or "Plays on the map: no", bx, by, w, 28,
+      { font = f12, style = a.map and "accent" or "normal",
+        tip = "Plays by itself wherever its first frame is used as a map tile (water, lava, flowers...)" }) then
+    a.map = not a.map or nil
+    self.dirty = true
+  end
+  y = fl:bottom() + 8
   local cw, chh = a.w or 1, a.h or 1
-  local pv = 2 / math.max(cw, chh)
-  local px0, py0 = self:origin(frame)
-  local pw, ph = self.size * cw, self.size * chh
-  local pxs, pys = x + w - 240 - self.size * 2 - 12, y - 2
-  if narrow then
-    pxs, pys = place(self.size * 2)
-    ry = math.max(ry, pys + self.size * 2 - 28)
-  end
-  love.graphics.setColor(1, 1, 1)
-  love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, pw, ph, 2, 2), pxs, pys, 0, pv, pv)
-  love.graphics.draw(self.image, love.graphics.newQuad(px0, py0, pw, ph, self.data:getWidth(),
-    self.data:getHeight()), pxs, pys, 0, pv, pv)
   local call = (cw > 1 or chh > 1) and ('spr(anim("%s"), x, y, %d, %d)'):format(self.anim_sel, cw, chh)
     or ('spr(anim("%s"), x, y)'):format(self.anim_sel)
+  local mono = theme.font("mono", 12)
+  ui.text(theme.fit(call, mono, w), x, y, "faint", mono)
+  ui.tip("In your game: " .. call, x, y, w, 16)
+  return y + 20 - y0
+end
 
-  -- the timeline: every frame in a row. Click one to edit it; + Frame adds the next one
-  local ty = ry + 36
+-- the frames of the chosen animation in a row, under the canvas. Click one to draw it; + adds the next.
+function Sprite:draw_strip(a, x, y, w, h)
+  local f12 = theme.font("sans", 12)
+  local cw, chh = a.w or 1, a.h or 1
+  local th = h - 10
+  local playing = frame_now(a)
+  local label = self.anim_sel
+  ui.text(theme.fit(label, f12, 80), x, y + (th - f12:getHeight()) / 2, "dim", f12)
+  local tx = x + math.min(90, f12:getWidth(label) + 12)
   local step = a.step or 1
-  local th = math.min(40, math.max(24, h - (ty - y) - 40))
-  local tx = x + 10
   for k = 0, a.frames - 1 do
     local n = a.start + k * step
-    if tx + th > x + w - 90 then ui.text("…", tx, ty + th / 2 - 8, "faint", font); break end
-    local fx0, fy0 = self:origin(n)
-    local s = th / (self.size * math.max(cw, chh))
-    love.graphics.setColor(1, 1, 1)
-    love.graphics.draw(self.checker, love.graphics.newQuad(0, 0, pw, ph, 2, 2), tx, ty, 0, s, s)
-    love.graphics.draw(self.image, love.graphics.newQuad(fx0, fy0, pw, ph, self.data:getWidth(), self.data:getHeight()),
-                       tx, ty, 0, s, s)
-    local on_it = n == self.current
-    ui.border(on_it and "accent" or "line", tx - 1, ty - 1, pw * s + 2, ph * s + 2)
-    if frame == n then ui.rect("accent", tx, ty + ph * s + 3, pw * s, 2) end   -- the one playing now
-    ui.tip(("Frame %d (sprite %d)"):format(k + 1, n), tx, ty, pw * s, ph * s)
-    if ui.clicked(tx, ty, pw * s, ph * s) then self.current = n end
-    tx = tx + pw * s + 6
+    local fw = th * math.max(cw / chh, 1)
+    if tx + fw > x + w - 40 then ui.text("…", tx, y + th / 2 - 8, "faint", f12); tx = tx + 16; break end
+    local pw, ph = self:draw_cells(n, cw, chh, tx, y, th)
+    ui.border(n == self.current and "accent" or "line", tx - 1, y - 1, pw + 2, ph + 2)
+    if playing == n then ui.rect("accent", tx, y + ph + 3, pw, 2) end   -- the one playing now
+    ui.tip(("Frame %d (sprite %d)"):format(k + 1, n), tx, y, pw, ph)
+    if ui.clicked(tx, y, pw, ph) then self.current = n end
+    tx = tx + pw + 6
   end
-  if a.frames < 16 and ui.button("+ Frame", tx + 4, ty + th / 2 - 13, 70, 26, { font = font,
+  if a.frames < 16 and ui.icon_button("plus", tx + 2, y + (th - 28) / 2, 30, 28, { style = "normal",
       tip = "Add a frame after the last one (it starts as a copy, so you only draw what changes)" }) then
     self:add_frame(a)
   end
-  if ty + th + 26 < y + h then ui.text(call, x + 10, ty + th + 10, "faint", theme.font("mono", 12))
-  else ui.tip("In your game: " .. call, x + 10, ty, w - 100, th) end
 end
 
 -- one more frame at the end of an animation, starting as a copy of the last frame (if that spot is empty)

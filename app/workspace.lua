@@ -45,6 +45,7 @@ local COMING = {
 }
 
 local TOP, STATUS = 48, 28
+local EDITOR_MIN = 560   -- every editor works at this width (and is checked at it by the clutter checker)
 
 function Workspace.new(app, project)
   local self = setmetatable({ app = app, project = project, tab = "code" }, Workspace)
@@ -1166,25 +1167,36 @@ function Workspace:draw()
   if self.player and self.play_mode ~= "beside" then
     self:draw_game(x, y, w, h)
   else
-    if self.show_guide then
-      -- the guide sits on the far right
-      local most = math.max(320, math.floor(w * 0.4))
-      self.guide_w.w = math.max(320, math.min(self.guide_w.w, most))
-      local gw = self.guide_w.w
+    -- room is shared out so the editors always keep at least EDITOR_MIN: the game beside them shrinks first,
+    -- and when the window is too small for the guide as well, the guide floats on top instead of squeezing
+    local most = math.max(320, math.floor(w * 0.4))
+    self.guide_w.w = math.max(320, math.min(self.guide_w.w, most))
+    local gw = self.guide_w.w
+    local game_min = self.player and 240 or 0
+    local floating = self.show_guide and (w - gw - game_min < EDITOR_MIN)
+    if self.show_guide and not floating then
       self.guide:draw(x + w - gw, y, gw, h)
       ui.resize_edge(self.guide_w, x + w - gw, y, h, "left", 320, most)
       w = w - gw
     end
+    if floating then ui.cover(x + w - gw - 8, y, gw + 8, h) end
     if self.player then
       -- the game sits on the right; the editors get the rest
       self.game_w = self.game_w or { w = math.floor(w * 0.42) }
-      self.game_w.w = math.max(240, math.min(self.game_w.w, w - 520, w - 300))
-      local gw = self.game_w.w
-      self:draw_game(x + w - gw, y, gw, h)
-      ui.resize_edge(self.game_w, x + w - gw, y, h, "left", 320, w - 520)
-      w = w - gw
+      local game_most = math.max(240, w - EDITOR_MIN)
+      self.game_w.w = math.max(240, math.min(self.game_w.w, game_most))
+      local pw = self.game_w.w
+      self:draw_game(x + w - pw, y, pw, h)
+      ui.resize_edge(self.game_w, x + w - pw, y, h, "left", 240, game_most)
+      w = w - pw
     end
     self:draw_editors(x, y, w, h)
+    if floating then
+      ui.uncover()
+      local fx = x + W - gw
+      ui.rect(theme.hex("000000", 0.28), fx - 8, y, 8, h)
+      self.guide:draw(fx, y, gw, h)
+    end
   end
   self:draw_status(W, H)
   self:draw_topbar(W)

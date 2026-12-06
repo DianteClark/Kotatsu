@@ -150,9 +150,15 @@ function updater.verify(path, version)
   return has_main and src:find('VERSION = "' .. version .. '"', 1, true) ~= nil
 end
 
+local finish_exe   -- (further down: builds a fresh Kotatsu.exe on Windows)
+
 -- call every frame while the home screen is up
 function updater.update()
   local st = updater.state
+  if st.exe_job then
+    local r = poll(st.exe_job.job)
+    if r ~= nil then finish_exe(r) end
+  end
   if not st.job then return end
   local r = poll(st.job)
   if r == nil then return end
@@ -185,12 +191,117 @@ function updater.update()
       if f:match("^kotatsu%-.*%.love$") and f ~= st.file then love.filesystem.remove(updater.DIR .. "/" .. f) end
     end
     st.status = "ready"
+    updater.refresh_exe(st.version, updater.DIR .. "/" .. st.file)   -- Windows: a fresh .exe as well
   end
+end
+
+-- Windows: a fresh Kotatsu.exe too ------------------------------------------------------------------------
+-- An update above only brings the new kotatsu.love; Kotatsu.exe itself (with its icon, which Windows
+-- shows on pinned taskbar buttons) stays as it was first downloaded. So on Windows Kotatsu also fetches
+-- that version's small "base" exe (LÖVE with Kotatsu's icon), puts base + kotatsu.love together as
+-- Kotatsu.exe.new, and when you close Kotatsu a hidden helper swaps it in (the running .exe is locked, so
+-- the helper waits until it's free). If anything goes wrong, the old .exe simply stays.
+
+function updater.exe_path()
+  if not (updater.can_update() and love.system.getOS() == "Windows") then return nil end
+  local src = love.filesystem.getSource()
+  if not src or not src:lower():match("%.exe$") then return nil end
+  return (src:gsub("/", "\\"))
+end
+
+-- put base + the .love together next to the exe. Returns the new file's path, or nil and why.
+function updater.write_new_exe(exe, base, love_data)
+  if not base or base:sub(1, 2) ~= "MZ" or #base < 10000 then return nil, "not an exe" end
+  if not love_data or love_data:sub(1, 2) ~= "PK" then return nil, "not a .love" end
+  local path = exe .. ".new"
+  local f = io.open(path, "wb")
+  if not f then return nil, "the Kotatsu folder can't be written to" end
+  f:write(base, love_data)
+  f:close()
+  local check = io.open(path, "rb")
+  local size = check and check:seek("end")
+  if check then check:close() end
+  if size ~= #base + #love_data then os.remove(path); return nil, "couldn't write it all" end
+  return path
+end
+
+-- the little Windows batch file the hidden helper runs: keep trying to move the new exe over the old one,
+-- once a second, for up to 90 seconds (it only works once Kotatsu has closed), then delete itself
+function updater.swap_script(new, exe)
+  return table.concat({
+    "@echo off",
+    "set tries=0",
+    ":again",
+    ('move /y "%s" "%s" >nul 2>&1 && goto done'):format(new, exe),
+    "set /a tries+=1",
+    "if %tries% geq 90 goto done",
+    "ping -n 2 127.0.0.1 >nul",
+    "goto again",
+    ":done",
+    'del "%~f0"',
+    "",
+  }, "\r\n")
+end
+
+-- start fetching this version's base exe (once per version)
+function updater.refresh_exe(version, love_file)
+  local st = updater.state
+  local exe = updater.exe_path()
+  if not exe or st.exe_job then return false end
+  local s = projects.settings()
+  if s.exe_version == version then return false end
+  love.filesystem.createDirectory(updater.DIR)
+  local url = ("https://github.com/%s/releases/download/v%s/kotatsu-windows-base.exe"):format(updater.REPO, version)
+  local out = love.filesystem.getSaveDirectory() .. "/" .. updater.DIR .. "/base.exe"
+  st.exe_job = { job = start_fetch(url, out), exe = exe, version = version, love_file = love_file }
+  return true
+end
+
+-- (called by updater.update) the base exe arrived: build Kotatsu.exe.new
+finish_exe = function(r)
+  local st = updater.state
+  local j = st.exe_job
+  st.exe_job = nil
+  if r ~= true then return end                       -- offline, or that release has no base exe: try another day
+  local base = love.filesystem.read(updater.DIR .. "/base.exe")
+  local love_data = love.filesystem.read(j.love_file)
+  love.filesystem.remove(updater.DIR .. "/base.exe")
+  local ok, path = pcall(updater.write_new_exe, j.exe, base, love_data)
+  if ok and path then
+    local s = projects.settings()
+    s.exe_version = j.version
+    projects.save_settings(s)
+    st.exe_new = path
+  end
+end
+
+-- when Kotatsu closes: if a new exe is waiting, start the hidden helper that swaps it in
+function updater.on_quit(launch, exe)
+  exe = exe or updater.exe_path()
+  if not exe then return false end
+  local new = exe .. ".new"
+  local f = io.open(new, "rb")
+  if not f then return false end
+  f:close()
+  love.filesystem.createDirectory(updater.DIR)
+  love.filesystem.write(updater.DIR .. "/swap-exe.cmd", updater.swap_script(new, exe))
+  local script = (love.filesystem.getSaveDirectory() .. "/" .. updater.DIR .. "/swap-exe.cmd"):gsub("/", "\\")
+  launch = launch or function(path)
+    local ffi = require("ffi")
+    pcall(ffi.cdef, "void *ShellExecuteA(void *hwnd, const char *op, const char *file, const char *params, const char *dir, int show);")
+    ffi.load("shell32").ShellExecuteA(nil, "open", "cmd.exe", '/c ""' .. path .. '""', nil, 0)   -- 0: no window
+  end
+  return pcall(launch, script)
 end
 
 -- the new version made it to the home screen: it's safe to keep
 function updater.started_ok()
   love.filesystem.remove(updater.DIR .. "/booting")
+  -- running an update on Windows, but the .exe is older? (people who updated before 0.12.2) fetch a fresh one
+  if KOTATSU_UPDATED == projects.VERSION then
+    local cur = love.filesystem.read(updater.DIR .. "/current.txt")
+    if cur then pcall(updater.refresh_exe, projects.VERSION, updater.DIR .. "/" .. cur:gsub("%s+", "")) end
+  end
 end
 
 function updater.restart()

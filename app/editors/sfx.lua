@@ -156,11 +156,13 @@ function Sfx:draw(x, y, w, h)
   local font = theme.font("sans", 13)
   local def = self:def()
 
-  -- slot grid on the left
-  local gx, gy, gs = x + 16, y + 40, 30
+  -- slot grid on the left (fewer columns when space is tight)
+  local gs = w < 900 and 26 or 30
+  local cols = math.max(4, math.min(8, math.floor((math.min(272, w * 0.3) + 4) / (gs + 4))))
+  local gx, gy = x + 16, y + 40
   ui.text("Sounds", gx, y + 12, "text", theme.font("bold", 14))
   for n = 0, audio.SLOTS - 1 do
-    local bx, by = gx + (n % 8) * (gs + 4), gy + math.floor(n / 8) * (gs + 4)
+    local bx, by = gx + (n % cols) * (gs + 4), gy + math.floor(n / cols) * (gs + 4)
     local has = self.bank[n] and audio.length(self.bank[n]) > 0
     local style = (n == self.slot) and "accent" or "normal"
     if ui.button(tostring(n), bx, by, gs, gs, { style = style, font = theme.font(has and "bold" or "sans", 12) }) then
@@ -168,73 +170,69 @@ function Sfx:draw(x, y, w, h)
     end
     if has and n ~= self.slot then ui.rect("accent", bx + gs - 7, by + 3, 4, 4, 2) end
   end
-  local left = gx + 8 * (gs + 4) + 36  -- (room for the C3..C7 labels)
-  self:draw_sound_files(gx, gy + 8 * (gs + 4) + 16, 8 * (gs + 4), y + h - (gy + 8 * (gs + 4) + 16) - 10)
+  local rows = math.ceil(audio.SLOTS / cols)
+  local left = gx + cols * (gs + 4) + 36  -- (room for the C3..C7 labels)
+  local files_y = gy + rows * (gs + 4) + 16
+  if y + h - files_y > 60 then self:draw_sound_files(gx, files_y, cols * (gs + 4), y + h - files_y - 10) end
 
-  -- top controls
-  local cx, cy = left, y + 12
-  ui.text("SFX " .. self.slot, cx, cy + 4, "text", theme.font("bold", 16))
-  cx = cx + 80
-  if ui.button("Play  (space)", cx, cy, 110, 28, { style = "accent", font = font }) then self:play() end
-  cx = cx + 124
-  ui.text("speed", cx, cy + 6, "dim", font)
-  if ui.button("-", cx + 44, cy, 24, 28, { font = font }) then self:push_undo(); def.speed = math.max(1, def.speed - 1); self:changed() end
-  ui.text(tostring(def.speed), cx + 68, cy + 6, "text", font, "center", 30)
-  if ui.button("+", cx + 98, cy, 24, 28, { font = font }) then self:push_undo(); def.speed = math.min(64, def.speed + 1); self:changed() end
-  cx = cx + 140
-  ui.text("presets", cx, cy + 6, "dim", font)
-  cx = cx + 54
-  -- presets wrap onto more rows when the window is narrow (none get hidden)
-  local preset_x0 = cx
+  -- top controls: they wrap onto more rows when there isn't room (nothing gets hidden or overlaps)
+  local fl = ui.flow(left, y + 12, x + w - 10 - left, 28, 6)
+  local tx, ty = fl:place(74)
+  ui.text("SFX " .. self.slot, tx, ty + 4, "text", theme.font("bold", 16))
+  local bx, by = fl:place(110)
+  if ui.button("Play  (space)", bx, by, 110, 28, { style = "accent", font = font }) then self:play() end
+  bx, by = fl:place(font:getWidth("speed") + 6 + 84)
+  ui.text("speed", bx, by + 6, "dim", font)
+  bx = bx + font:getWidth("speed") + 6
+  if ui.button("-", bx, by, 24, 28, { font = font }) then self:push_undo(); def.speed = math.max(1, def.speed - 1); self:changed() end
+  ui.text(tostring(def.speed), bx + 24, by + 6, "text", font, "center", 30)
+  if ui.button("+", bx + 54, by, 24, 28, { font = font }) then self:push_undo(); def.speed = math.min(64, def.speed + 1); self:changed() end
+  fl:text("presets", font, "dim")
   for _, p in ipairs(audio.PRESETS) do
     local bw = font:getWidth(p[1]) + 16
-    if cx + bw > x + w - 10 and cx > preset_x0 then cx, cy = preset_x0, cy + 32 end
-    if ui.button(p[1], cx, cy, bw, 28, { font = font }) then
+    bx, by = fl:place(bw)
+    if ui.button(p[1], bx, by, bw, 28, { font = font }) then
       self:push_undo()
       self.bank[self.slot] = p[2]()
       self:changed()
       self:play()
     end
-    cx = cx + bw + 4
   end
+  fl:newline()
 
   -- pen: wave and effect
-  local py = cy + 38
-  ui.text("pen wave", left, py + 6, "dim", font)
-  local px = left + 70
+  fl:text("pen wave", font, "dim")
   for i, name in ipairs(audio.WAVES) do
     local bw = font:getWidth(name) + 18
-    if ui.button(name, px, py, bw, 26, { style = self.pen_wave == i - 1 and "accent" or "normal", font = font }) then
+    bx, by = fl:place(bw, 26)
+    if ui.button(name, bx, by, bw, 26, { style = self.pen_wave == i - 1 and "accent" or "normal", font = font }) then
       self.pen_wave = i - 1
     end
     theme.set(palette.color(WAVE_COLORS[i]))
-    love.graphics.rectangle("fill", px + 4, py + 20, bw - 8, 3)
-    px = px + bw + 4
+    love.graphics.rectangle("fill", bx + 4, by + 20, bw - 8, 3)
   end
-  px = px + 16
-  -- effects go on their own row if they don't fit next to the waves
-  local fx_w = 50
-  for _, name in ipairs(audio.EFFECTS) do fx_w = fx_w + font:getWidth(name) + 20 end
-  if px + fx_w > x + w - 10 then px, py = left, py + 32 end
-  ui.text("effect", px, py + 6, "dim", font)
-  px = px + 50
-  local fx_x0 = px
+  fl:newline()
+  fl:text("effect", font, "dim")
   for i, name in ipairs(audio.EFFECTS) do
     local bw = font:getWidth(name) + 16
-    if px + bw > x + w - 10 and px > fx_x0 then px, py = fx_x0, py + 32 end
-    if ui.button(name, px, py, bw, 26, { style = self.pen_fx == i - 1 and "accent" or "normal", font = font }) then
+    bx, by = fl:place(bw, 26)
+    if ui.button(name, bx, by, bw, 26, { style = self.pen_fx == i - 1 and "accent" or "normal", font = font }) then
       self.pen_fx = i - 1
     end
-    px = px + bw + 4
   end
+  local py = fl:bottom() - 26
 
   -- note grid
   local area_x, area_w = left, x + w - left - 20
   local col_w = math.floor(area_w / audio.NOTES)
   area_w = col_w * audio.NOTES
   local pitch_y = py + 42
-  local pitch_h = math.max(120, y + h - pitch_y - 220)
-  local vol_y, vol_h = pitch_y + pitch_h + 10, 70
+  -- the room left is shared: pitch gets most, then volume, then the waveform (left out on short windows)
+  local room = y + h - 30 - pitch_y
+  local vol_h = room > 300 and 70 or 52
+  local wave_h = room > 330 and math.min(110, math.floor(room * 0.22)) or 0
+  local pitch_h = math.max(60, room - vol_h - 10 - (wave_h > 0 and (wave_h + 22 + 14) or 14))
+  local vol_y = pitch_y + pitch_h + 10
   ui.rect("panel", area_x, pitch_y, area_w, pitch_h, 6)
   ui.rect("panel", area_x, vol_y, area_w, vol_h, 6)
   -- octave lines
@@ -317,10 +315,10 @@ function Sfx:draw(x, y, w, h)
   end
 
   -- waveform preview
-  local wy, wh = vol_y + vol_h + 22, math.max(40, y + h - (vol_y + vol_h + 22) - 34)
-  ui.rect("panel", area_x, wy, area_w, wh, 6)
-  local wf = self:waveform()
-  if wf.data then
+  local wy, wh = vol_y + vol_h + 22, wave_h
+  local wf = wh > 0 and self:waveform() or {}
+  if wh > 0 then ui.rect("panel", area_x, wy, area_w, wh, 6) end
+  if wh > 0 and wf.data then
     local count = wf.data:getSampleCount()
     local step = math.max(1, math.floor(count / area_w))
     theme.set("good")
@@ -337,12 +335,17 @@ function Sfx:draw(x, y, w, h)
                               math.max(1, (hi - lo) * wh / 2 / 0.35))
     end
     ui.text(("%.2f s"):format(count / audio.RATE), area_x + area_w - 60, wy + 4, "faint", theme.font("sans", 11))
-  else
+  elseif wh > 0 then
     ui.text("draw some notes, or press a preset", area_x + 12, wy + wh / 2 - 8, "faint", font)
   end
-  ui.text("in your game:  sfx(" .. self.slot .. ")", left, y + h - 26 + 4, "faint", theme.font("mono", 12))
-  ui.text(("keyboard: A W S E D F T G Y H U J K type notes  ·  octave %d (Z / X)"):format(math.floor(self.octave / 12) + 2),
-          left + 220, y + h - 26 + 5, "faint", theme.font("sans", 12))
+  local call = "in your game:  sfx(" .. self.slot .. ")"
+  local mono12 = theme.font("mono", 12)
+  ui.text(call, left, y + h - 26 + 4, "faint", mono12)
+  local kx = left + mono12:getWidth(call) + 24
+  local hint = ("keyboard: A W S E D F T G Y H U J K type notes  ·  octave %d (Z / X)"):format(math.floor(self.octave / 12) + 2)
+  if x + w - 10 - kx > 120 then
+    ui.text(theme.fit(hint, theme.font("sans", 12), x + w - 10 - kx), kx, y + h - 26 + 5, "faint", theme.font("sans", 12))
+  end
 end
 
 return Sfx

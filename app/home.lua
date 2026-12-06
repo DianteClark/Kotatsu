@@ -26,7 +26,7 @@ local WHATS_NEW = {
 }
 
 function Home.new(app)
-  local self = setmetatable({ app = app, t = 0 }, Home)
+  local self = setmetatable({ app = app, t = 0, kind = "home" }, Home)
   palette.apply(nil)     -- Kotatsu's usual colours (a project may have had its own)
   self.list = projects.list()
   self.examples = projects.examples()

@@ -53,6 +53,8 @@ jobs:
               --set-version-string ProductName Kotatsu --set-version-string FileDescription Kotatsu
           ) || { echo "icon step failed, keeping LÖVE's icon"; cp "$src/love.exe" kotatsu-base.exe; }
           cat kotatsu-base.exe dist/kotatsu.love > Kotatsu/Kotatsu.exe
+          # (in-app updates on Windows fetch this to refresh Kotatsu.exe itself, icon included)
+          cp kotatsu-base.exe dist/kotatsu-windows-base.exe
           # a plain copy of LÖVE, used by Kotatsu's one-click "Export Windows app"
           cp "$src/love.exe" Kotatsu/love-runtime.exe
           cp LICENSE Kotatsu/LICENSE-Kotatsu.txt

@@ -74,8 +74,15 @@ function love.load(args)
     if a == "--readable" then opts.readable = true end
     if a == "--export-web" then opts.export_web = args[i + 1] end
     if a == "--make-thumbs" then opts.make_thumbs = true end
+    if a == "--audit" then opts.audit = true end
   end
   if opts.test then return run_tests() end
+  if opts.audit then
+    -- the clutter checker (see tests/audit.lua)
+    require("ui.theme").apply(projects.settings().theme or "kotatsu")
+    app:go_home()
+    return require("tests.audit")(app)
+  end
   if opts.make_thumbs then
     -- (for Kotatsu's makers) pictures for the example cards: run each example for 2.5 s
     local Player = require("runtime.player")
@@ -111,6 +118,11 @@ function love.load(args)
     print(("web export: %s/%s (and %s)"):format(love.filesystem.getSaveDirectory(), tostring(dir), tostring(zipf)))
     return love.event.quit()
   end
+  -- side panels remember how you left them (folded, width, open sections)
+  ui.panel_store = {
+    get = function(k) local p = projects.settings().panels; return p and p[k] end,
+    set = function(k, v) local st = projects.settings(); st.panels = st.panels or {}; st.panels[k] = v; projects.save_settings(st) end,
+  }
   require("ui.theme").apply(projects.settings().theme or "kotatsu")
   require("ui.theme").ui_size = opts.ui_size or projects.settings().ui_size or 1
   require("ui.theme").readable = opts.readable or projects.settings().readable or false
@@ -130,6 +142,7 @@ end
 
 function love.update(dt)
   if app.screen and app.screen.update then app.screen:update(dt) end
+  if app.screen and app.screen.kind ~= "home" then require("app.updater").update() end  -- (downloads keep going)
 end
 
 function love.draw()
@@ -142,6 +155,7 @@ function love.draw()
   ui.draw_tooltip()
   love.graphics.pop()
   ui.end_frame()
+  if app.after_draw then app.after_draw() end
 end
 
 function love.keypressed(key, scancode, isrepeat)
@@ -172,6 +186,7 @@ end
 function love.quit()
   -- never lose work: save everything when the window closes
   if app.screen and app.screen.save_all then app.screen:save_all(true) end
+  pcall(require("app.updater").on_quit)     -- Windows: swap in a fresh Kotatsu.exe if one is waiting
 end
 function love.wheelmoved(_, dy) ui.on_wheel(dy) end
 -- dragging a file onto the window (an .aseprite or .png goes into the sprite sheet)
