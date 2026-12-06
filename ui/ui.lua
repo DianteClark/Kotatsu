@@ -214,7 +214,8 @@ function ui.draw_tooltip()
   ui.text(text, x + 10, y + 7, "text", font, "left", maxw)
 end
 
--- opts: { style = "accent" | "ghost" | "tab", active = bool, font = Font, tip = "what it does" }
+-- opts: { style = "accent" | "ghost" | "tab" | "danger", active = bool, font = Font, tip = "what it does",
+--         align = "left" (label on the left instead of the middle) }
 function ui.button(label, x, y, w, h, opts)
   opts = opts or {}
   local hover = ui.inside(x, y, w, h)
@@ -228,19 +229,25 @@ function ui.button(label, x, y, w, h, opts)
     bg = opts.active and theme.c.bg or (hover and theme.c.hover or theme.c.panel)
   elseif style == "ghost" then
     bg = hover and theme.c.hover or nil
+  elseif style == "danger" then
+    bg = theme.c.bad
   else
     bg = (hover and ui.down) and theme.c.press or (hover and theme.c.hover or theme.c.panel2)
   end
   if bg then ui.rect(bg, x, y, w, h, style == "tab" and 0 or 6) end
   if style == "tab" and opts.active then ui.rect("accent", x, y + h - 3, w, 3) end
   local font = opts.font or theme.font(style == "accent" and "bold" or "sans", 14)
-  local color = style == "accent" and theme.c.on_accent or
+  local color = (style == "accent" or style == "danger") and theme.c.on_accent or
                 ((style == "tab" and not opts.active) and theme.c.dim or theme.c.text)
   -- never let a label spill out of its button
   local shown = theme.fit(label, font, w - 8)
   note("button", x, y, w, h, label, { cut = shown ~= tostring(label) and #tostring(label) > 1 })
   ui.audit_skip = true
-  ui.text(shown, x, y + (h - font:getHeight()) / 2, color, font, "center", w)
+  if opts.align == "left" then
+    ui.text(shown, x + 8, y + (h - font:getHeight()) / 2, color, font, "left", w - 8)
+  else
+    ui.text(shown, x, y + (h - font:getHeight()) / 2, color, font, "center", w)
+  end
   ui.audit_skip = false
   return ui.clicked(x, y, w, h)
 end

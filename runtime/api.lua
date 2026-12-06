@@ -4,6 +4,7 @@
 local palette = require("runtime.palette")
 local fontinfo = require("runtime.font").info
 local json = require("lib.json")
+local assets = require("runtime.assets")
 
 local api = {}
 
@@ -216,7 +217,16 @@ function api.new(player)
   end
 
   -- sprites -------------------------------------------------------------------
+  -- names made in the Library: spr("hero") is the same as spr(1) if sprite 1 is called hero
+  local function named(kind, v, what)
+    if type(v) ~= "string" then return v end
+    local n = assets.resolve(player.names, kind, v)
+    if not n then error(("there's no %s called \"%s\" (names are made in the Library)"):format(what, v), 3) end
+    return n
+  end
+
   function env.spr(n, x, y, w, h, fx, fy)
+    n = named("sprites", n, "sprite")
     local sheet = player.sheet
     if not sheet then return end
     local size = player.sprite_size
@@ -245,12 +255,14 @@ function api.new(player)
 
   -- sprite flags: 8 on/off switches per sprite (set them in the sprite editor) -----
   function env.fget(n, f)
+    n = named("sprites", n, "sprite")
     local bits = player.flags[n] or 0
     if f == nil then return bits end
     return math.floor(bits / 2 ^ f) % 2 == 1
   end
 
   function env.fset(n, f, v)
+    n = named("sprites", n, "sprite")
     if v == nil then player.flags[n] = f; return end       -- fset(n, all_bits)
     local bits = player.flags[n] or 0
     local on = math.floor(bits / 2 ^ f) % 2 == 1
@@ -278,7 +290,7 @@ function api.new(player)
     local m = player.map
     x, y = floor(x), floor(y)
     if x < 0 or y < 0 or x >= m.width or y >= m.height then return end
-    layer_of(layer).tiles[y * m.width + x + 1] = v
+    layer_of(layer).tiles[y * m.width + x + 1] = named("sprites", v, "sprite")
   end
 
   -- map(tile_x, tile_y, screen_x, screen_y, tiles_wide, tiles_high, [flag], [layer])
@@ -342,7 +354,6 @@ function api.new(player)
   function env.scene(name)
     if name == nil then return player.scene end
     if not player.maps[name] then
-      local assets = require("runtime.assets")
       if not love.filesystem.getInfo(assets.scene_path(player.project.dir, name)) then
         error(("there's no scene called %q (scenes: %s)"):format(name, table.concat(assets.scenes(player.project.dir), ", ")), 2)
       end
@@ -479,9 +490,9 @@ function api.new(player)
 
   -- sound -------------------------------------------------------------------------
   -- sfx(n) plays sound effect n (made in the SFX tab). sfx(-1) stops all sounds.
-  function env.sfx(n) player:play_sfx(n) end
+  function env.sfx(n) player:play_sfx(named("sfx", n, "sound")) end
   -- music(n) plays your song from pattern n (made in the Music tab), looping. music(-1) stops.
-  function env.music(n) player:play_music(n or 0) end
+  function env.music(n) player:play_music(named("music", n or 0, "song")) end
 
   -- debug -------------------------------------------------------------------------
   -- sound files you dropped into the project (sounds/ folder): sound("splash"), sound("theme", true) loops

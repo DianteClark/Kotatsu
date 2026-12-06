@@ -72,6 +72,13 @@ window, offline, lightweight, and 100% free (MIT).
   project's assets, never in the project itself. A block is runnable if it has `_draw` or top-level drawing
   calls; ```` ```lua snippet ```` marks a fragment of a bigger game (no Run). A test runs every runnable example.
 
+- **Names (0.13):** one `names.json` per project ({ sprites, sfx, music } name -> number), so no editor's file
+  format changes. The runtime resolves names in spr/sfx/music/fget/fset/mset; automatic names
+  (`sprite_12`) always work. Library renames rewrite string arguments only inside the matching calls.
+- **Packs (0.13):** a `.kpack` is a zip (pack.json + one PNG per sprite), read by mounting it. Imports go into
+  free slots (sprite 0 stays empty), carry names (made unique), and touch every sprite layer file.
+  Library edits snapshot the project to the time machine first.
+
 ## Architecture
 
 ```

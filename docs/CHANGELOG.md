@@ -2,6 +2,19 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### The Library
+- **Library** (books button in the top bar, or **Ctrl+L**): every sprite, sound and song in your project.
+  Search by name, hear sounds, and pick one to:
+  - **name it**, so code can say `spr("hero", x, y)`, `sfx("jump")`, `music("theme")` (also `fget`, `fset`,
+    `mset`). Everything has an automatic name too (`sprite_12`), and **renaming changes your code to match**.
+  - see **where it's used**: lines of code (click to jump there), map tiles in every scene, animations, and
+    code-free event blocks.
+  - **delete it safely**: it warns you if it's still used, and a copy goes in the time machine first.
+- **Asset packs:** tick a few sprites, sounds and songs and save them as a `.kpack`. Add a pack to any
+  project from **Library > Packs** (or drop the file on Kotatsu): each thing goes into a free spot, keeps its
+  name, and big sprites stay whole (16-pixel art in an 8-pixel project becomes a 2×2 sprite).
+- **Templates:** save any project as a template, to start new projects from.
+
 ### Learn: from your first line of code to Master Game Dev
 - **The Lessons page is now Learn:** 24 hands-on lessons in courses, grouped into five ranks:
   **Seedling** (first steps), **Apprentice** (Lua basics: maths, decisions, loops, functions),

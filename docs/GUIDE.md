@@ -217,6 +217,14 @@ with `main.lua` and a starter. Everything is saved as plain files you can open w
 
 - **Ctrl+S** saves. Pressing **Play** (F5) saves first. Closing the window saves too.
 - The orange dot next to the name means "unsaved changes".
+- **The Library** (the books button at the top, or **Ctrl+L**) lists every sprite, sound and song. Pick
+  one to **name** it (then code can say `spr("hero", x, y)`), see **where it's used** (click a line of code to
+  jump there), copy the code for it, or **delete** it safely (it asks first if it's still used, and a copy
+  goes in the time machine). Renaming changes your code to match.
+- **Packs** share a few things between projects: in the Library, **Make a pack from some of these**, tick
+  what you want, name it. Add it to another project from **Library > Packs**, or drop a `.kpack` file on
+  Kotatsu. Names come along, so code that says `spr("hero")` keeps working.
+- **Templates:** **Library > Templates > Save as a template** keeps the whole project to start new ones from.
 - **Hover a project** for **Rename** and **Delete**. Delete asks first and can't be undone.
 - **Where are my files?** In Kotatsu's own folder, so updating Kotatsu never touches them.
   **Open Projects Folder** takes you there. Each project is one folder.

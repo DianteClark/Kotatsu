@@ -24,6 +24,7 @@ local DOCS = require("app.api_docs")
 local history = require("app.history")
 local web_export = require("app.web_export")
 local GuidePanel = require("app.guide_panel")
+local LibraryWindow = require("app.library_window")
 local snippets = require("app.snippets")
 local keys = require("app.keys")
 local shortcuts = require("app.shortcuts_dialog")
@@ -435,6 +436,18 @@ function Workspace:filedropped(file)
     self:say(p and ("Added the project \"" .. (p.data.name or p.id) .. "\": it's on the home screen") or ("Couldn't open it: " .. why))
     return
   end
+  if ext == "kpack" then
+    -- an asset pack: kept in the packs folder, and the Library opens on it
+    file:open("r")
+    local bytes = file:read()
+    file:close()
+    local name = (path:match("([^/\\]+)%.kpack$") or "pack"):gsub("[^%w_%-]", "-")
+    love.filesystem.createDirectory("packs")
+    love.filesystem.write("packs/" .. name .. ".kpack", bytes)
+    LibraryWindow.open(self, "packs")
+    self:say("Got the pack \"" .. name .. "\": press Add to this project to use it")
+    return
+  end
   if SOUND[ext] then
     -- a sound file: copied into sounds/, played in games with sound("name")
     file:open("r")
@@ -747,7 +760,7 @@ function Workspace:draw_topbar(W)
     return
   end
   -- the tabs sit in the middle; the project name gets whatever room is left on the left
-  local right_w = 340   -- (Guide, ◧ play beside, Settings, Play)
+  local right_w = 378   -- (Library, Guide, ◧ play beside, Settings, Play)
   local tw = math.max(70, math.min(96, math.floor((W - 92 - 120 - right_w) / #TABS)))
   local tx = math.floor((W - tw * #TABS) / 2)
   if tx < 92 + 120 then tx = 92 + 120 end
@@ -768,6 +781,11 @@ function Workspace:draw_topbar(W)
     end
   end
 
+  if ui.icon_button("library", W - 366, 8, 32, 32, { style = self.lib and "accent" or "ghost",
+      tip = "Library: every sprite, sound and song, with names, where they're used, packs and templates (" ..
+        keys.label_for("library") .. ")" }) then
+    if self.lib then self.lib = nil else LibraryWindow.open(self) end
+  end
   if ui.button("Guide", W - 328, 8, 66, 32, { style = self.show_guide and "accent" or "ghost",
       tip = "The guide, lessons and jam ideas (" .. keys.label_for("guide") .. ")" }) then
     self.show_guide = not self.show_guide
@@ -1532,7 +1550,7 @@ end
 
 function Workspace:draw()
   local W, H = ui.width(), ui.height()
-  ui.disabled = (self.settings or self.timemachine or self.importer or self.snips or self.palette.open or shortcuts.open)
+  ui.disabled = (self.settings or self.timemachine or self.importer or self.snips or self.lib or self.palette.open or shortcuts.open)
     and true or false
   ui.rect("bg", 0, 0, W, H)
   local x, y, w, h = 0, TOP, W, H - TOP - STATUS
@@ -1577,6 +1595,7 @@ function Workspace:draw()
   if self.timemachine then self:draw_time_machine(W, H) end
   if self.importer then self:draw_importer(W, H) end
   if self.snips then self:draw_snippets(W, H) end
+  if self.lib then LibraryWindow.draw(self, W, H) end
   self.palette:draw(W, H, self)
   shortcuts.draw(W, H)
 end
@@ -1666,6 +1685,10 @@ function Workspace:keypressed(key)
     self.timemachine = nil
   elseif self.importer then
     if key == "escape" then self.importer = nil end
+  elseif keys.is("library", key) and not p and not self.settings then
+    if self.lib then LibraryWindow.keypressed(self, "escape") else LibraryWindow.open(self) end
+  elseif self.lib then
+    LibraryWindow.keypressed(self, key)
   elseif self.snips then
     if key == "escape" then self.snips = nil end
   elseif key == "escape" and self.settings then

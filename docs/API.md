@@ -19,6 +19,13 @@ Plain Lua (LuaJIT / Lua 5.1) plus:
 | `x += 1` | `x = x + (1)` (also `-=` `*=` `/=` `%=` `^=` `..=`) |
 | `a != b` | `a ~= b` |
 
+## Names (made in the Library)
+
+Anywhere a sprite, sound or song number goes, you can use its **name** instead: `spr("hero", x, y)`,
+`sfx("jump")`, `music("theme")`, `fget("rock", 0)`, `mset(x, y, "grass")`. Name things in the **Library**
+(the books button, or Ctrl+L). Everything also has an automatic name: `sprite_12`, `sfx_3`, `music_0`.
+An unknown name stops the game with a friendly error. Names are kept in `names.json`.
+
 ## Drawing
 
 | Function | Notes |

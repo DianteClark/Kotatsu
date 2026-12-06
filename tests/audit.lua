@@ -132,6 +132,21 @@ return function(app)
   SCENES[#SCENES + 1] = { "project/save snippet", function()
     app.screen = ws_for(meadow); app.screen:open_snippets("function wobble(t)\n  return sin(t)\nend") end,
     function() require("ui.ui").focus = nil end }
+  local LW = require("app.library_window")
+  SCENES[#SCENES + 1] = { "library/sprites", function()
+    require("app.library").rename(meadow, "sprites", 1, "hero_walk_right_long_name")
+    app.screen = ws_for(meadow); LW.open(app.screen); app.screen.lib.sel = 1 end }
+  SCENES[#SCENES + 1] = { "library/making a pack", function()
+    app.screen = ws_for(meadow); LW.open(app.screen); app.screen.lib.pick = { sprites = { [1] = true }, sfx = {}, music = {} }
+    app.screen.lib.sel = 5 end }
+  SCENES[#SCENES + 1] = { "library/songs", function()
+    app.screen = ws_for(meadow); LW.open(app.screen, "music"); app.screen.lib.sel = 0 end }
+  SCENES[#SCENES + 1] = { "library/packs", function()
+    require("app.library").save_pack(meadow, { sprites = { 1, 5 } }, "Audit pack")
+    app.screen = ws_for(meadow); LW.open(app.screen, "packs") end }
+  SCENES[#SCENES + 1] = { "library/templates", function()
+    require("app.library").save_template(meadow, "Audit template")
+    app.screen = ws_for(meadow); LW.open(app.screen, "templates") end }
   SCENES[#SCENES + 1] = { "project/palette", function() app.screen = ws_for(meadow); app.screen.palette:show() end,
     function() app.screen.palette:close() end }
   SCENES[#SCENES + 1] = { "project/play", function() app.screen = ws_for(meadow); app.screen:play("full") end,

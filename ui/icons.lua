@@ -129,6 +129,44 @@ D.gear = function(x, y, s)
   g.circle("fill", cx, cy, s * 0.07)
 end
 
+D.sprite = function(x, y, s)       -- a little pixel heart
+  local px = s * 0.1
+  local rows = { "0110110", "1111111", "1111111", "0111110", "0011100", "0001000" }
+  for r, row in ipairs(rows) do
+    for c = 1, #row do
+      if row:sub(c, c) == "1" then g.rectangle("fill", x + s * 0.15 + (c - 1) * px, y + s * 0.2 + (r - 1) * px, px, px) end
+    end
+  end
+end
+D.wave = function(x, y, s)         -- a sound wave
+  lw(s)
+  local pts = {}
+  for i = 0, 16 do
+    local t = i / 16
+    pts[#pts + 1] = x + s * (0.14 + t * 0.72)
+    pts[#pts + 1] = y + s * 0.5 - math.sin(t * math.pi * 3) * s * 0.22 * (1 - math.abs(t - 0.5))
+  end
+  g.line(pts)
+end
+D.note = function(x, y, s)         -- a music note
+  lw(s)
+  g.ellipse("fill", x + s * 0.36, y + s * 0.7, s * 0.13, s * 0.1)
+  g.line(x + s * 0.48, y + s * 0.7, x + s * 0.48, y + s * 0.2, x + s * 0.74, y + s * 0.3)
+end
+D.package = function(x, y, s)      -- a box
+  lw(s)
+  g.polygon("line", x + s * 0.5, y + s * 0.18, x + s * 0.82, y + s * 0.32, x + s * 0.82, y + s * 0.7, x + s * 0.5, y + s * 0.84,
+            x + s * 0.18, y + s * 0.7, x + s * 0.18, y + s * 0.32)
+  g.line(x + s * 0.18, y + s * 0.32, x + s * 0.5, y + s * 0.46, x + s * 0.82, y + s * 0.32)
+  g.line(x + s * 0.5, y + s * 0.46, x + s * 0.5, y + s * 0.84)
+end
+D.library = function(x, y, s)      -- books on a shelf
+  lw(s)
+  g.rectangle("line", x + s * 0.18, y + s * 0.22, s * 0.14, s * 0.56)
+  g.rectangle("line", x + s * 0.36, y + s * 0.22, s * 0.14, s * 0.56)
+  g.polygon("line", x + s * 0.56, y + s * 0.26, x + s * 0.68, y + s * 0.22, x + s * 0.84, y + s * 0.74, x + s * 0.72, y + s * 0.78)
+end
+
 icons.NAMES = {}
 for k in pairs(D) do icons.NAMES[#icons.NAMES + 1] = k end
 table.sort(icons.NAMES)

@@ -7,6 +7,8 @@
 --                   "layers": [ { "name": "main", "tiles": [...] } ],      row by row, 0 = empty
 --                   "objects": [ { "x": 64, "y": 32, "type": "coin" } ],   pixel positions
 --                   "terrains": [ { "name": "grass", "base": 32 } ] }      16 auto-tiles from base
+--   names.json    { "sprites": { "hero": 1 }, "sfx": { "jump": 3 }, "music": { "theme": 0 } }
+--                 names for things, so code can say spr("hero") (made in the Library)
 
 local json = require("lib.json")
 local assets = {}
@@ -180,6 +182,54 @@ function assets.encode_map(m)
   list("terrains", m.terrains or {}, true)
   add("}")
   return table.concat(out, "\n") .. "\n"
+end
+
+-- names --------------------------------------------------------------------------------------------
+assets.NAME_KINDS = { "sprites", "sfx", "music" }
+-- every thing without a name of its own still has one: sprite_12, sfx_3, music_0
+assets.AUTO = { sprites = "sprite_", sfx = "sfx_", music = "music_" }
+
+function assets.load_names(dir)
+  local raw = assets.read(dir .. "/names.json")
+  local ok, t = pcall(function() return raw and json.decode(raw) end)
+  t = ok and type(t) == "table" and t or {}
+  local out = {}
+  for _, kind in ipairs(assets.NAME_KINDS) do
+    out[kind] = {}
+    for name, n in pairs(type(t[kind]) == "table" and t[kind] or {}) do
+      if type(n) == "number" then out[kind][name] = n end
+    end
+  end
+  return out
+end
+
+function assets.save_names(dir, names)
+  local empty = true
+  for _, kind in ipairs(assets.NAME_KINDS) do
+    if next(names[kind] or {}) then empty = false end
+  end
+  if empty then
+    if love.filesystem.getInfo(dir .. "/names.json") then love.filesystem.remove(dir .. "/names.json") end
+    return
+  end
+  love.filesystem.write(dir .. "/names.json", json.encode(names))
+end
+
+-- a name (or a number) to a number: "hero" -> 1, "sprite_12" -> 12, 12 -> 12; nil if there's no such name
+function assets.resolve(names, kind, v)
+  if type(v) ~= "string" then return v end
+  local n = names and names[kind] and names[kind][v]
+  if n then return n end
+  local auto = v:match("^" .. assets.AUTO[kind] .. "(%d+)$")
+  return auto and tonumber(auto) or nil
+end
+
+-- the name to show for a number: its own name, or the automatic one
+function assets.name_of(names, kind, n)
+  for name, m in pairs(names and names[kind] or {}) do
+    if m == n then return name, true end
+  end
+  return assets.AUTO[kind] .. n, false
 end
 
 function assets.save_map(dir, m, scene)

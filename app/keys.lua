@@ -14,6 +14,7 @@ keys.ACTIONS = {
   { id = "guide", label = "Open / close the guide", default = { "f1" } },
   { id = "palette", label = "Command palette", default = { "ctrl+shift+p" } },
   { id = "scripts", label = "Show / hide the script list", default = { "ctrl+b" } },
+  { id = "library", label = "Library (sprites, sounds, songs, packs)", default = { "ctrl+l" } },
   { id = "screenshot", label = "Screenshot (while playing)", default = { "f6" } },
   { id = "pause", label = "Pause / resume (while playing)", default = { "f7" } },
   { id = "step", label = "Step one frame (while playing)", default = { "f8" } },
