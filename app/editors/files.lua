@@ -171,7 +171,11 @@ function Files:draw(x, y, w, h, open_path)
       if ui.button("Delete", x + 16 + (w - 24) / 2, by, (w - 24) / 2, 30, { font = fs }) then self.confirm = self.sel end
     end
   else
-    ui.text("Split your game into scripts and\nrun them with include(\"name\")", x + 10, by - 40, "faint", fs)
+    ui.text("Split your game into scripts and\nrun them with include(\"name\")", x + 10, by - 78, "faint", fs)
+    if self.hooks.snippets and ui.icon_button("book", x + 8, by - 34, w - 16, 30, { label = "Snippets", style = "normal",
+        tip = "Your own bits of code for every project, and Kotatsu's recipes" }) then
+      self.hooks.snippets()
+    end
     if self.hooks.import and ui.icon_button("copy", x + 8, by + 4, w - 16, 30, { label = "Bring in a script…", style = "normal",
         tip = "Copy scripts from one of your other projects into this one" }) then
       self.hooks.import()

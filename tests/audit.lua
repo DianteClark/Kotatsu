@@ -98,6 +98,12 @@ return function(app)
     im.pick = im.list[1]
     if im.pick then im.ticks[im.pick.paths[1]] = true end
   end }
+  SCENES[#SCENES + 1] = { "project/snippets", function()
+    require("app.snippets").save("audit_snippet", "-- a test\nx = 1")
+    app.screen = ws_for(meadow); app.screen:open_snippets(); app.screen.snips.sel = "audit_snippet" end }
+  SCENES[#SCENES + 1] = { "project/save snippet", function()
+    app.screen = ws_for(meadow); app.screen:open_snippets("function wobble(t)\n  return sin(t)\nend") end,
+    function() require("ui.ui").focus = nil end }
   SCENES[#SCENES + 1] = { "project/palette", function() app.screen = ws_for(meadow); app.screen.palette:show() end,
     function() app.screen.palette:close() end }
   SCENES[#SCENES + 1] = { "project/play", function() app.screen = ws_for(meadow); app.screen:play("full") end,

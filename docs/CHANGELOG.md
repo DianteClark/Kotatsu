@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0 (in progress): worlds, learning, library, game kit
+
+### My snippets
+- **Your own bits of code, in every project.** Select code, right-click, **Save selection as a snippet**.
+  Then type its name in any project and press **Tab**, or pick it from **Snippets** (bottom of the script
+  list), where Kotatsu's recipes are too. Snippets are plain `.lua` files in Kotatsu's folder, so you can
+  send one to a friend (**Open snippets folder**).
+
 ## 0.12.2: clean and tidy
 
 - **Windows: the Kotatsu icon stays on your pinned taskbar button.** In-app updates now refresh

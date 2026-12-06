@@ -24,6 +24,7 @@ local DOCS = require("app.api_docs")
 local history = require("app.history")
 local web_export = require("app.web_export")
 local GuidePanel = require("app.guide_panel")
+local snippets = require("app.snippets")
 local keys = require("app.keys")
 local shortcuts = require("app.shortcuts_dialog")
 local scripts = require("app.scripts")
@@ -72,6 +73,7 @@ function Workspace.new(app, project)
     is_dirty = function(path) return self.editors[path] and self.editors[path].dirty end,
     say = function(msg) self:say(msg) end,
     import = function() self:open_importer() end,
+    snippets = function() self:open_snippets() end,
   })
   self:open_script("main.lua")
   self.sprites = SpriteEditor.new(project)
@@ -93,6 +95,7 @@ function Workspace:open_script(path, line)
     local ed = CodeEditor.new(self.project.dir .. "/" .. path)
     ed.name = path
     ed.on_goto = function(word) self:goto_definition(word) end
+    ed.on_save_snippet = function(code) self:open_snippets(code) end
     self.editors[path] = ed
   end
   -- remember it as an open tab
@@ -275,6 +278,15 @@ function Workspace:commands()
       c.explain = { line = c.cy, text = code_tools.explain(c.lines[c.cy]), x = 400, y = 200 }
     end)
     add("Go to definition", "F12 / Ctrl+click", function(ws) ws:press("code", "f12") end)
+    add("Snippets (yours and Kotatsu's recipes)", "", function(ws) ws:open_snippets() end)
+    add("Save selection as a snippet", "", function(ws)
+      ws:set_tab("code")
+      if not ws.code:has_selection() then ws:say("Select some code first"); return end
+      ws:open_snippets(ws.code:selected_text())
+    end)
+    for _, sn in ipairs(snippets.list()) do
+      add("Snippet: " .. sn.name, "insert", function(ws) ws:put_code(sn.code, sn.name) end)
+    end
     for _, r in ipairs(recipes) do
       add("Recipe: " .. r.name, "insert", function(ws)
         ws:set_tab("code")
@@ -1087,6 +1099,168 @@ function Workspace:settings_safety(x, y, w)
   if self.exported then para(self.exported, x, y + 44, w, "good") end
 end
 
+-- snippets: your own code for every project, and Kotatsu's recipes ------------------------------------
+function Workspace:put_code(code, name)
+  self:set_tab("code")
+  if self.code.readonly then self:say("This script is read-only (code-free mode)"); return end
+  self.code:insert_block(code)
+  self:say("Added " .. name .. " (Ctrl+Z takes it out)")
+end
+
+-- new_code: open in "save a new snippet" mode with this code
+function Workspace:open_snippets(new_code)
+  self.snips = { search = { text = "" }, sel = nil, new = new_code and { code = new_code, name = { text = "" } } or nil }
+  if self.snips.new then ui.focus = self.snips.new.name end
+end
+
+function Workspace:draw_snippets(W, H)
+  local sn = self.snips
+  local cw, ch = math.min(820, W - 40), math.min(520, H - 30)
+  local x, y = math.floor((W - cw) / 2), math.floor((H - ch) / 2)
+  ui.rect(theme.hex("000000", 0.45), 0, 0, W, H)
+  ui.rect("panel", x, y, cw, ch, 14)
+  ui.border("line", x, y, cw, ch, 14)
+  local f, f12 = theme.font("sans", 14), theme.font("sans", 12)
+  local mono = theme.font("mono", 12)
+  ui.text(sn.new and "Save as a snippet" or "Snippets", x + 24, y + 20, "text", theme.font("bold", 20))
+  if ui.icon_button("close", x + cw - 50, y + 16, 32, 32, { tip = "Close (Esc)" }) then self.snips = nil; return end
+
+  -- saving a new one: a name, a look at the code, Save
+  if sn.new then
+    local n = sn.new
+    ui.text("Name it (you'll type this name and press Tab to use it)", x + 24, y + 64, "dim", f12)
+    ui.textbox(n.name, x + 24, y + 84, cw - 48, 34, "e.g. screen_shake")
+    local code_y = y + 132
+    local code_h = ch - 132 - 74
+    ui.rect("bg", x + 24, code_y, cw - 48, code_h, 8)
+    ui.scissor(x + 28, code_y + 4, cw - 56, code_h - 8)
+    local i = 0
+    for line in (n.code .. "\n"):gmatch("(.-)\n") do
+      ui.text(line, x + 36, code_y + 8 + i * 16, "text", mono)
+      i = i + 1
+    end
+    ui.scissor()
+    if n.why then ui.text(n.why, x + 24, y + ch - 56, "bad", f12, "left", cw - 220) end
+    if ui.button("Save snippet", x + cw - 184, y + ch - 60, 160, 36, { style = "accent" }) or n.name.committed then
+      n.name.committed = false
+      local name, why = snippets.save(n.name.text, n.code)
+      if name then
+        self.snips = { search = { text = "" }, sel = name }
+        self:say("Saved " .. name .. ": type it in any project and press Tab")
+      else
+        n.why = why
+      end
+    end
+    return
+  end
+
+  -- the list: yours first, then Kotatsu's recipes
+  local lw = math.floor((cw - 72) * 0.38)
+  local lx, ly = x + 24, y + 64
+  ui.textbox(sn.search, lx, ly, lw, 30, "find a snippet…")
+  ly = ly + 40
+  local q = sn.search.text:lower()
+  local rows = {}
+  local mine = snippets.list()
+  rows[#rows + 1] = { head = "MY SNIPPETS" }
+  local n_mine = 0
+  for _, s in ipairs(mine) do
+    if q == "" or s.name:lower():find(q, 1, true) or s.code:lower():find(q, 1, true) then
+      rows[#rows + 1] = { name = s.name, code = s.code, mine = true }
+      n_mine = n_mine + 1
+    end
+  end
+  if n_mine == 0 then rows[#rows + 1] = { note = #mine == 0 and "None yet: select code, right-click, Save" or "None match" } end
+  rows[#rows + 1] = { head = "KOTATSU RECIPES" }
+  for _, r in ipairs(recipes) do
+    if q == "" or r.name:lower():find(q, 1, true) or r.about:lower():find(q, 1, true) then
+      rows[#rows + 1] = { name = r.name, code = r.code, about = r.about }
+    end
+  end
+  local list_h = y + ch - 70 - ly
+  sn.scroll = sn.scroll or 0
+  if ui.inside(lx, ly, lw, list_h) and ui.wheel ~= 0 then sn.scroll = sn.scroll - ui.wheel * 30 end
+  sn.scroll = math.max(0, math.min(sn.scroll, #rows * 28 - list_h))
+  ui.scissor(lx, ly, lw, list_h)
+  ui.clip(lx, ly, lw, list_h)
+  local chosen
+  for i, r in ipairs(rows) do
+    local ry = ly + (i - 1) * 28 - sn.scroll
+    if r.head then
+      ui.text(r.head, lx + 4, ry + 8, "accent", theme.font("bold", 11))
+    elseif r.note then
+      ui.text(theme.fit(r.note, f12, lw - 8), lx + 8, ry + 6, "faint", f12)
+    else
+      local on = sn.sel == r.name
+      if on then chosen = r end
+      if on or ui.inside(lx, ry, lw, 26) then ui.rect(on and "panel2" or "hover", lx, ry, lw, 26, 6) end
+      if on then ui.rect("accent", lx, ry + 4, 3, 18, 2) end
+      ui.text(theme.fit(r.name, f, lw - 20), lx + 10, ry + 4, on and "text" or "dim", f)
+      if ui.clicked(lx, ry, lw, 26) then sn.sel = r.name end
+    end
+  end
+  ui.scissor()
+  ui.clip()
+  if ui.icon_button("folder", lx, y + ch - 58, lw, 34, { label = "Open snippets folder", style = "normal",
+      tip = "Your snippets are plain .lua files here: send one to a friend, or drop theirs in" }) then
+    love.filesystem.createDirectory(snippets.DIR)
+    projects.open_in_os(love.filesystem.getSaveDirectory() .. "/" .. snippets.DIR)
+  end
+
+  -- the chosen one
+  local rx = lx + lw + 24
+  local rw = x + cw - 24 - rx
+  if not chosen then
+    ui.text("Pick a snippet to see it. Type a snippet's name in your code and press Tab to put it in.",
+            rx, y + 70, "faint", f, "left", rw)
+    return
+  end
+  ui.text(chosen.name, rx, y + 66, "text", theme.font("bold", 16))
+  local cy = y + 96
+  if chosen.about then
+    ui.text(chosen.about, rx, cy, "dim", f12, "left", rw)
+    local _, lines = f12:getWrap(chosen.about, rw)
+    cy = cy + #lines * f12:getHeight() + 8
+  end
+  local code_h = y + ch - 70 - cy
+  ui.rect("bg", rx, cy, rw, code_h, 8)
+  ui.scissor(rx + 4, cy + 4, rw - 8, code_h - 8)
+  local i = 0
+  for line in (chosen.code .. "\n"):gmatch("(.-)\n") do
+    ui.text(line, rx + 12, cy + 8 + i * 16, "text", mono)
+    i = i + 1
+  end
+  ui.scissor()
+  local by = y + ch - 58
+  if ui.button("Put in my code", rx, by, 150, 34, { style = "accent", tip = "Adds it to the script you have open" }) then
+    self.snips = nil
+    self:put_code(chosen.code, chosen.name)
+    return
+  end
+  if chosen.mine then
+    sn.rename = sn.rename or { text = "" }
+    if sn.renaming then
+      ui.textbox(sn.rename, rx + 160, by + 2, rw - 160 - 80, 30, "new name")
+      if ui.button("OK", rx + rw - 70, by, 70, 34) or sn.rename.committed then
+        sn.rename.committed = false
+        local new, why = snippets.rename(chosen.name, sn.rename.text)
+        if new then sn.sel, sn.renaming = new, nil else self:say(why) end
+      end
+    else
+      if ui.icon_button("trash", rx + rw - 40, by, 40, 34, { style = "normal", tip = "Delete this snippet" }) then
+        snippets.delete(chosen.name)
+        sn.sel = nil
+        self:say("Deleted " .. chosen.name)
+      end
+      if ui.button("Rename", rx + rw - 140, by, 92, 34) then
+        sn.renaming = true
+        sn.rename.text = chosen.name
+        ui.focus = sn.rename
+      end
+    end
+  end
+end
+
 -- bringing scripts in from another project ---------------------------------------------------------
 function Workspace:open_importer()
   self:save_all(true)
@@ -1309,7 +1483,8 @@ end
 
 function Workspace:draw()
   local W, H = ui.width(), ui.height()
-  ui.disabled = (self.settings or self.timemachine or self.importer or self.palette.open or shortcuts.open) and true or false
+  ui.disabled = (self.settings or self.timemachine or self.importer or self.snips or self.palette.open or shortcuts.open)
+    and true or false
   ui.rect("bg", 0, 0, W, H)
   local x, y, w, h = 0, TOP, W, H - TOP - STATUS
   if self.player and self.play_mode ~= "beside" then
@@ -1352,6 +1527,7 @@ function Workspace:draw()
   if self.settings then self:draw_settings(W, H) end
   if self.timemachine then self:draw_time_machine(W, H) end
   if self.importer then self:draw_importer(W, H) end
+  if self.snips then self:draw_snippets(W, H) end
   self.palette:draw(W, H, self)
   shortcuts.draw(W, H)
 end
@@ -1429,6 +1605,8 @@ function Workspace:keypressed(key)
     self.timemachine = nil
   elseif self.importer then
     if key == "escape" then self.importer = nil end
+  elseif self.snips then
+    if key == "escape" then self.snips = nil end
   elseif key == "escape" and self.settings then
     self.settings = false
   elseif keys.is("guide", key) then

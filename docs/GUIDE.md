@@ -277,6 +277,8 @@ see what it does. **Ctrl+F** finds. **Ctrl+/** comments lines in or out. **Ctrl+
 **Can't remember a shortcut? Press Ctrl+Shift+P.** It's the *command palette*: type a few letters
 ("exp lov", "flip", "grid") and press Enter. Two tricks: `:30` jumps to line 30, and `@` lists every
 function in your code, so `@draw` takes you straight to `_draw`. It works on every tab.
+- **Snippets** (bottom of the script list): your own bits of code, for every project. Select some code,
+  right-click, **Save selection as a snippet**; later, type its name and press **Tab**.
 - **Bring in a script…** (bottom of the script list) copies scripts from your other projects into this one.
   Handy for helpers you've already written. Only the code comes across, not the sprites or sounds.
 

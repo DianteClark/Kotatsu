@@ -59,4 +59,30 @@ a, b = ed:bracket_pair()
 check("missing partner", a and b == nil)
 ed.cy, ed.cx = 3, 0
 check("no bracket by the cursor", ed:bracket_pair() == nil)
+
+-- My snippets: saved for every project; typing a name and Tab puts it in (indented like the line)
+local snippets = require("app.snippets")
+check("clean names", snippets.clean_name("screen shake!") == "screen_shake" and snippets.clean_name("  ") == nil)
+for _, sn in ipairs(snippets.list()) do if sn.name:match("^test_") then snippets.delete(sn.name) end end
+check("save", snippets.save("test_shake", "-- shake the screen\nshake = 4\nfor i = 1, 3 do\n  x = i\nend") == "test_shake")
+check("no doubles", snippets.save("test_shake", "x = 1") == nil)
+check("no empty code", snippets.save("test_empty", "  \n") == nil)
+local found
+for _, sn in ipairs(snippets.list()) do if sn.name == "test_shake" then found = sn end end
+check("listed with its first comment", found and found.about == "shake the screen")
+ed.lines = { "function _update()", "  test_shake", "end" }
+ed.ay, ed.ax, ed.cy, ed.cx = nil, nil, 2, #"  test_shake"
+ed.readonly = false
+press("tab")
+check("tab puts the snippet in", ed.lines[2] == "  -- shake the screen" and ed.lines[3] == "  shake = 4" and ed.lines[5] == "    x = i"
+  and ed.lines[6] == "  end" and ed.lines[7] == "end")
+ed.lines = { "  test_sh" }
+ed.cy, ed.cx = 1, #"  test_sh"
+ed:update_complete()
+local offered
+for _, it in ipairs(ed.complete and ed.complete.list or {}) do if it.word == "test_shake" and it.kind == "snippet" then offered = true end end
+check("autocomplete offers it", offered)
+check("rename", snippets.rename("test_shake", "test wobble") == "test_wobble" and snippets.get("test_shake") == nil)
+snippets.delete("test_wobble")
+check("deleted", snippets.get("test_wobble") == nil)
 return passed, failed

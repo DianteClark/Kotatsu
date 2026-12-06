@@ -279,6 +279,37 @@ end
 local KEYWORDS = { "function", "local", "return", "then", "else", "elseif", "while", "repeat", "until", "true",
                    "false", "and", "not", "break" }
 
+-- your snippets (app/snippets.lua), read again every couple of seconds so new ones show up
+local snippet_cache, snippet_t = {}, -10
+local function snippet_names()
+  local now = love.timer.getTime()
+  if now - snippet_t > 2 then
+    snippet_t = now
+    snippet_cache = {}
+    for _, sn in ipairs(require("app.snippets").list()) do snippet_cache[sn.name] = true end
+  end
+  return snippet_cache
+end
+
+-- swap the word before the cursor for a snippet (indented like the line it goes in)
+function Code:expand_snippet(name)
+  local snippets = require("app.snippets")
+  local code = snippets.get(name)
+  if not code or self.readonly then return false end
+  local prefix = self:word_before_cursor() or ""
+  self:push_undo("snippet")
+  local line = self.lines[self.cy]
+  local indent = line:match("^%s*")
+  local before = line:sub(1, self.cx - #prefix)
+  self.lines[self.cy] = before .. line:sub(self.cx + 1)
+  self.cx = #before
+  self.ax, self.ay = nil, nil
+  self.complete = nil
+  self:insert(snippets.indented(code, indent))
+  self:changed()
+  return true
+end
+
 function Code:word_before_cursor()
   return self.lines[self.cy]:sub(1, self.cx):match("[%a_][%w_]*$")
 end
@@ -297,6 +328,12 @@ function Code:update_complete()
   for w in pairs(DOCS) do consider(w, "kotatsu") end
   for _, w in ipairs(KEYWORDS) do consider(w, "lua") end
   for w in pairs(self.words or {}) do consider(w, "yours") end
+  for w in pairs(snippet_names()) do
+    if w:sub(1, #prefix) == prefix and not seen[w .. "+"] then
+      seen[w .. "+"] = true
+      list[#list + 1] = { word = w, kind = "snippet" }
+    end
+  end
   if #list == 0 then return end
   table.sort(list, function(a, b)
     if (a.kind == "kotatsu") ~= (b.kind == "kotatsu") then return a.kind == "kotatsu" end
@@ -310,6 +347,7 @@ function Code:accept_complete()
   local c = self.complete
   if not c then return end
   local word = c.list[c.sel].word
+  if c.list[c.sel].kind == "snippet" then self:expand_snippet(word); return end
   self:push_undo("complete")
   local line = self.lines[self.cy]
   self.lines[self.cy] = line:sub(1, self.cx - #c.prefix) .. word .. line:sub(self.cx + 1)
@@ -697,6 +735,9 @@ function Code:keypressed(key)
       end
       self.cx = math.min(self.cx, #self.lines[self.cy])
     else
+      -- a snippet's name before the cursor? Tab puts the snippet in
+      local word = self:word_before_cursor()
+      if word and snippet_names()[word] and self:expand_snippet(word) then return end
       self:insert(INDENT)
     end
     self:changed()
@@ -1058,7 +1099,8 @@ function Code:draw(x, y, w, h, err_line)
     local f = theme.font("sans", 14)
     local bw = math.min(460, w - 40)
     local _, wrapped = f:getWrap(e.text, bw - 28)
-    local bh = 40 + #wrapped * f:getHeight() + 16
+    local can_save = self:has_selection() and self.on_save_snippet
+    local bh = 40 + #wrapped * f:getHeight() + 16 + (can_save and 40 or 0)
     local bx = math.min(e.x, x + w - bw - 10)
     local by = math.min(e.y + 10, y + h - bh - 10)
     ui.rect(theme.hex("000000", 0.25), bx + 3, by + 4, bw, bh, 10)
@@ -1066,7 +1108,13 @@ function Code:draw(x, y, w, h, err_line)
     ui.border("accent", bx, by, bw, bh, 10)
     ui.text(("What line %d does"):format(e.line), bx + 14, by + 10, "accent2", theme.font("bold", 14))
     ui.text(e.text, bx + 14, by + 36, "text", f, "left", bw - 28)
-    if ui.pressed and not ui.inside(bx, by, bw, bh) then self.explain = nil end
+    -- with code selected: keep it as a snippet for every project
+    if can_save and ui.icon_button("plus", bx + 14, by + bh - 42, bw - 28, 30, { label = "Save selection as a snippet",
+        style = "accent", tip = "Keep this code in My snippets, to use in any project" }) then
+      self.on_save_snippet(self:selected_text())
+      self.explain = nil
+    end
+    if ui.pressed and not ui.consumed and not ui.inside(bx, by, bw, bh) then self.explain = nil end
   end
   ui.scissor()
 end
