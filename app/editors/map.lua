@@ -42,6 +42,7 @@ function Map.new(project)
   self.layer = 1
   self.hidden = {}
   self.object_kind = { text = "player" }
+  self.coll_kind = 1           -- 1 solid, 2 platform, 3 ladder, 4 hazard
   self.terrain = self.map.terrains[1] and 1 or nil
   return self
 end
@@ -70,7 +71,17 @@ function Map:quad(n)
   return q
 end
 
-function Map:tiles() return self.map.layers[self.layer].tiles end
+-- self.layer is a layer number, or "coll" while painting collision
+function Map:coll_mode() return self.layer == "coll" end
+function Map:tiles()
+  if self.layer == "coll" then return self.map.collision end
+  return self.map.layers[self.layer].tiles
+end
+-- what painting puts down: a tile from the stamp, or the collision kind
+function Map:paint_value(dx, dy)
+  if self.layer == "coll" then return self.coll_kind end
+  return (self.stamp.y + (dy or 0)) * self.cols + self.stamp.x + (dx or 0)
+end
 function Map:get(tx, ty)
   if tx < 0 or ty < 0 or tx >= self.map.width or ty >= self.map.height then return nil end
   return self:tiles()[ty * self.map.width + tx + 1]
@@ -78,6 +89,7 @@ end
 function Map:set(tx, ty, v)
   if tx < 0 or ty < 0 or tx >= self.map.width or ty >= self.map.height then return end
   self:tiles()[ty * self.map.width + tx + 1] = v
+  self.map.collision_painted = nil
   self.dirty = true
 end
 
@@ -116,7 +128,7 @@ function Map:full_state()
   local layers = {}
   for i, l in ipairs(self.map.layers) do layers[i] = { name = l.name, tiles = copy(l.tiles) } end
   return { full = true, width = self.map.width, height = self.map.height, layers = layers,
-           objects = copy_objects(self.map.objects) }
+           objects = copy_objects(self.map.objects), collision = copy(self.map.collision) }
 end
 
 function Map:restore(from, to)
@@ -126,7 +138,10 @@ function Map:restore(from, to)
   to[#to + 1] = s.full and self:full_state() or self:state()
   if s.full then
     self.map.width, self.map.height, self.map.layers = s.width, s.height, s.layers
-    self.layer = math.min(self.layer, #s.layers)
+    self.map.collision = s.collision or self.map.collision
+    if self.layer ~= "coll" then self.layer = math.min(self.layer, #s.layers) end
+  elseif s.layer == "coll" then
+    self.map.collision = s.tiles
   elseif self.map.layers[s.layer] then
     self.map.layers[s.layer].tiles = s.tiles
   end
@@ -152,6 +167,13 @@ function Map:resize(nw, nh)
     end
     l.tiles = t
   end
+  local c = {}
+  for ty = 0, nh - 1 do
+    for tx = 0, nw - 1 do
+      c[ty * nw + tx + 1] = (tx < ow and ty < self.map.height) and (self.map.collision[ty * ow + tx + 1] or 0) or 0
+    end
+  end
+  self.map.collision = c
   local keep = {}
   for _, o in ipairs(self.map.objects) do
     if o.x < nw * self.size and o.y < nh * self.size then keep[#keep + 1] = o end
@@ -294,6 +316,7 @@ end
 
 -- paint the stamp with its top-left at tx, ty
 function Map:paint(tx, ty)
+  if self:coll_mode() then self:set(tx, ty, self.coll_kind); return end
   for dy = 0, self.stamp.h - 1 do
     for dx = 0, self.stamp.w - 1 do
       self:set(tx + dx, ty + dy, (self.stamp.y + dy) * self.cols + self.stamp.x + dx)
@@ -414,6 +437,55 @@ function Map:draw_overlays(L, x, y, vw, h)
   end
 end
 
+-- how each collision kind looks on the map
+Map.COLL = {
+  { name = "Solid", tip = "Walls and floors: nothing goes through", colour = "bad" },
+  { name = "Platform", tip = "One-way: stand on top, jump up through from below", colour = "accent" },
+  { name = "Ladder", tip = "Climbable (touching(p, \"ladder\") is true here)", colour = "good" },
+  { name = "Hazard", tip = "Spikes, lava, water... (touching(p, \"hazard\") is true here)", colour = "fn" },
+}
+function Map:draw_coll_cell(k, x, y, ts, alpha)
+  local info = Map.COLL[k]
+  if not info then return end
+  local col = info.colour
+  if k == 1 then
+    ui.rect(theme.a(col, 0.35 * alpha), x, y, ts, ts)
+    ui.border(theme.a(col, 0.8 * alpha), x, y, ts, ts)
+  elseif k == 2 then
+    ui.rect(theme.a(col, 0.18 * alpha), x, y, ts, ts)
+    ui.rect(theme.a(col, 0.95 * alpha), x, y, ts, math.max(2, ts / 6))
+  elseif k == 3 then
+    theme.set(theme.a(col, 0.85 * alpha))
+    love.graphics.rectangle("fill", x + ts * 0.2, y, math.max(1, ts / 10), ts)
+    love.graphics.rectangle("fill", x + ts * 0.7, y, math.max(1, ts / 10), ts)
+    for r = 1, 3 do love.graphics.rectangle("fill", x + ts * 0.2, y + ts * r / 4, ts * 0.55, math.max(1, ts / 12)) end
+  else
+    ui.rect(theme.a(col, 0.35 * alpha), x, y, ts, ts)
+    theme.set(theme.a(col, 0.9 * alpha))
+    love.graphics.setLineWidth(math.max(1, ts / 10))
+    love.graphics.line(x + ts * 0.2, y + ts * 0.8, x + ts * 0.5, y + ts * 0.25, x + ts * 0.8, y + ts * 0.8)
+  end
+end
+
+-- walls from sprite flag 0 (how games found walls before collision painting), painted as Solid
+function Map:collision_from_flags()
+  local flags = require("runtime.assets").load_sprite_info(self.project.dir)
+  self:push_undo()
+  local n = 0
+  for i = 1, self.map.width * self.map.height do
+    for _, l in ipairs(self.map.layers) do
+      local t = l.tiles[i]
+      if t and t > 0 and flags[t] and flags[t] % 2 == 1 then
+        if self.map.collision[i] ~= 1 then n = n + 1 end
+        self.map.collision[i] = 1
+      end
+    end
+  end
+  self.map.collision_painted = nil
+  self.dirty = true
+  return n
+end
+
 function Map:draw(x, y, w, h)
   ui.rect("deep", x, y, w, h)
   -- the side panel (the shared tidy one): fold it away, drag its edge, sections fold open and closed
@@ -492,6 +564,16 @@ function Map:draw(x, y, w, h)
       ui.text(o.type, px + 2, py - 14, "fn", ofont)
     end
   end
+  -- collision (while painting it)
+  if self:coll_mode() then
+    local c = self.map.collision
+    for ty = ty0, ty1 do
+      for tx = tx0, tx1 do
+        local k = c[ty * self.map.width + tx + 1]
+        if k and k > 0 then self:draw_coll_cell(k, ox + tx * ts, oy + ty * ts, ts, 1) end
+      end
+    end
+  end
   if self.grid then
     theme.set(theme.a("text", 0.05))
     for tx = tx0, tx1 + 1 do love.graphics.rectangle("fill", ox + tx * ts, y, 1, h) end
@@ -517,7 +599,7 @@ function Map:draw(x, y, w, h)
     if ui.clicked(x, y, vw, h) then
       self:push_undo()
       self.stroke = { x0 = mtx, y0 = mty }
-      if self.tool == "fill" then self:flood(mtx, mty, self.stamp.y * self.cols + self.stamp.x) end
+      if self.tool == "fill" then self:flood(mtx, mty, self:paint_value()) end
       if self.tool == "object" and self:get(mtx, mty) then
         local kind = self.object_kind.text ~= "" and self.object_kind.text or "thing"
         table.insert(self.map.objects, { x = mtx * self.size, y = mty * self.size, type = kind })
@@ -532,6 +614,9 @@ function Map:draw(x, y, w, h)
       elseif self.tool == "terrain" then
         if not self.rerase then self:push_undo(); self.rerase = true end
         self:paint_terrain(mtx, mty, true)
+      elseif self:coll_mode() then
+        local n = self:get(mtx, mty)
+        if n and n > 0 then self.coll_kind = n end
       else
         local n = self:get(mtx, mty)
         if n then self.stamp = { x = n % self.cols, y = math.floor(n / self.cols), w = 1, h = 1 } end
@@ -551,9 +636,13 @@ function Map:draw(x, y, w, h)
         local y0, y1 = math.min(self.stroke.y0, mty), math.max(self.stroke.y0, mty)
         for ty = y0, y1 do
           for tx = x0, x1 do
-            local sx = self.stamp.x + (tx - x0) % self.stamp.w
-            local sy = self.stamp.y + (ty - y0) % self.stamp.h
-            self:set(tx, ty, sy * self.cols + sx)
+            if self:coll_mode() then
+              self:set(tx, ty, self.coll_kind)
+            else
+              local sx = self.stamp.x + (tx - x0) % self.stamp.w
+              local sy = self.stamp.y + (ty - y0) % self.stamp.h
+              self:set(tx, ty, sy * self.cols + sx)
+            end
           end
         end
       end
@@ -563,11 +652,13 @@ function Map:draw(x, y, w, h)
   -- cursor preview
   if over_view then
     local pw, ph = self.stamp.w, self.stamp.h
-    if self.tool ~= "brush" and self.tool ~= "rect" then pw, ph = 1, 1 end
+    if (self.tool ~= "brush" and self.tool ~= "rect") or self:coll_mode() then pw, ph = 1, 1 end
     if self.stroke and self.tool == "rect" then
       local x0, y0 = math.min(self.stroke.x0, mtx), math.min(self.stroke.y0, mty)
       ui.rect(theme.a("accent", 0.25), ox + x0 * ts, oy + y0 * ts,
               (math.abs(mtx - self.stroke.x0) + 1) * ts, (math.abs(mty - self.stroke.y0) + 1) * ts)
+    elseif self.tool == "brush" and self:coll_mode() then
+      self:draw_coll_cell(self.coll_kind, ox + mtx * ts, oy + mty * ts, ts, 0.8)
     elseif self.tool == "brush" then
       love.graphics.setColor(1, 1, 1, 0.55)
       for dy = 0, ph - 1 do
@@ -601,6 +692,8 @@ function Map:draw_panel(bx, y, pw, mtx, mty)
       if ui.button(t.label .. " " .. t.key:upper(), bx + col * (bw + 6), y + row * 34, bw, 30,
           { style = self.tool == t.id and "accent" or "normal", font = font, tip = t.tip }) then
         self.tool = t.id
+        -- (terrain and objects are about tiles, so they leave collision painting)
+        if (t.id == "terrain" or t.id == "object") and self:coll_mode() then self.layer = 1 end
       end
     end
     y = y + 2 * 34 + 4
@@ -646,6 +739,35 @@ function Map:draw_panel(bx, y, pw, mtx, mty)
           self.dirty = true
         end
       end
+      fl:skip(6)
+      local cbx, cby = fl:place(96)
+      if ui.button("Collision", cbx, cby, 96, 28, { style = self:coll_mode() and "accent" or "normal", font = font,
+          tip = "Paint where things are solid, one-way platforms, ladders and hazards (separate from the art)" }) then
+        if self:coll_mode() then self.layer = 1 else self.layer = "coll" end
+      end
+    end
+    if self:coll_mode() then
+      -- the kind of collision to paint
+      fl:newline()
+      for k, info in ipairs(Map.COLL) do
+        local kw = font:getWidth(info.name) + 34
+        local kx, ky = fl:place(kw)
+        if ui.button("", kx, ky, kw, 28, { style = self.coll_kind == k and "accent" or "normal", tip = info.tip }) then
+          self.coll_kind = k
+        end
+        self:draw_coll_cell(k, kx + 6, ky + 6, 16, 1)
+        ui.audit_skip = true          -- (the button's own label, next to its little picture)
+        ui.text(info.name, kx + 28, ky + 6, self.coll_kind == k and "on_accent" or "text", font)
+        ui.audit_skip = false
+      end
+      fl:newline()
+      local fbx, fby = fl:place(math.min(pw, 220))
+      if ui.button("Walls from flag 0", fbx, fby, math.min(pw, 220), 28, { font = f12,
+          tip = "Paints Solid wherever a tile has sprite flag 0 on (how walls worked before collision painting)" }) then
+        local n = self:collision_from_flags()
+        self.coll_note = n .. " cells made solid"
+      end
+      if self.coll_note then fl:text(self.coll_note, f12, "good") end
     end
     y = fl:bottom() + 12
   end

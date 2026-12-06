@@ -533,7 +533,9 @@ function Workspace:live_sync(dt)
   local m = self.map
   if m.version ~= self.map_version or (self.tab == "map" and ui.down) then
     self.map_version = m.version
-    local copy = { width = m.map.width, height = m.map.height, layers = {}, objects = m.map.objects, terrains = m.map.terrains }
+    local copy = { width = m.map.width, height = m.map.height, layers = {}, objects = m.map.objects, terrains = m.map.terrains,
+                   collision = {} }
+    for k, v in ipairs(m.map.collision or {}) do copy.collision[k] = v end
     for i, l in ipairs(m.map.layers) do
       local t = {}
       for k = 1, #l.tiles do t[k] = l.tiles[k] end

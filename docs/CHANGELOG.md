@@ -2,6 +2,14 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### Collision you paint
+- **Collision in the Map tab:** paint **Solid**, one-way **Platform**, **Ladder** and **Hazard** cells on
+  their own layer, separately from the art (like GB Studio). **Walls from flag 0** converts older maps.
+- **New helpers:** `move(p, dx, dy)` moves and stops at walls (and lands on platforms), `touching(p, kind)`,
+  `is_solid`, `collision`, `cget`, `cset`. Without painted collision, flag 0 still means solid.
+- **Code-free games** use it automatically: one-way platforms, climbing ladders, and a new
+  **player touches hazard** rule.
+
 ### My snippets
 - **Your own bits of code, in every project.** Select code, right-click, **Save selection as a snippet**.
   Then type its name in any project and press **Tab**, or pick it from **Snippets** (bottom of the script

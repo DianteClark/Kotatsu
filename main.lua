@@ -49,6 +49,7 @@ local TESTS = {
   "tests/test_web_export.lua",
   "tests/test_guide.lua",
   "tests/test_comfort.lua",
+  "tests/test_collision.lua",
 }
 
 local function run_tests()

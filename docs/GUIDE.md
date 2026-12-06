@@ -321,6 +321,11 @@ Pick tiles on the sheet (drag for a multi-tile stamp) and paint. **B** brush, **
 - **Layers:** **+** adds one (e.g. "deco" for flowers behind everything).
 - **Terrain:** draw 16 tiles in a row (see Chapter 25), pick the first, **Make terrain**, then paint.
 - **Objects:** type a kind (`player`, `coin`, `door`) and click. Your code reads them with `objects("coin")`.
+- **Collision:** press **Collision** (next to the layers) and paint where things are **Solid**, one-way
+  **Platforms**, **Ladders** and **Hazards**, separately from the art (so a pretty tile can be a wall or
+  not). In your code, `move(p, dx, dy)` moves and stops at walls, and `touching(p, "hazard")` checks spikes.
+  Code-free games use it all by themselves: ladders climb, and there's a **player touches hazard** rule.
+  Older projects: **Walls from flag 0** paints Solid wherever a tile has flag 0.
 - The dashed box is one screen (480×270).
 
 ## 15. SFX

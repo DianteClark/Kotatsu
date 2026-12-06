@@ -70,9 +70,10 @@ end
 
 function assets.new_map(w, h)
   w, h = w or assets.MAP_W, h or assets.MAP_H
-  local tiles = {}
-  for i = 1, w * h do tiles[i] = 0 end
-  return { width = w, height = h, layers = { { name = "main", tiles = tiles } }, objects = {}, terrains = {} }
+  local tiles, coll = {}, {}
+  for i = 1, w * h do tiles[i] = 0; coll[i] = 0 end
+  return { width = w, height = h, layers = { { name = "main", tiles = tiles } }, objects = {}, terrains = {},
+           collision = coll }
 end
 
 function assets.load_map(dir)
@@ -85,7 +86,20 @@ function assets.load_map(dir)
   end
   m.objects = m.objects or {}
   m.terrains = m.terrains or {}
+  assets.fix_collision(m)
   return m
+end
+
+-- collision: one number per map cell (0 nothing, 1 solid, 2 platform, 3 ladder, 4 hazard)
+assets.COLLISION = { "solid", "platform", "ladder", "hazard" }
+function assets.fix_collision(m)
+  m.collision = m.collision or {}
+  for i = 1, m.width * m.height do m.collision[i] = m.collision[i] or 0 end
+  for i = m.width * m.height + 1, #m.collision do m.collision[i] = nil end
+end
+function assets.has_collision(m)
+  for _, v in ipairs(m.collision or {}) do if v ~= 0 then return true end end
+  return false
 end
 
 -- map.json is written so people (and Git) can read it: one map row per line, one object per line.
@@ -109,6 +123,15 @@ function assets.encode_map(m)
     add("    ]" .. (#extra > 0 and (", " .. table.concat(extra, ", ")) or "") .. " }" .. (li < #m.layers and "," or ""))
   end
   add("  ],")
+  if assets.has_collision(m) then
+    add('  "collision": [')
+    for row = 0, m.height - 1 do
+      local cells = {}
+      for col = 1, m.width do cells[col] = tostring(m.collision[row * m.width + col] or 0) end
+      add("    " .. table.concat(cells, ",") .. (row < m.height - 1 and "," or ""))
+    end
+    add("  ],")
+  end
   local function list(name, items, last)
     if #items == 0 then add(('  "%s": []%s'):format(name, last and "" or ",")); return end
     add(('  "%s": ['):format(name))
@@ -118,7 +141,7 @@ function assets.encode_map(m)
   -- other top-level things a map might have (kept as they were)
   local rest = {}
   for k, v in pairs(m) do
-    if k ~= "width" and k ~= "height" and k ~= "layers" and k ~= "objects" and k ~= "terrains" then
+    if k ~= "width" and k ~= "height" and k ~= "layers" and k ~= "objects" and k ~= "terrains" and k ~= "collision" then
       rest[#rest + 1] = "  " .. json.encode(k) .. ": " .. json.encode(v) .. ","
     end
   end

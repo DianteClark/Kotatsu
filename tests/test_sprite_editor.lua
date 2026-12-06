@@ -92,5 +92,5 @@ local ed8 = Sprite.new(p8)
 check("8x8 sheet is 128 wide (256 sprites)", ed8.data:getWidth() == 128 and ed8:count() == 256)
 local src = events.generate(events.default(), 8)
 check("8x8 code-free code compiles", tools.check(src, "main.lua") == nil)
-check("8x8 code uses 8", src:find("flr(x / 8)", 1, true) ~= nil)
+check("8x8 code uses 8", src:find("flr(y / 8) * 8", 1, true) ~= nil)
 return passed, failed

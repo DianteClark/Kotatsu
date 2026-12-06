@@ -135,6 +135,20 @@ Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, 
 | `overlap(a, b)` | true when two things touch. Each needs `x`, `y` (and `w`, `h`; `tile_size` if left out) |
 | `tile_at(x, y)` | which sprite is on the map at this **pixel** (like `mget`, but in pixels) |
 | `flag_at(x, y, [f])` | is flag `f` (0 if left out) on for the tile at this pixel? `if flag_at(p.x, p.y + 16) then` → standing on something solid |
+
+### Collision (painted with **Collision** in the Map tab)
+
+Four kinds: `"solid"` (walls and floors), `"platform"` (one-way: land on top, jump up through), `"ladder"`
+and `"hazard"`. If a map has no collision painted, tiles with sprite flag 0 count as solid, so older games
+keep working.
+
+| Function | What it does |
+|---|---|
+| `move(t, dx, dy)` | moves `t` (needs `x`, `y`; `w`, `h` default to the sprite size) and stops at walls; lands on platforms when falling. Returns `{ left, right, up, down }` (what it bumped into) and sets `t.on_ground` |
+| `is_solid(x, y)` | is there a wall at this pixel? |
+| `collision(x, y)` | the kind at this pixel (`"solid"`, `"platform"`, `"ladder"`, `"hazard"`) or `nil` |
+| `touching(t, kind)` | does any part of `t`'s box cover that kind? `if touching(p, "hazard") then` |
+| `cget(tx, ty)` / `cset(tx, ty, kind)` | read or change one map cell's collision (`cset(tx, ty, nil)` clears it) |
 | `after(frames, fn)` | run `fn` later: `after(60, open_door)` = in one second |
 | `every(frames, fn)` | run `fn` again and again |
 | `cancel(job)` | stop something `after`, `every` or `tween` gave you |
