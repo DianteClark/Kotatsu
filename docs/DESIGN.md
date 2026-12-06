@@ -63,6 +63,15 @@ window, offline, lightweight, and 100% free (MIT).
 | Time machine | history/<project id>/<time>-<reason>.zip in the save folder; newest 40 kept; restoring snapshots the current state first |
 | Web export | love.js 11.4.1 (MIT) downloaded once from the npm registry into web-runtime/, unpacked in Lua (gzip + tar). The game is a .love built for "11.4". Runtime never reads a missing file (love.js errors on it) |
 
+- **Learn (0.13):** lessons are grouped into courses and ranks (app/learn/courses.lua; one file per course).
+  A step can give `add` instead of a whole `answer`: the answer is the starter plus every `add` so far, so
+  answers can't drift apart. Checks use `c.call(name, ...)` (call one of the learner's functions) and
+  `c.world(frames)` (the game's variables after a while). The test suite proves every starter fails step 1
+  and every answer passes its own step and all earlier ones.
+- **Run in the guide (0.13):** examples run in a throwaway `guide-run/` folder with a copy of the current
+  project's assets, never in the project itself. A block is runnable if it has `_draw` or top-level drawing
+  calls; ```` ```lua snippet ```` marks a fragment of a bigger game (no Run). A test runs every runnable example.
+
 ## Architecture
 
 ```

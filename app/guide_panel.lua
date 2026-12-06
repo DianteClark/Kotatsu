@@ -1,5 +1,5 @@
 -- The Guide panel: sits on the right of the workspace (F1 or the Guide button).
--- Three pages: Read (the whole guide, searchable), Lessons (hands-on, with "Check my work"),
+-- Three pages: Read (the whole guide, searchable), Learn (courses of hands-on lessons, with "Check my work"),
 -- and Jam (a random idea to make a game about, with an optional timer).
 
 local ui = require("ui.ui")
@@ -8,6 +8,8 @@ local guide = require("app.guide")
 local lessons = require("app.lessons")
 local projects = require("app.projects")
 local history = require("app.history")
+local guide_run = require("app.guide_run")
+local code_tools = require("app.code_tools")
 
 local Panel = {}
 Panel.__index = Panel
@@ -41,17 +43,26 @@ local function wrap(text, w, size)
   local lines = {}
   for para in (text .. "\n"):gmatch("(.-)\n") do
     local line, x = {}, 0
+    local spaced = false     -- did the last word end with a space?
     for ri, r in ipairs(guide.runs(para)) do
       local t, style, url = r[1], r[2], r[3]
       local font = f[style] or f.plain
       local space = font:getWidth(" ")
+      local glued = not t:match("^%s") and x > 0 and not spaced   -- this run's first word touches the last one ("word**.")
       if t:match("^%s") and x > 0 then x = x + space end
       for word, sp in t:gmatch("(%S+)(%s*)") do
         local ww = font:getWidth(word)
         if x + ww > w and x > 0 then
+          local carry = glued and #line > 1 and table.remove(line)   -- take the word it touches along
           lines[#lines + 1] = line
           line, x = {}, 0
+          if carry then
+            local cw = (f[carry[3]] or f.plain):getWidth(carry[1])
+            carry[2] = 0
+            line[1], x = carry, cw
+          end
         end
+        glued = false
         local prev = line[#line]
         if style == "code" and prev and prev[5] == ri then
           prev[1] = prev[1] .. " " .. word       -- code stays in one piece (one box) on a line
@@ -59,7 +70,8 @@ local function wrap(text, w, size)
           line[#line + 1] = { word, x, style, url, ri }
         end
         x = x + ww
-        if sp ~= "" then x = x + space end
+        spaced = sp ~= ""
+        if spaced then x = x + space end
       end
     end
     lines[#lines + 1] = line
@@ -113,7 +125,7 @@ local function layout(chapter, w)
     elseif b.kind == "code" then
       local n = select(2, b.text:gsub("\n", "")) + 1
       local lh = theme.font("mono", 13):getHeight() + 2
-      add({ kind = "code", text = b.text, lang = b.lang, h = n * lh + 58, lh = lh })
+      add({ kind = "code", text = b.text, lang = b.lang, snippet = b.snippet, h = n * lh + 58, lh = lh })
     elseif b.kind == "table" then
       local cols = 0
       for _, r in ipairs(b.rows) do cols = math.max(cols, #r) end
@@ -146,7 +158,7 @@ function Panel:draw(x, y, w, h)
   ui.rect("panel", x, y, w, h)
   ui.rect("line", x, y, 1, h)
   -- the three pages
-  local tabs = { { "read", "Read" }, { "lessons", "Lessons" }, { "jam", "Jam ideas" } }
+  local tabs = { { "read", "Read" }, { "lessons", "Learn" }, { "jam", "Jam ideas" } }
   local tw = math.floor((w - 56) / 3)
   for i, t in ipairs(tabs) do
     if ui.button(t[2], x + 8 + (i - 1) * tw, y + 6, tw - 4, 30, { style = self.page == t[1] and "accent" or "ghost",
@@ -156,9 +168,12 @@ function Panel:draw(x, y, w, h)
   end
   if ui.button("×", x + w - 42, y + 6, 32, 30, { style = "ghost", tip = "Close the guide (F1)" }) then
     self.ws.show_guide = false
+    self:stop_example()
   end
   ui.rect("line", x, y + 42, w, 1)
-  local cy, ch = y + 43, h - 43
+  if self.running and self.page ~= "read" then self:stop_example() end
+  local ph = self.running and self:preview_height(w, h) or 0
+  local cy, ch = y + 43, h - 43 - ph
   local sx, sy, sw, sh = love.graphics.getScissor()
   ui.intersect_scissor(x + 1, cy, w - 1, ch)
   ui.clip(x + 1, cy, w - 1, ch)
@@ -167,6 +182,61 @@ function Panel:draw(x, y, w, h)
   else self:draw_jam(x, cy, w, ch) end
   ui.clip()
   love.graphics.setScissor(sx, sy, sw, sh)
+  if self.running then self:draw_preview(x, y + h - ph, w, ph) end
+end
+
+-- Run: a guide example playing in a little screen docked at the bottom of the guide ----------------------
+function Panel:run_example(text)
+  if self.running then self:stop_example() end
+  self.running = { player = guide_run.start(self.ws.project, text), code = text }
+end
+
+function Panel:stop_example()
+  if self.running then pcall(self.running.player.stop_audio, self.running.player) end
+  self.running = nil
+end
+
+function Panel:preview_height(w, h)
+  local pl = self.running.player
+  local gh = math.floor((w - PAD * 2) * pl.H / pl.W)
+  return math.min(gh + 48, math.floor(h * 0.5))
+end
+
+function Panel:draw_preview(x, y, w, h)
+  local pl = self.running.player
+  local f12, fb12 = theme.font("sans", 12), theme.font("bold", 12)
+  ui.rect("panel2", x + 1, y, w - 1, h)
+  ui.rect("line", x, y, w, 1)
+  ui.text("Example running", x + PAD, y + 12, "text", fb12)
+  local room = w - PAD * 2 - fb12:getWidth("Example running") - 100
+  if room > 60 then
+    ui.text(theme.fit(self.running.focus and "has the keyboard (Esc gives it back)" or "click it to use the keys", f12, room),
+      x + PAD + fb12:getWidth("Example running") + 10, y + 12, self.running.focus and "accent" or "faint", f12)
+  end
+  if ui.button("↻", x + w - 82, y + 6, 32, 26, { style = "ghost", tip = "Start the example again" }) then
+    self:run_example(self.running.code)
+    return
+  end
+  if ui.button("×", x + w - 44, y + 6, 32, 26, { style = "ghost", tip = "Stop the example" }) then
+    self:stop_example()
+    return
+  end
+  local gx, gy, gw, gh = x + PAD, y + 38, w - PAD * 2, h - 46
+  if pl.error then
+    local lines, lh = wrap("**The example stopped:** " .. code_tools.friendly(pl.error.message), gw, 13)
+    draw_lines(lines, lh, gx, gy + 4, 13, "bad")
+    return
+  end
+  -- keys go to the example only after you click on it (so typing in your code doesn't move it)
+  if ui.clicked(gx, gy, gw, gh) then self.running.focus = true
+  elseif love.mouse.isDown(1) and not ui.inside(gx, gy, gw, gh) then self.running.focus = false end
+  pl.focused = self.running.focus and true or false
+  pl:update(love.timer.getDelta())
+  if not pl.error then pl:render() end
+  local dx, dy, dw, dh = pl:present(gx, gy, gw, gh)
+  if self.running.focus then
+    ui.border("accent", gx + (dx - gx), gy + (dy - gy), dw, dh, 2)
+  end
 end
 
 -- scroll a page with the wheel; returns the scroll amount to draw with
@@ -276,7 +346,7 @@ function Panel:draw_item(it, x, y, w)
     ui.text(it.n or "•", bx - (it.n and 6 or 0), y, "accent", theme.font("bold", 14))
     draw_lines(it.lines, it.lh, x + it.inset, y, 14)
   elseif it.kind == "code" then
-    self:draw_code(it.text, it.lang, x, y, w, it.h - 10, it.lh)
+    self:draw_code(it.text, it.lang, x, y, w, it.h - 10, it.lh, nil, it.snippet)
   elseif it.kind == "table" then
     for _, r in ipairs(it.rows) do
       ui.rect("line", x, y + r.y + r.h - 1, w, 1)
@@ -301,7 +371,7 @@ function Panel:draw_item(it, x, y, w)
 end
 
 -- a box of code, with Copy (and "Put in my code" for Lua)
-function Panel:draw_code(text, lang, x, y, w, h, lh, buttons)
+function Panel:draw_code(text, lang, x, y, w, h, lh, buttons, snippet)
   local mono = theme.font("mono", 13)
   ui.rect("bg", x, y, w, h, 8)
   ui.border("line", x, y, w, h, 8)
@@ -317,6 +387,11 @@ function Panel:draw_code(text, lang, x, y, w, h, lh, buttons)
   local by = y + h - 32
   if buttons ~= false then
     ui.rect("line", x + 1, by - 5, w - 2, 1)
+    if lang == "lua" and not snippet and guide_run.runnable(text) and ui.button("Run ▸", x + 8, by, 64, 26, { font = f12,
+        style = (self.running and self.running.code == text) and "accent" or "normal",
+        tip = "Run this example here in the guide, with your project's sprites and map" }) then
+      self:run_example(text)
+    end
     if ui.button("Copy", x + w - 64, by, 56, 26, { font = f12, tip = "Copy this code (paste with Ctrl+V)" }) then
       love.system.setClipboardText(text)
       self.ws:say("Copied")
@@ -357,7 +432,7 @@ function Panel:use_answer(text)
 end
 
 function Panel:draw_lessons(x, y, w, h)
-  local f, fb, f12 = theme.font("sans", 14), theme.font("bold", 14), theme.font("sans", 12)
+  local f, f12 = theme.font("sans", 14), theme.font("sans", 12)
   local cw = w - PAD * 2
   local content = self.lessons_h or h
   local s = self:scrolling("lessons", x, y, w, h, content)
@@ -368,7 +443,15 @@ function Panel:draw_lessons(x, y, w, h)
   if l then
     local step = l.steps[cur.step]
     local _, n = lessons.get(cur.id)
-    ui.text(("LESSON %d"):format(n), x + PAD, cy, "accent", theme.font("bold", 12))
+    local where = ("LESSON %d"):format(n)
+    for _, rank in ipairs(lessons.RANKS) do
+      for _, course in ipairs(rank.courses) do
+        for i, id in ipairs(course.ids) do
+          if id == cur.id then where = ("%s · LESSON %d"):format(course.title:upper(), i) end
+        end
+      end
+    end
+    ui.text(where, x + PAD, cy, "accent", theme.font("bold", 12), "left", cw - 90)
     ui.text(("step %d of %d"):format(cur.step, #l.steps), x + PAD, cy, "faint", f12, "right", cw)
     cy = cy + 20
     ui.text(l.title, x + PAD, cy, "text", theme.font("bold", 20), "left", cw)
@@ -409,7 +492,8 @@ function Panel:draw_lessons(x, y, w, h)
     if self.result and self.result.step == cur.step then
       local text = self.result.text
       if self.result.ok and cur.step == #l.steps then
-        text = "✓ Lesson finished! You made a whole " .. (n >= 5 and "game" or "thing") .. " from scratch."
+        text = n <= 6 and ("✓ Lesson finished! You made a whole " .. (n >= 5 and "game" or "thing") .. " from scratch.")
+          or "✓ Lesson finished! It's ticked off on the list below."
       end
       local rl, rlh = wrap(text, cw - 24, 14)
       local rh = #rl * rlh + 16
@@ -434,29 +518,116 @@ function Panel:draw_lessons(x, y, w, h)
     ui.rect("line", x + PAD, cy, cw, 1)
     cy = cy + 16
   else
-    local lines, lh = wrap("Short, hands-on lessons. Each one starts a new project, gives you one small thing to do " ..
-      "at a time, and **checks your work** by running your game. Stuck? Every step has an answer.", cw, 14)
+    local lines, lh = wrap("From your very first line of code to **Master Game Dev**. Every lesson starts a new " ..
+      "project, gives you one small thing to do at a time, and **checks your work** by running your game. " ..
+      "Stuck? Every step has an answer.", cw, 14)
     draw_lines(lines, lh, x + PAD, cy, 14)
     cy = cy + #lines * lh + 14
   end
-  -- every lesson
-  local done = lessons.done()
-  for i, les in ipairs(lessons.LIST) do
-    local active = cur and cur.id == les.id
-    local bl, blh = wrap(les.blurb, cw - 120, 12)
-    local bh = math.max(62, 38 + #bl * blh)
-    ui.rect(active and "panel2" or "bg", x + PAD, cy, cw, bh, 8)
-    ui.text(("%d. %s"):format(i, les.title), x + PAD + 12, cy + 10, "text", fb)
-    if done[les.id] then ui.text("✓", x + PAD + 18 + fb:getWidth(("%d. %s"):format(i, les.title)), cy + 10, "good", fb) end
-    draw_lines(bl, blh, x + PAD + 12, cy + 33, 12, "dim")
-    if not active and ui.button(done[les.id] and "Again" or "Start", x + PAD + cw - 84, cy + 16, 72, 30,
-        { style = done[les.id] and "normal" or "accent", font = f12, tip = "Starts the lesson as a new project" }) then
-      self:start_lesson(les.id)
-      return
-    end
-    cy = cy + bh + 8
-  end
+  cy = self:draw_courses(x + PAD, cy, cw, cur)
+  if cy == nil then return end
   self.lessons_h = cy - top + 20
+end
+
+-- how many lessons of a list are done
+local function progress(ids, done)
+  local n = 0
+  for _, id in ipairs(ids) do if done[id] then n = n + 1 end end
+  return n
+end
+
+local function bar(x, y, w, k)
+  ui.rect("line", x, y, w, 4, 2)
+  if k > 0 then ui.rect("good", x, y, math.max(4, math.floor(w * k)), 4, 2) end
+end
+
+-- the open course: the one you're in, else the first one with lessons left
+function Panel:default_course(cur, done)
+  if cur then
+    local l = lessons.get(cur.id)
+    if l and l.course then return l.course end
+    return "first_steps"
+  end
+  for _, rank in ipairs(lessons.RANKS) do
+    for _, course in ipairs(rank.courses) do
+      if progress(course.ids, done) < #course.ids then return course.id end
+    end
+  end
+end
+
+-- every rank and course; a course row opens to show its lessons. Returns the y below, or nil if a lesson started.
+function Panel:draw_courses(x, cy, cw, cur)
+  local fb, f12, fb12 = theme.font("bold", 14), theme.font("sans", 12), theme.font("bold", 12)
+  local done = lessons.done()
+  if self.open_course == nil then self.open_course = self:default_course(cur, done) or false end
+  -- everything, at a glance
+  local all, all_done = 0, 0
+  for _, rank in ipairs(lessons.RANKS) do
+    for _, course in ipairs(rank.courses) do all, all_done = all + #course.ids, all_done + progress(course.ids, done) end
+  end
+  ui.text(("%d of %d lessons done"):format(all_done, all), x, cy, "dim", f12)
+  cy = cy + 20
+  bar(x, cy, cw, all_done / math.max(1, all))
+  cy = cy + 22
+  for _, rank in ipairs(lessons.RANKS) do
+    local r_all, r_done = 0, 0
+    for _, course in ipairs(rank.courses) do r_all, r_done = r_all + #course.ids, r_done + progress(course.ids, done) end
+    -- the rank: its name, what it's about, and a stamp once every lesson in it is done
+    local name = rank.name:upper()
+    ui.text(name, x, cy, "accent", fb12)
+    if r_done == r_all then
+      local sw = fb12:getWidth(name)
+      ui.rect(theme.a("good", 0.18), x + sw + 8, cy - 2, 70, 18, 9)
+      ui.text("✓ earned", x + sw + 8, cy, "good", f12, "center", 70)
+    end
+    ui.text(("%d/%d"):format(r_done, r_all), x, cy, "faint", f12, "right", cw)
+    cy = cy + 18
+    local al, alh = wrap(rank.about, cw, 12)
+    draw_lines(al, alh, x, cy, 12, "dim")
+    cy = cy + #al * alh + 8
+    for _, course in ipairs(rank.courses) do
+      local open = self.open_course == course.id
+      local c_done = progress(course.ids, done)
+      local bl, blh = wrap(course.blurb, cw - 60, 12)
+      local rh = 44 + #bl * blh
+      local hover = ui.inside(x, cy, cw, rh)
+      ui.rect((open or hover) and "panel2" or "bg", x, cy, cw, rh, 8)
+      ui.text(open and "▾" or "▸", x + 10, cy + 10, "dim", fb)
+      ui.text(course.title, x + 28, cy + 10, "text", fb, "left", cw - 90)
+      ui.text(c_done == #course.ids and "✓" or ("%d/%d"):format(c_done, #course.ids), x, cy + 11,
+        c_done == #course.ids and "good" or "faint", f12, "right", cw - 12)
+      draw_lines(bl, blh, x + 28, cy + 32, 12, "dim")
+      bar(x + 28, cy + rh - 8, cw - 40, c_done / math.max(1, #course.ids))
+      if hover then ui.hand = true end
+      if ui.clicked(x, cy, cw, rh) then self.open_course = (not open) and course.id or false end
+      cy = cy + rh + 6
+      if open then
+        for i, id in ipairs(course.ids) do
+          local les = lessons.get(id)
+          if les then
+            local active = cur and cur.id == id
+            local ll, llh = wrap(les.blurb, cw - 128, 12)
+            local lh2 = math.max(52, 32 + #ll * llh)
+            if active then ui.rect(theme.a("accent", 0.12), x + 16, cy, cw - 16, lh2, 6) end
+            ui.text(("%d. %s"):format(i, les.title), x + 28, cy + 8, done[id] and "dim" or "text", fb12, "left", cw - 128)
+            if done[id] then ui.text("✓", x + 12, cy + 8, "good", fb12) end
+            draw_lines(ll, llh, x + 28, cy + 27, 12, "faint")
+            if active then
+              ui.text("you're here", x, cy + 16, "accent", f12, "right", cw - 12)
+            elseif ui.button(done[id] and "Again" or "Start", x + cw - 84, cy + 11, 72, 28,
+                { style = done[id] and "normal" or "accent", font = f12, tip = "Starts the lesson as a new project" }) then
+              self:start_lesson(id)
+              return nil
+            end
+            cy = cy + lh2 + 4
+          end
+        end
+        cy = cy + 8
+      end
+    end
+    cy = cy + 14
+  end
+  return cy
 end
 
 function Panel:start_lesson(id)

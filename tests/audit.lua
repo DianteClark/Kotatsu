@@ -5,6 +5,7 @@
 --   off screen  something sticking out of the window
 --   cut         a button too small for its label (shown with "…")
 -- The report goes to the console and to audit.txt in the save folder. Exit code 1 if anything was found.
+-- With KOTATSU_AUDIT_SHOTS=1 it also saves a picture of every scene in audit-shots/ in the save folder.
 
 local ui = require("ui.ui")
 local projects = require("app.projects")
@@ -84,6 +85,22 @@ return function(app)
     SCENES[#SCENES + 1] = { "guide/" .. page, function()
       app.screen = ws_for(meadow); app.screen.show_guide = true; app.screen.guide.page = page end }
   end
+  SCENES[#SCENES + 1] = { "guide/learn in a lesson", function()
+    local p = require("app.lessons").start("waves")
+    app.screen = ws_for(p); app.screen.show_guide = true; app.screen.guide.page = "lessons" end }
+  SCENES[#SCENES + 1] = { "guide/run example", function()
+    app.screen = ws_for(meadow); app.screen.show_guide = true
+    local run = require("app.guide_run")
+    for _, c in ipairs(require("app.guide").chapters()) do
+      for _, b in ipairs(c.blocks) do
+        if b.kind == "code" and b.lang == "lua" and run.runnable(b.text) and b.text:find("circfill") then
+          app.screen.guide:open_chapter(c)
+          app.screen.guide:run_example(b.text)
+          return
+        end
+      end
+    end
+  end, function() app.screen.guide:stop_example() end }
   SCENES[#SCENES + 1] = { "guide/chapter", function()
     app.screen = ws_for(meadow); app.screen.show_guide = true
     app.screen.guide:open_chapter(require("app.guide").chapters()[3]) end }
@@ -120,6 +137,9 @@ return function(app)
   SCENES[#SCENES + 1] = { "project/play", function() app.screen = ws_for(meadow); app.screen:play("full") end,
     function() app.screen:stop() end }
 
+  local shots = os.getenv("KOTATSU_AUDIT_SHOTS") and "audit-shots" or nil
+  if shots then love.filesystem.createDirectory(shots) end
+  local shot_name
   local report, total = {}, 0
   local seen = {}
   local co = coroutine.create(function()
@@ -131,6 +151,7 @@ return function(app)
         -- draw a few frames (some panels lay themselves out on the first one)
         for _ = 1, 3 do coroutine.yield() end
         ui.audit = {}
+        shot_name = ("%s/%dx%d-%s.png"):format(shots or "", size[1], size[2], sc[1]:gsub("[^%w]+", "-"))
         coroutine.yield("measure")
         local W, H = ui.width(), ui.height()
         for _, msg in ipairs(check_frame(ui.audit, W, H)) do
@@ -169,6 +190,10 @@ return function(app)
   app.after_draw = function()
     if measuring then
       measuring = false
+      if shots then
+        local file = shot_name
+        love.graphics.captureScreenshot(function(img) img:encode("png", file) end)
+      end
       local ok, r = coroutine.resume(co)   -- (checks this frame, then sets up the next scene)
       if not ok then print("audit error: " .. tostring(r)); love.event.quit(2) end
       measuring = r == "measure"

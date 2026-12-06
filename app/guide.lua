@@ -7,7 +7,7 @@
 --   { kind = "li", text = "...", n = "1." } a list item (n is set for numbered lists)
 --   { kind = "h", text = "..." }            a small heading inside a chapter (### ...)
 --   { kind = "quote", text = "..." }        a > note
---   { kind = "code", text = "...", lang = "lua" }
+--   { kind = "code", text = "...", lang = "lua", snippet = true }   (```lua snippet: a piece of a bigger game, no Run)
 --   { kind = "table", rows = { { "a", "b" }, ... } }   (the first row is the header)
 --   { kind = "hr" }
 
@@ -51,13 +51,14 @@ function guide.parse(md)
   local i = 1
   while i <= #lines do
     local line = lines[i]
-    local fence = line:match("^```(%w*)")
+    local fence, extra = line:match("^```(%w*)%s*(%w*)")
     if fence then
       flush()
       local code = {}
       i = i + 1
       while i <= #lines and not lines[i]:match("^```") do code[#code + 1] = lines[i]; i = i + 1 end
-      table.insert(ch.blocks, { kind = "code", text = table.concat(code, "\n"), lang = fence ~= "" and fence or nil })
+      table.insert(ch.blocks, { kind = "code", text = table.concat(code, "\n"), lang = fence ~= "" and fence or nil,
+        snippet = extra == "snippet" or nil })
     elseif line:match("^# ") then
       if line:match("^# Part") or line:match("^# Appendix") then
         flush()

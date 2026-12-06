@@ -727,7 +727,7 @@ function Workspace:update(dt)
   self:update_gif_job()
   self:update_web_job()
   -- the map's arrow keys move the map view, but not while the game has the keyboard
-  local game_has_keys = self.player and (self.play_mode ~= "beside" or self.player.focused)
+  local game_has_keys = (self.player and (self.play_mode ~= "beside" or self.player.focused)) or self:example_has_keys()
   if self.tab == "map" and not game_has_keys then
     self.map:update(dt)
   elseif self.tab == "sprites" and not self.player and self.project.data.art_links then
@@ -1632,8 +1632,18 @@ function Workspace:draw_editors(x, y, w, h)
   end
 end
 
+-- is a guide example (Run ▸) holding the keyboard?
+function Workspace:example_has_keys()
+  local r = self.show_guide and self.guide and self.guide.running
+  return r and r.focus and not r.player.error
+end
+
 function Workspace:keypressed(key)
   if self.timemachine and key ~= "escape" then return end
+  if self:example_has_keys() then
+    if key == "escape" then self.guide.running.focus = false end
+    return
+  end
   local ctrl = ui.ctrl()
   local p = self.player
   local beside = p and self.play_mode == "beside"
@@ -1677,6 +1687,7 @@ end
 
 function Workspace:textinput(t)
   if self.player and (self.play_mode ~= "beside" or self.player.focused) then return end
+  if self:example_has_keys() then return end
   local ed = self:editor()
   if ed and ed.textinput then ed:textinput(t) end
 end

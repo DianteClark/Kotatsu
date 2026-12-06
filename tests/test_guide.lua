@@ -104,4 +104,57 @@ if opened then projects.delete(opened.id) end
 
 lessons.mark_done("hello")
 check("progress kept", lessons.done().hello == true)
+
+-- every course: lessons have ids, nothing is listed twice, every listed lesson exists
+local seen, all_found = {}, true
+for _, rank in ipairs(lessons.RANKS) do
+  for _, course in ipairs(rank.courses) do
+    for _, id in ipairs(course.ids) do
+      if seen[id] or not lessons.get(id) then all_found = false end
+      seen[id] = true
+    end
+  end
+end
+check("courses: every lesson once", all_found and #lessons.LIST >= 24)
+check("courses: five ranks, beginner to master", #lessons.RANKS == 5 and lessons.RANKS[5].id == "master")
+
+-- Run ▸ in the guide: examples run in a sandbox with your project's sprites
+local run = require("app.guide_run")
+check("run: a drawing is runnable", run.runnable("circfill(60, 60, 20, 8)"))
+check("run: a game is runnable", run.runnable("function _draw()\n  cls(3)\nend"))
+check("run: a class with a draw method isn't", not run.runnable("function Enemy:draw() circfill(self.x, 1, 4, 8) end"))
+check("run: a sketch with ... isn't", not run.runnable("if hit then ... end\ncircfill(1, 1, 1, 1)"))
+-- every runnable example in the guide really runs without an error
+local host0 = projects.from_example("meadow")
+local broken = {}
+for _, c in ipairs(chapters) do
+  for _, blk in ipairs(c.blocks) do
+    if blk.kind == "code" and blk.lang == "lua" and not blk.snippet and run.runnable(blk.text) then
+      local ex = run.start(host0, blk.text)
+      for _ = 1, 3 do if not ex.error then ex:tick() end end
+      if not ex.error then ex:render() end
+      if ex.error then broken[#broken + 1] = c.title .. ": " .. tostring(ex.error.message) end
+      ex:stop_audio()
+    end
+  end
+end
+for _, why in ipairs(broken) do print("FAIL example " .. why) end
+check("run: every runnable guide example works", #broken == 0)
+projects.delete(host0.id)
+check("run: plain maths isn't", not run.runnable("x = 10 + 5\nprint_me = 3") and not run.runnable("local t = {}"))
+check("run: a bit of drawing goes in a _draw", run.wrap("circfill(60, 60, 20, 8)"):find("function _draw()\n  cls(1)\n  circfill", 1, true) == 1)
+check("run: a whole game is left alone", run.wrap("function _draw()\n  cls(2)\nend") == "function _draw()\n  cls(2)\nend")
+local host = projects.from_example("meadow")
+local before = love.filesystem.read(host.dir .. "/main.lua")
+local pl = run.start(host, "circfill(60, 60, 20, 8)\nspr(1, 100, 100)")
+pl:tick(); pl:render()
+local idx = pl:capture_indices()
+check("run: example draws", not pl.error and select(2, idx:gsub(string.char(8), "")) > 500)
+check("run: uses the project's sprites", love.filesystem.getInfo(run.DIR .. "/sprites.png") ~= nil)
+check("run: your project is untouched", love.filesystem.read(host.dir .. "/main.lua") == before)
+local bad = run.start(host, "circfill(60, 60, nope.x, 8)")
+bad:tick(); bad:render()
+check("run: a broken example reports an error", bad.error ~= nil)
+pl:stop_audio(); bad:stop_audio()
+projects.delete(host.id)
 return passed, failed

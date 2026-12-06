@@ -175,7 +175,7 @@ Make a function whenever you write the same few lines twice. Good names make cod
 
 ## 8. Text and strings
 
-```lua
+```lua snippet
 print("score: " .. score, 8, 8, 7)   -- .. glues strings together
 local name = "kit"
 print(#name)                          -- length: 3
@@ -554,7 +554,7 @@ paint: edges fix themselves. (The Meadow example's grass uses sprites 16–31.)
 
 Make an animation in the Sprites tab, then:
 
-```lua
+```lua snippet
 spr(anim("walk"), p.x, p.y)                 -- plays by itself
 if p.dx == 0 then spr(1, p.x, p.y) end      -- standing still: a single frame
 ```
@@ -566,7 +566,7 @@ Big animations (say a 32×32 slime from Aseprite) work the same, just say how ma
 
 ## 27. Camera and big levels
 
-```lua
+```lua snippet
 camera(p.x - 240, p.y - 135)    -- keep the player in the middle
 map()
 spr(1, p.x, p.y)
@@ -604,7 +604,7 @@ function title.update() if btnp(4) then go(play) end end
 function title.draw() cls(1) print("my game!", 200, 120, 7) end
 ```
 
-```lua
+```lua snippet
 -- main.lua
 include("scenes/title")
 include("scenes/play")
@@ -628,7 +628,7 @@ if score > best then best = score; store("best", { score = best }) end
 
 ## 30. Particles (juice!)
 
-```lua
+```lua snippet
 function boom(x, y, c)
   for i = 1, 16 do
     local a = rnd(1)
@@ -767,6 +767,471 @@ Short and clear beats long. A single line ("the cave is north") can give a whole
 ## 42. Sharing ⭐⭐
 
 Export a `.love` (Settings), put it on itch.io, show friends. Feedback is fuel. Make the next one.
+
+---
+
+# Part 5: Reference (for when you know the basics)
+
+Deeper notes for people who've made a game or two and want the details: every way to use a feature, the
+tricky parts, and code to copy. Every lesson in **Learn** has a matching chapter here. Examples that draw
+something have a **Run** button: they run right here in the guide, using your project's sprites and map.
+
+## 43. Tables in depth
+
+A table is Lua's only container. The same thing is a list, a dictionary, an object, a grid, a set, a
+stack or a queue, depending on how you use it.
+
+**Making them**
+
+```lua
+local list = { "a", "b", "c" }             -- list: keys 1, 2, 3
+local hero = { name = "pip", hp = 3 }      -- dictionary: keys "name", "hp"
+local mixed = { 10, 20, name = "both" }    -- a list part and a named part
+local odd = { [0] = "zero", ["my key"] = 1, [true] = "yes" }   -- any value can be a key (except nil)
+local grid = { { 0, 1 }, { 1, 0 } }        -- grid[y][x]
+```
+
+**Looping: which one?**
+
+| Loop | Visits | Order | Use it for |
+|---|---|---|---|
+| `for i = 1, #t do` | 1 to #t | in order | lists, when you need i, or to loop backwards (`#t, 1, -1`) |
+| `for i, v in ipairs(t) do` | 1, 2, 3... until the first nil | in order | lists |
+| `for k, v in pairs(t) do` | every key | **no fixed order** | dictionaries, sets, counting keys |
+| `for v in all(t) do` | 1 to #t (a copy) | in order | lists where you `del()` while looping |
+
+**Adding and removing**
+
+| Code | Does | Speed |
+|---|---|---|
+| `add(t, v)` / `t[#t + 1] = v` | add at the end | fast |
+| `add(t, v, 1)` / `table.insert(t, 1, v)` | add at the front | slow on big lists (everything moves up) |
+| `deli(t)` | remove the last one and return it | fast |
+| `deli(t, i)` | remove number i (the rest move down) | slower near the front |
+| `del(t, v)` | remove the first one equal to v | searches the list |
+| `t.key = nil` | remove a named key | fast |
+
+**Gotchas**
+
+- **Holes break `#`.** `#t` is only reliable when the list has no `nil` gaps. Remove with `deli`/`del`, not `t[i] = nil`.
+- **Removing while looping forwards skips things.** Loop backwards, or use `all()`:
+
+```lua
+for i = #bullets, 1, -1 do
+  if bullets[i].y < 0 then deli(bullets, i) end
+end
+```
+
+- **Tables are shared, not copied.** `b = a` gives the same table two names. `a == b` is only true for the very same table, not two tables with equal contents.
+- **`pairs` order is random-ish.** Don't rely on it; sort a list of keys if order matters.
+- **`t.name` and `t[name]` differ.** `t.name` means the key `"name"`; `t[name]` uses the variable `name`.
+
+**Copying**
+
+```lua
+function copy(t)              -- shallow: tables inside are still shared
+  local c = {}
+  for k, v in pairs(t) do c[k] = v end
+  return c
+end
+
+function deep_copy(t)         -- deep: copies tables inside tables too
+  if type(t) ~= "table" then return t end
+  local c = {}
+  for k, v in pairs(t) do c[k] = deep_copy(v) end
+  return c
+end
+```
+
+**Sorting.** `table.sort(t)` sorts numbers or strings smallest first. Give it a rule for anything else. The
+rule must answer "does a go **strictly** before b?": use `<` or `>`, never `<=` (that can crash the sort).
+
+```lua
+table.sort(players, function(a, b) return a.score > b.score end)         -- highest first
+table.sort(things, function(a, b) return a.y < b.y end)                  -- draw order: top to bottom
+table.sort(cards, function(a, b)                                          -- two rules: suit, then number
+  if a.suit ~= b.suit then return a.suit < b.suit end
+  return a.n < b.n
+end)
+```
+
+**Shapes made of tables**
+
+```lua
+-- set: fast "is it in there?"
+local solid = { rock = true, wall = true }
+if solid[kind] then ... end
+
+-- counting
+local counts = {}
+for _, v in ipairs(list) do counts[v] = (counts[v] or 0) + 1 end
+
+-- stack (last in, first out): add(s, v) / deli(s)
+-- queue (first in, first out): add(q, v) / deli(q, 1)
+-- (for long queues, keep a "head" number instead of deli(q, 1), which moves everything down)
+
+-- grid with a key per cell, handy for "visited" and pathfinding
+local key = x .. "," .. y
+visited[key] = true
+
+-- lookup table instead of a long if/elseif
+local speed = { slime = 0.5, bat = 2, ghost = 1 }
+e.dx = speed[e.kind] or 1
+```
+
+**Other table commands:** `table.concat(list, ", ")` joins a list of strings, `unpack(list)` turns a list
+into separate values (`max(unpack(scores))`), `count(t, v)` counts how many equal v, `rnd(t)` picks one at random.
+
+## 44. Strings in depth
+
+Strings can't be changed in place: every command makes a new string. Positions start at 1, and negative
+positions count from the end (`sub(s, -3)` is the last three letters).
+
+| Code | Gives |
+|---|---|
+| `"a" .. "b"`, `s ..= "!"` | joined: `"ab"` |
+| `#s` | length |
+| `sub(s, 2, 4)` / `s:sub(2, 4)` | letters 2 to 4 |
+| `s:upper()` `s:lower()` | CAPITALS / small letters |
+| `s:rep(3)` | the string three times |
+| `s:reverse()` | backwards |
+| `split(s, ",")` | a list (numbers become numbers; `split(s, ",", false)` keeps text) |
+| `tostr(n)` `tonum(s)` | number to text and back (`tonum` gives nil if it isn't a number) |
+| `ord(s, i)` `chr(n)` | a letter's number and back |
+| `s:find("x", 1, true)` | where "x" is (the `true` means plain text, not a pattern) |
+
+**format: numbers into text, neatly**
+
+```lua
+("%05d"):format(42)          -- "00042"   (5 wide, zeros in front)
+("%.2f"):format(3.14159)     -- "3.14"    (2 decimal places)
+("%3d%%"):format(50)         -- " 50%"    (%% is a real % sign)
+("%s has %d hp"):format(name, hp)
+```
+
+**Patterns** (used by `find`, `match`, `gmatch` and `gsub`) are a small search language:
+
+| Pattern | Matches |
+|---|---|
+| `.` | any letter |
+| `%d` `%a` `%s` `%w` | a digit / a letter / a space / a letter or digit (capital = NOT that) |
+| `[abc]` `[^abc]` | one of these / anything but these |
+| `*` `+` `-` `?` | 0 or more / 1 or more / 0 or more (as few as possible) / maybe |
+| `^` `$` | the start / the end |
+| `( )` | capture: hand back this part |
+| `%.` `%%` | a real `.` / a real `%` |
+
+```lua
+local name, score = ("pip:120"):match("(%a+):(%d+)")   -- "pip", "120"
+for word in s:gmatch("%S+") do ... end                 -- every word
+local clean = s:gsub("%s+", " ")                       -- squash spaces
+local shout = s:gsub("%a+", function(w) return w:upper() end)
+```
+
+**Gotchas:** `gsub` gives back two values (the new string and how many it changed): wrap it in brackets,
+`(s:gsub(...))`, when passing it on. Building a long string with `..` in a loop is slow; add the parts to
+a list and `table.concat` it once.
+
+## 45. Maths for games
+
+Kotatsu's angles work like PICO-8: **in turns**, so 1 is a full circle and 0.25 is a quarter. `cos(a)` is
+how far across, `sin(a)` how far down... with a twist: **sin is flipped** so that angle 0.25 points **up**
+the screen (where y gets smaller).
+
+| Angle | Direction | cos | sin |
+|---|---|---|---|
+| 0 | right | 1 | 0 |
+| 0.25 | up | 0 | -1 |
+| 0.5 | left | -1 | 0 |
+| 0.75 | down | 0 | 1 |
+
+```lua
+-- waves: bob = sin(time * speed) * height
+y = 100 + sin(t() * 0.5) * 8            -- floats 8 pixels up and down, one wave every 2 seconds
+
+-- circles and orbits
+x = cx + cos(a) * r
+y = cy + sin(a) * r
+
+-- angle from A to B (0 to 1), and moving along it
+local a = atan2(bx - ax, by - ay)
+ax += cos(a) * speed
+ay += sin(a) * speed
+
+-- distance (Pythagoras) and the faster "squared" check for "closer than r?"
+local d = sqrt(dx * dx + dy * dy)
+if dx * dx + dy * dy < r * r then ... end   -- no sqrt needed
+
+-- turning a vector into a direction of length 1 (normalising)
+local len = sqrt(dx * dx + dy * dy)
+if len > 0 then dx, dy = dx / len, dy / len end
+```
+
+```lua
+-- Run me: a wiggly line, a bobbing ball and a moon going round it
+function _draw()
+  cls(1)
+  local t = time()
+  for x = 0, 479 do
+    pset(x, 220 + sin(x / 90 + t * 0.4) * 10 + sin(x / 23 + t) * 3, 12)
+  end
+  local by = 120 + sin(t * 0.5) * 20
+  circfill(240, by, 12, 10)
+  circfill(240 + cos(t * 0.3) * 40, by + sin(t * 0.3) * 40, 5, 7)
+end
+```
+
+**Smoothness: lerp and easing**
+
+```lua
+function lerp(a, b, k) return a + (b - a) * k end        -- k = 0 gives a, k = 1 gives b
+cam_x = lerp(cam_x, target_x, 0.1)                       -- glide 10% of the way every frame
+
+function ease_in(k) return k * k end                     -- slow start
+function ease_out(k) return 1 - (1 - k) * (1 - k) end    -- slow end
+function ease_in_out(k) return k < 0.5 and 2 * k * k or 1 - (-2 * k + 2) ^ 2 / 2 end
+function remap(v, a1, b1, a2, b2) return lerp(a2, b2, (v - a1) / (b1 - a1)) end
+```
+
+**Handy one-liners**
+
+| Code | Does |
+|---|---|
+| `mid(lo, v, hi)` | keep v between lo and hi (clamp) |
+| `flr(v + 0.5)` | round to the nearest whole number |
+| `v % n` | wrap round: always 0 to n (even for negative v) |
+| `sgn(v)` | -1 or 1 (0 counts as 1, like PICO-8) |
+| `rnd(10)` / `flr(rnd(6)) + 1` / `rnd(list)` | 0 to 10 / a dice roll / a random thing from a list |
+| `(b - a + 0.5) % 1 - 0.5` | the shortest turn from angle a to angle b (-0.5 to 0.5) |
+
+**Gotcha:** decimals aren't exact (`0.1 + 0.2 == 0.3` is false). Compare with a little room:
+`abs(a - b) < 0.001`.
+
+## 46. Functions in depth
+
+```lua
+-- several results
+function min_max(list) ... return lo, hi end
+local lo, hi = min_max(scores)
+
+-- default values (careful: this also replaces false!)
+function hit(e, dmg) dmg = dmg or 1 ... end
+
+-- any number of arguments
+function total(...)
+  local sum = 0
+  for _, v in ipairs({ ... }) do sum += v end
+  return sum
+end
+select("#", ...)            -- how many were given (counts nils too)
+
+-- functions are values: keep them in tables
+local on_touch = { coin = function(p) score += 1 end, spike = function(p) p.hp -= 1 end }
+if on_touch[kind] then on_touch[kind](player) end
+```
+
+**Closures** are functions that remember the local variables around them, even after the function that
+made them has finished. Each call makes a fresh set:
+
+```lua
+function make_counter()
+  local n = 0
+  return function() n += 1; return n end
+end
+local a, b = make_counter(), make_counter()   -- a and b count separately
+```
+
+**Gotchas:** `local function f()` can call itself; `local f = function()` can't (f isn't known yet inside).
+A function that ends with `return g(x)` doesn't use up memory however deep it goes (a "tail call").
+
+## 47. Metatables and classes
+
+A metatable gives a table extra powers. The most used one, `__index`, says "if a key isn't here, look over there":
+that's all a class is.
+
+```lua
+Enemy = {}
+Enemy.__index = Enemy
+Enemy.speed = 1                                   -- shared by every enemy (a default)
+
+function Enemy.new(x, y)
+  return setmetatable({ x = x, y = y, hp = 3 }, Enemy)
+end
+function Enemy:update() self.x += self.speed end  -- the : passes the enemy in as self
+function Enemy:draw() circfill(self.x, self.y, 4, 8) end
+
+-- inheritance: a Bat is an Enemy with changes
+Bat = setmetatable({}, { __index = Enemy })
+Bat.__index = Bat
+Bat.speed = 2
+function Bat.new(x, y)
+  local b = Enemy.new(x, y)
+  return setmetatable(b, Bat)
+end
+function Bat:update()
+  Enemy.update(self)                              -- do what every enemy does, then more
+  self.y += sin(time() + self.x / 50)
+end
+```
+
+| Key | Lets you | Example |
+|---|---|---|
+| `__index` | fall back to another table (or a function) | classes, defaults |
+| `__newindex` | catch new keys being set | read-only tables, "watch this variable" |
+| `__call` | call the table like a function | `Vec(1, 2)` |
+| `__tostring` | choose what `tostr`/`print` show | `"vec(1, 2)"` |
+| `__add` `__sub` `__mul` `__div` `__unm` | use + - * / and minus | vectors |
+| `__eq` `__lt` `__le` | use == < <= | comparing cards |
+| `__concat` | use `..` | |
+
+```lua
+Vec = {}
+Vec.__index = Vec
+function Vec.new(x, y) return setmetatable({ x = x, y = y }, Vec) end
+function Vec.__add(a, b) return Vec.new(a.x + b.x, a.y + b.y) end
+function Vec.__mul(a, k) return Vec.new(a.x * k, a.y * k) end
+function Vec.__tostring(v) return "(" .. v.x .. ", " .. v.y .. ")" end
+function Vec:len() return sqrt(self.x * self.x + self.y * self.y) end
+local pos = Vec.new(10, 10) + Vec.new(1, 0) * 3   -- (13, 10)
+```
+
+**Gotchas:** `obj.method()` (dot) forgets to pass self: use `obj:method()`. `__len` doesn't work on tables in
+Kotatsu's Lua (5.1), so `#obj` always counts the list part. `rawget(t, k)` and `rawset(t, k, v)` skip the
+metatable. Forgetting `Enemy.__index = Enemy` makes every method "nil".
+
+## 48. Coroutines
+
+A coroutine is a function that can **pause** (`yield()`) and carry on later from exactly the same spot,
+with its local variables intact. That makes step-by-step things (cutscenes, enemy patterns, tutorials,
+timed spawns) read top to bottom instead of being spread over timers and flags.
+
+| Command | Does |
+|---|---|
+| `cocreate(f)` | make a coroutine from a function (it doesn't start yet) |
+| `coresume(co, ...)` | run it until its next `yield()`; gives back `true` and what was yielded, or `false` and the error |
+| `yield(...)` | pause here (inside the coroutine) |
+| `costatus(co)` | `"suspended"` (paused), `"running"` or `"dead"` (finished, or crashed) |
+
+```lua
+function wait(frames) for i = 1, frames do yield() end end
+
+function intro()
+  say("welcome to the cave")
+  wait(90)
+  say("it's dark in here...")
+  wait(60)
+  for i = 1, 30 do lamp_r += 1; yield() end       -- the lamp grows over half a second
+  say("")
+end
+
+-- run any number of them: each gets one turn per frame
+scripts = {}
+function start(f) add(scripts, cocreate(f)) end
+
+function _update()
+  for co in all(scripts) do
+    local ok, err = coresume(co)
+    if not ok then printh("script error: " .. tostr(err)) end
+    if costatus(co) == "dead" then del(scripts, co) end
+  end
+end
+```
+
+**Gotchas:** an error inside a coroutine **doesn't stop the game**: `coresume` just returns `false` and the
+message, so always check it (as above) or mistakes vanish silently. Resume each coroutine once per frame,
+or its waits will be too short. You can't `yield()` from `_update` itself, only from inside a coroutine.
+
+## 49. Enemy AI: state machines and pathfinding
+
+**State machines.** Keep what the enemy is doing in one variable, and give each state its own rules. Use
+two different distances for "notice" and "give up" so it doesn't flicker between them.
+
+```lua
+function think(e)
+  local d = dist(e.x, e.y, p.x, p.y)
+  if e.state == "patrol" then
+    e.x += e.dir
+    if e.x < e.left or e.x > e.right then e.dir = -e.dir end
+    if d < 40 then e.state = "chase" end
+  elseif e.state == "chase" then
+    local a = atan2(p.x - e.x, p.y - e.y)
+    e.x += cos(a) * 1.5
+    e.y += sin(a) * 1.5
+    if d > 80 then e.state = "return" end
+  elseif e.state == "return" then
+    e.x += sgn(e.home - e.x)
+    if abs(e.x - e.home) < 1 then e.state = "patrol" end
+  end
+end
+```
+
+**Pathfinding: breadth-first search (BFS).** On a grid where every step costs the same, BFS finds the
+shortest way. It floods outwards from the start, remembers where each cell was reached **from**, then walks
+back from the target.
+
+```lua
+function free(x, y) return not fget(mget(x, y), 0) end      -- a tile with flag 0 is a wall
+
+function path(sx, sy, tx, ty)
+  local queue, head = { { x = sx, y = sy } }, 1
+  local from = { [sx .. "," .. sy] = false }
+  while queue[head] do
+    local cur = queue[head]
+    head += 1                                    -- (faster than deli(queue, 1) for big maps)
+    if cur.x == tx and cur.y == ty then
+      local out = {}
+      while cur do
+        add(out, cur, 1)
+        cur = from[cur.x .. "," .. cur.y]
+      end
+      deli(out, 1)                               -- (the start itself)
+      return out
+    end
+    for d in all({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+      local nx, ny = cur.x + d[1], cur.y + d[2]
+      local key = nx .. "," .. ny
+      if from[key] == nil and free(nx, ny) then
+        from[key] = cur
+        add(queue, { x = nx, y = ny })
+      end
+    end
+  end
+end                                              -- nil: there's no way there
+```
+
+**Going further**
+
+- **A-star** is BFS that tries the most promising cells first: give each cell a score of
+  *steps so far + a guess of steps left* (`abs(tx - x) + abs(ty - y)`) and always expand the lowest score.
+  Much faster on big open maps; same result.
+- **Diagonals:** add the four diagonal directions, and don't let a path cut a wall's corner.
+- **Many enemies chasing one player?** Run BFS **once** from the player and store every cell's distance
+  (a "flow field"); each enemy just steps to the neighbour with the smallest number.
+- **Don't recompute every frame.** Every 10-20 frames, or when the target moves to a new cell, is plenty.
+- **Line of sight:** step along the line from enemy to player a few pixels at a time and stop at the
+  first solid tile.
+
+## 50. Speed and common mistakes
+
+Watch the **CPU** number while the game runs (the play toolbar). If it's getting high:
+
+- Don't make new tables in `_draw` or every frame if you can reuse them.
+- Compare squared distances instead of calling `sqrt`.
+- Only draw what's on screen; `map()` already skips what's off it.
+- Remove dead bullets and particles (loop backwards) so lists don't grow forever.
+- Turn a long `if/elseif` on names into a lookup table.
+- `local` variables are faster than globals inside busy loops.
+
+| Mistake | What happens | Fix |
+|---|---|---|
+| a typo in a variable name | it's just `nil` (Lua doesn't complain until you use it) | read the error's line; check the spelling |
+| `=` where you meant `==` | an error: "unexpected symbol" | `==` compares, `=` sets |
+| `if x then` when x is 0 | runs! Only `nil` and `false` count as no | `if x ~= 0 then` |
+| `t[i] = nil` in a list | a hole, and `#t` goes wrong | `deli(t, i)` |
+| `obj.method()` | `self` is nil | `obj:method()` |
+| `"5" + 1` | 6 (Lua turns text into a number) but `"5" == 5` is false | `tonum("5")` |
+| changing a table you thought was a copy | the "original" changes too | `copy(t)` |
+| `local x` inside `if` then using x after `end` | x is nil out there | make it before the `if` |
 
 ---
 

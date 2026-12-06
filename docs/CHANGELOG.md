@@ -2,6 +2,20 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### Learn: from your first line of code to Master Game Dev
+- **The Lessons page is now Learn:** 24 hands-on lessons in courses, grouped into five ranks:
+  **Seedling** (first steps), **Apprentice** (Lua basics: maths, decisions, loops, functions),
+  **Crafter** (tables of every kind, words and text, game maths), **Expert** (classes with metatables,
+  closures, coroutines for cutscenes) and **Master** (grids, pathfinding that walks round walls, enemy
+  brains). Every step checks your work by running your game, and every step has an answer.
+- Courses fold open to show their lessons, with progress bars and a stamp when you finish a rank.
+- **Run examples in the guide:** examples that draw something have a **Run ▸** button. They play in a
+  little screen at the bottom of the guide, using your project's sprites and map (your project isn't
+  touched). Click the screen to give it the keyboard; Esc gives it back.
+- **Part 5: Reference** in the guide, for when you know the basics: tables, strings and patterns, maths for
+  games (waves, angles, lerp, easing), functions and closures, metatables and classes, coroutines, enemy AI
+  and pathfinding, speed tips and common mistakes. Each has tables, examples and gotchas.
+
 ### Big sprites, the debug view, and presets
 - **Big sprites on the same sheet:** make any sprite **2×2** or **4×4** cells (buttons above the canvas).
   The canvas shows the whole block, the sheet frames it, and `spr(n, x, y)` draws all of it. Animations
