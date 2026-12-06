@@ -18,17 +18,17 @@ check("function line numbers", fns[2].name == "boom" and fns[2].line == 4)
 
 -- presets: screen sizes and colour sets
 do
-  local palette = require("runtime.palette")      -- (the colours, not the command palette above)
+  local colours = require("runtime.palette")      -- (the colours, not the command palette above)
   local projects = require("app.projects")
   local Player = require("runtime.player")
-  local gb = palette.preset("gameboy")
+  local gb = colours.preset("gameboy")
   local distinct = {}
   for _, h in ipairs(gb) do distinct[h] = true end
   local n = 0
   for _ in pairs(distinct) do n = n + 1 end
   check("Game Boy: 32 colour numbers, 4 shades", #gb == 32 and n == 4)
   check("dark stays dark", gb[1] == "0f380f" and gb[8] == "9bbc0f")
-  check("Kotatsu preset is the default", palette.preset("kotatsu") == nil)
+  check("Kotatsu preset is the default", colours.preset("kotatsu") == nil)
   local p = projects.create("Tiny", 8, { width = 128, height = 128, colors = gb })
   check("made at PICO-8 size", p.data.width == 128 and p.data.colors[1] == "0f380f")
   -- the starter fits any screen: run it and look for its writing (in the usual colours, where white is only 7)
@@ -42,18 +42,18 @@ do
   for i = 1, #idx do if idx:byte(i) == 7 then lit = lit + 1 end end
   check("starter's hello is on screen", lit > 20)
   projects.delete(tiny.id)
-  palette.apply(p.data.colors)
+  colours.apply(p.data.colors)
   -- switching colours keeps colour numbers: a red (8) pixel becomes the new colour 8
-  palette.apply(nil)
+  colours.apply(nil)
   local ed = require("app.editors.sprite").new(p)
   ed.current = 1
   ed:set(2, 2, 8)
-  ed:apply_colors(palette.preset("mono"))
-  local r, gg, b = ed:get(2, 2)
-  local want = palette.color(8)
-  check("pixel shows the new colour 8", math.abs(r - want[1]) < 0.01 and math.abs(gg - want[2]) < 0.01 and math.abs(b - want[3]) < 0.01)
-  check("project remembers its colours", p.data.colors == palette.preset("mono"))
-  palette.apply(nil)
+  ed:apply_colors(colours.preset("mono"))
+  local pr, pg, pb = ed:get(2, 2)
+  local want = colours.color(8)
+  check("pixel shows the new colour 8", math.abs(pr - want[1]) < 0.01 and math.abs(pg - want[2]) < 0.01 and math.abs(pb - want[3]) < 0.01)
+  check("project remembers its colours", p.data.colors == colours.preset("mono"))
+  colours.apply(nil)
   projects.delete(p.id)
 end
 return passed, failed

@@ -96,31 +96,30 @@ check("8x8 code uses 8", src:find("flr(y / 8) * 8", 1, true) ~= nil)
 
 -- big sprites: 2x2 and 4x4 blocks on the same sheet as 1x1 ones
 do
-  local projects = require("app.projects")
   local assets = require("runtime.assets")
   local Player = require("runtime.player")
   local bp = projects.create("Big sprites")
-  local ed = require("app.editors.sprite").new(bp)
-  ed.current = 18                       -- (row 1, column 2 on a 16-wide sheet)
-  check("make it 2x2", ed:set_block(2, 2) and ed:ew() == 32 and ed:eh() == 32)
-  ed:set(31, 31, 8)                    -- the bottom-right pixel of the block (in cell 35)
-  local ox, oy = ed:origin(35)
-  local _, _, _, a = ed:ldata():getPixel(ox + 15, oy + 15)
+  local bed = require("app.editors.sprite").new(bp)
+  bed.current = 18                       -- (row 1, column 2 on a 16-wide sheet)
+  check("make it 2x2", bed:set_block(2, 2) and bed:ew() == 32 and bed:eh() == 32)
+  bed:set(31, 31, 8)                    -- the bottom-right pixel of the block (in cell 35)
+  local bx0, by0 = bed:origin(35)
+  local _, _, _, a = bed:ldata():getPixel(bx0 + 15, by0 + 15)
   check("drawing reaches the whole block", a == 1)
-  check("clicking inside the block picks the block", ed:owner(35) == 18 and ed:owner(19) == 18 and ed:owner(20) == 20)
-  ed.current = 17
-  check("can't overlap a block", ed:set_block(2, 2) == false)
-  ed.current = 15
-  check("can't run off the sheet", ed:set_block(2, 2) == false)
-  ed.current = 18
-  ed:step_sprite(1)
-  check("next skips over the block", ed.current == 20)
-  ed:step_sprite(-1)
-  check("previous lands on the block", ed.current == 18)
-  ed.current = 64
-  check("4x4", ed:set_block(4, 4) and ed:ew() == 64)
-  ed.dirty = true
-  ed:save()
+  check("clicking inside the block picks the block", bed:owner(35) == 18 and bed:owner(19) == 18 and bed:owner(20) == 20)
+  bed.current = 17
+  check("can't overlap a block", bed:set_block(2, 2) == false)
+  bed.current = 15
+  check("can't run off the sheet", bed:set_block(2, 2) == false)
+  bed.current = 18
+  bed:step_sprite(1)
+  check("next skips over the block", bed.current == 20)
+  bed:step_sprite(-1)
+  check("previous lands on the block", bed.current == 18)
+  bed.current = 64
+  check("4x4", bed:set_block(4, 4) and bed:ew() == 64)
+  bed.dirty = true
+  bed:save()
   local _, _, sizes = assets.load_sprite_info(bp.dir)
   check("sizes saved", sizes[18] and sizes[18][1] == 2 and sizes[64][2] == 4)
   -- a game draws the whole block with spr(n, x, y)
@@ -129,8 +128,8 @@ do
   g:tick(); g:render()
   local idx = g:capture_indices()
   check("spr draws the whole big sprite", idx:byte(31 * 480 + 31 + 1) == 8)
-  ed.current = 18
-  check("back to 1x1", ed:set_block(1, 1) and ed.sizes[18] == nil and ed:ew() == 16)
+  bed.current = 18
+  check("back to 1x1", bed:set_block(1, 1) and bed.sizes[18] == nil and bed:ew() == 16)
   projects.delete(bp.id)
 end
 return passed, failed
