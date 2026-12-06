@@ -48,6 +48,7 @@ local TESTS = {
   "tests/test_history.lua",
   "tests/test_web_export.lua",
   "tests/test_guide.lua",
+  "tests/test_comfort.lua",
 }
 
 local function run_tests()
@@ -70,9 +71,34 @@ function love.load(args)
     if a == "--drop" then opts.drop = args[i + 1] end
     if a == "--theme" then opts.theme = args[i + 1] end
     if a == "--ui-size" then opts.ui_size = tonumber(args[i + 1]) end
+    if a == "--readable" then opts.readable = true end
     if a == "--export-web" then opts.export_web = args[i + 1] end
+    if a == "--make-thumbs" then opts.make_thumbs = true end
   end
   if opts.test then return run_tests() end
+  if opts.make_thumbs then
+    -- (for Kotatsu's makers) pictures for the example cards: run each example for 2.5 s
+    local Player = require("runtime.player")
+    love.filesystem.createDirectory("example-thumbs")
+    for _, ex in ipairs(projects.examples()) do
+      local p = projects.from_example(ex.id)
+      if p.data.mode == "events" then   -- code-free: write its code from the blocks first
+        local events = require("app.events")
+        events.save(p.dir, events.load(p.dir))
+      end
+      local pl = Player.new(p)
+      for f = 1, 150 do
+        pl.input.fake = { [4] = f >= 20 and f <= 23 }    -- tap Z once (past any title screen)
+        pl:tick()
+      end
+      pl:render()
+      pl:screenshot("example-thumbs/" .. ex.id .. ".png", 1)
+      pl:stop_audio()
+      projects.delete(p.id)
+    end
+    print("thumbs: " .. love.filesystem.getSaveDirectory() .. "/example-thumbs")
+    return love.event.quit()
+  end
   if opts.export_web then
     local web = require("app.web_export")
     if not web.ready() then
@@ -87,6 +113,7 @@ function love.load(args)
   end
   require("ui.theme").apply(projects.settings().theme or "kotatsu")
   require("ui.theme").ui_size = opts.ui_size or projects.settings().ui_size or 1
+  require("ui.theme").readable = opts.readable or projects.settings().readable or false
   if opts.theme then require("ui.theme").apply(opts.theme) end
   app:go_home()
   if opts.example then
@@ -126,6 +153,8 @@ function love.keypressed(key, scancode, isrepeat)
     theme.set_ui_size(math.floor((theme.ui_size + d) * 10 + 0.5) / 10)
     return
   end
+  -- the shortcuts window (when open) gets every key, so you can pick a new one
+  if require("app.shortcuts_dialog").keypressed(key) then return end
   -- the screen gets first look (the command palette lives there)
   if app.screen and app.screen.prekey and app.screen:prekey(key) then return end
   if ui.keypressed(key) then return end
@@ -135,6 +164,7 @@ end
 
 function love.textinput(t)
   if ui.ctrl() then return end      -- Ctrl+1 etc. are shortcuts, not typing
+  if require("app.shortcuts_dialog").open then return end
   if ui.focus then ui.textinput(t)
   elseif app.screen and app.screen.textinput then app.screen:textinput(t) end
 end

@@ -383,6 +383,41 @@ function Code:insert_block(text)
   self:changed()
 end
 
+-- brackets: the ( [ { next to the cursor and its partner, so you can see what goes with what.
+-- Returns the bracket's { line, column } and its partner's (nil when it has no partner: a missing bracket!)
+local OPEN = { ["("] = ")", ["["] = "]", ["{"] = "}" }
+local CLOSE = { [")"] = "(", ["]"] = "[", ["}"] = "{" }
+function Code:bracket_pair()
+  local line = self.lines[self.cy]
+  if not line then return nil end
+  local x = self.cx + 1                       -- just after the cursor...
+  local c = line:sub(x, x)
+  if not (OPEN[c] or CLOSE[c]) then           -- ...or just before it
+    x = self.cx
+    c = x >= 1 and line:sub(x, x) or ""
+  end
+  if not (OPEN[c] or CLOSE[c]) then return nil end
+  local dir = OPEN[c] and 1 or -1
+  local want = OPEN[c] or CLOSE[c]
+  local depth, y, i, steps = 0, self.cy, x, 0
+  while self.lines[y] and steps < 50000 do
+    local l = self.lines[y]
+    while i >= 1 and i <= #l do
+      local ch = l:sub(i, i)
+      if ch == c then
+        depth = depth + 1
+      elseif ch == want then
+        depth = depth - 1
+        if depth == 0 then return { self.cy, x }, { y, i } end
+      end
+      i, steps = i + dir, steps + 1
+    end
+    y = y + dir
+    if self.lines[y] then i = dir == 1 and 1 or #self.lines[y] end
+  end
+  return { self.cy, x }, nil
+end
+
 -- keyboard ------------------------------------------------------------------------
 -- "edit all copies" (Ctrl+D): extra single-line ranges that change together with the selection
 function Code:multi_ranges()
@@ -860,6 +895,8 @@ function Code:draw(x, y, w, h, err_line)
   local first = math.max(1, math.floor(self.scroll_y / LINE_H) + 1)
   local last = math.min(#rows, first + math.ceil(h / LINE_H) + 1)
   local sel = self:has_selection() and { self:sel_range() }
+  local bra, ket
+  if not sel then bra, ket = self:bracket_pair() end
 
   for r = first, last do
     local i = rows[r]
@@ -885,6 +922,15 @@ function Code:draw(x, y, w, h, err_line)
       end
     end
     ui.scissor(tx, y, w - GUTTER, h)
+    -- the bracket by the cursor and its partner (red when it has none)
+    for _, b in ipairs({ bra or false, ket or false }) do
+      if b and b[1] == i then
+        local bx = tx - self.scroll_x + font:getWidth(self.lines[i]:sub(1, b[2] - 1))
+        local bw = font:getWidth(self.lines[i]:sub(b[2], b[2]))
+        ui.rect(theme.a(ket and "accent" or "bad", ket and 0.22 or 0.35), bx - 1, ly - 1, bw + 2, LINE_H - 2, 3)
+        ui.border(ket and "accent" or "bad", bx - 1, ly - 1, bw + 2, LINE_H - 2, 3)
+      end
+    end
     local cx = tx - self.scroll_x
     for _, seg in ipairs(self.colored[i] or {}) do
       theme.set(seg[2])

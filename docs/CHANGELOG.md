@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.0 (in progress): the big upgrade
+## 0.12.0: the big upgrade (the guide inside, lessons, time machine, web export and comfort)
 
 ### Comfort (step 1)
 - **UI size:** make all of Kotatsu bigger or smaller (home screen, command palette, Ctrl+= / Ctrl+-).
@@ -107,6 +107,20 @@
   a jam project. The countdown sits in the status bar.
 - Fixed: a game's picture could be cut off if it was drawn while an editor panel was clipping the screen.
 - When the game runs beside the editors in a small window, its toolbar no longer spills over.
+
+### Home and comfort (step 10)
+- **Pictures of your games** on the home screen: when you stop playing, Kotatsu keeps a little picture.
+  The examples have pictures too.
+- **Readable text** (home screen, or the command palette): switches Kotatsu's letters to Atkinson
+  Hyperlegible, made by the Braille Institute so letters like l, I and 1 are hard to mix up.
+- **Change the keyboard shortcuts** (home screen → Keyboard shortcuts, or the palette) for Play, Save,
+  the guide, screenshots and more. Kotatsu stops you from picking a key that's already used.
+- **Matching brackets** light up in the code editor (red when one is missing its partner).
+- **Save a sound or the song as a .wav file** (command palette, in the SFX or Music tab).
+- Lots of projects? A **search box** appears, and the examples fold away to one line (click to open).
+- **What's new** note on the home screen the first time you open a new version.
+- **Learn: lessons** on the home screen carries on with the lesson you were doing.
+- Example cards shrink to fit small windows instead of running off the bottom.
 
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 

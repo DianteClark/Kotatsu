@@ -110,14 +110,37 @@ local files = {
   mono = "assets/fonts/DejaVuSansMono.ttf",
 }
 
+-- "readable text": Atkinson Hyperlegible, made by the Braille Institute so letters are hard to mix up
+-- (l, I and 1; O and 0). Symbols it doesn't have come from DejaVu.
+local readable_files = {
+  sans = "assets/fonts/AtkinsonHyperlegible-Regular.ttf",
+  bold = "assets/fonts/AtkinsonHyperlegible-Bold.ttf",
+  mono = "assets/fonts/AtkinsonHyperlegibleMono-Regular.ttf",
+}
+theme.readable = false
+
 -- fonts are made at the real pixel size for the current UI size, so text stays crisp when it's scaled
 theme.dpi = 1
 function theme.font(kind, size)
-  local key = kind .. size .. "@" .. theme.dpi
+  local key = kind .. size .. "@" .. theme.dpi .. (theme.readable and "r" or "")
   if not cache[key] then
-    cache[key] = love.graphics.newFont(files[kind], size, "normal", theme.dpi)
+    local f = love.graphics.newFont(files[kind], size, "normal", theme.dpi)
+    if theme.readable and readable_files[kind] then
+      local nice = love.graphics.newFont(readable_files[kind], size, "normal", theme.dpi)
+      nice:setFallbacks(f)
+      f = nice
+    end
+    cache[key] = f
   end
   return cache[key]
+end
+
+function theme.set_readable(on)
+  theme.readable = on and true or false
+  local projects = require("app.projects")
+  local st = projects.settings()
+  st.readable = theme.readable
+  projects.save_settings(st)
 end
 
 function theme.set(color, alpha)

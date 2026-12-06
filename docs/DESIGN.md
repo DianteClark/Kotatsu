@@ -48,6 +48,9 @@ window, offline, lightweight, and 100% free (MIT).
 | License | MIT. Donations maybe later; never paywalled features |
 | In-app guide | app/guide.lua parses docs/GUIDE.md (shipped inside the .love) into chapters of blocks; app/guide_panel.lua draws them with its own word wrap (bold, `code`, links). Emoji are swapped for symbols the UI font has |
 | Lessons | app/lessons.lua: each lesson is a new project with starter code and steps. A step's check runs a fresh Player headless for N frames with pretend button presses (Input.fake) and reads variables / counts screen colours. Every answer is tested to pass its step and all earlier ones |
+| Shortcuts | app/keys.lua: actions with default combos ("ctrl+shift+f5"); changes in settings.json `keys`. Editor keys (Ctrl+Z…) and plain typing keys can't be taken |
+| Readable text | settings.json `readable`; theme.font uses Atkinson Hyperlegible (+ Mono, a 400-weight instance made from the variable font; OFL, no reserved names) with DejaVu as fallback for symbols |
+| Thumbnails | thumb.png in the project folder, written by Workspace:stop when the game ran >30 frames with no error; left out of exports. Example pictures come from `love . --make-thumbs` |
 | Jam ideas | theme + twist + limit lists in app/guide.lua; project.json `jam = { theme, twist, limit, ends }` shows a countdown in the status bar |
 | Time machine | history/<project id>/<time>-<reason>.zip in the save folder; newest 40 kept; restoring snapshots the current state first |
 | Web export | love.js 11.4.1 (MIT) downloaded once from the npm registry into web-runtime/, unpacked in Lua (gzip + tar). The game is a .love built for "11.4". Runtime never reads a missing file (love.js errors on it) |

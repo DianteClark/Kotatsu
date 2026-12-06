@@ -6,9 +6,21 @@ local projects = require("app.projects")
 local palette = require("runtime.palette")
 local updater = require("app.updater")
 local history = require("app.history")
+local lessons = require("app.lessons")
+local shortcuts = require("app.shortcuts_dialog")
 
 local Home = {}
 Home.__index = Home
+
+-- shown once on the home screen after updating to this version (keep it short and friendly)
+local WHATS_NEW = {
+  ["0.12.0"] = {
+    "Press F1 in a project: the whole guide, right beside your work.",
+    "Lessons that check your work, and jam ideas when you're stuck.",
+    "Time machine, project .zip files and Export for the web (in Settings).",
+    "Pictures of your games here, readable text, and your own keyboard shortcuts.",
+  },
+}
 
 function Home.new(app)
   local self = setmetatable({ app = app, t = 0 }, Home)
@@ -26,6 +38,13 @@ function Home.new(app)
     self.notice = "The last update didn't start properly, so Kotatsu went back to version " .. projects.VERSION .. "."
   end
   if updater.can_update() then updater.check() end
+  -- first time on this version? (only people coming from an older one get the "what's new" note)
+  local s = projects.settings()
+  if s.seen_version ~= projects.VERSION then
+    if WHATS_NEW[projects.VERSION] and (s.seen_version or #self.list > 0) then self.whats_new = WHATS_NEW[projects.VERSION] end
+    s.seen_version = projects.VERSION
+    projects.save_settings(s)
+  end
   return self
 end
 
@@ -47,6 +66,8 @@ function Home:draw_update_banner(x, y, w)
     msg, button = ("Kotatsu %s is downloaded. Restart to start using it."):format(st.version), "Restart now"
   elseif st.status == "error" and st.forced then
     msg, button, colour = st.error, "Try again", "dim"
+  elseif self.whats_new then
+    return self:draw_whats_new(x, y, w)
   else
     return 0
   end
@@ -62,6 +83,26 @@ function Home:draw_update_banner(x, y, w)
     else st.status = "idle"; st.forced = true; updater.check(true) end
   end
   if self.notice and ui.button("OK", x + w - 72, y + 10, 60, 32) then self.notice = nil end
+  return h + 16
+end
+
+function Home:draw_whats_new(x, y, w)
+  local f, fb = theme.font("sans", 13), theme.font("bold", 15)
+  local lh = 21
+  local h = 46 + #self.whats_new * lh + 8
+  ui.rect("panel2", x, y, w, h, 10)
+  ui.rect("accent", x, y, 5, h, 3)
+  ui.text("New in Kotatsu " .. projects.VERSION, x + 20, y + 14, "text", fb)
+  for i, line in ipairs(self.whats_new) do
+    ui.text("•", x + 22, y + 40 + (i - 1) * lh, "accent", f)
+    ui.text(theme.fit(line, f, w - 200), x + 38, y + 40 + (i - 1) * lh, "dim", f)
+  end
+  if ui.button("Try a lesson", x + w - 142, y + 12, 130, 30, { style = "accent", font = theme.font("bold", 13) }) then
+    self.whats_new = nil
+    self:open(lessons.continue(self.list))
+    return 0
+  end
+  if ui.button("Got it", x + w - 142, y + 48, 130, 30, { font = f }) then self.whats_new = nil end
   return h + 16
 end
 
@@ -123,6 +164,37 @@ function Home:draw_art()
   love.graphics.pop()
 end
 
+-- a project's picture (thumb.png, saved when you stop playing). Kept until the file changes.
+function Home:thumb(path)
+  self.thumbs = self.thumbs or {}
+  local info = love.filesystem.getInfo(path)
+  if not info then return nil end
+  local t = self.thumbs[path]
+  if not t or t.modtime ~= info.modtime then
+    local ok, img = pcall(love.graphics.newImage, path)
+    if not ok then return nil end
+    img:setFilter("nearest", "nearest")
+    t = { img = img, modtime = info.modtime }
+    self.thumbs[path] = t
+  end
+  return t.img
+end
+
+-- the picture, fitted into a box (or the first letter of the name when there's no picture yet)
+function Home:draw_thumb(path, name, x, y, w, h)
+  local img = self:thumb(path)
+  ui.rect("bg", x, y, w, h, 6)
+  if img then
+    local s = math.min(w / img:getWidth(), h / img:getHeight())
+    local iw, ih = img:getWidth() * s, img:getHeight() * s
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(img, x + (w - iw) / 2, y + (h - ih) / 2, 0, s, s)
+  else
+    local letter = (name or "?"):match("[%w]") or "?"
+    ui.text(letter:upper(), x, y + h / 2 - 13, "faint", theme.font("bold", 22), "center", w)
+  end
+end
+
 function Home:open(p)
   projects.touch(p.id)
   self.app:open_project(p)
@@ -130,6 +202,13 @@ end
 
 function Home:draw()
   local W, H = ui.width(), ui.height()
+  ui.disabled = shortcuts.open
+  self:draw_home(W, H)
+  ui.disabled = false
+  shortcuts.draw(W, H)
+end
+
+function Home:draw_home(W, H)
   ui.rect("bg", 0, 0, W, H)
 
   -- left column: art, title, main buttons (smaller art on small windows, so nothing overlaps)
@@ -179,6 +258,7 @@ function Home:draw()
   if not self.newbox then           -- (the new-project box needs the room)
     self:draw_theme_picker(lx, sy - 44)
     self:draw_size_picker(lx, sy - 80)
+    self:draw_comfort(lx, sy - 116, lw)
   end
   if updater.can_update() then
     local on = updater.enabled()
@@ -202,24 +282,54 @@ function Home:draw()
   local top = 40 + self:draw_update_banner(rx, 24, rw)
   if top > 40 then top = top - 8 end
   ui.text("Your projects", rx, top, "text", theme.font("bold", 20))
+  if ui.button("Learn: lessons ▸", rx + rw - 150, top - 4, 150, 30, { style = "ghost", font = theme.font("sans", 13),
+      tip = "Short hands-on lessons that build a game step by step (carries on where you left off)" }) then
+    self:open(lessons.continue(self.list))
+    return
+  end
+  -- lots of projects? a search box to find one
+  local shown = self.list
+  if #self.list > 6 then
+    self.search = self.search or { text = "" }
+    local sw = math.min(240, rw - 360)
+    if sw > 100 then
+      ui.textbox(self.search, rx + rw - 160 - sw, top - 4, sw, 30, "find a project…")
+      local q = self.search.text:lower()
+      if q ~= "" then
+        shown = {}
+        for _, p in ipairs(self.list) do
+          if (p.data.name or p.id):lower():find(q, 1, true) then shown[#shown + 1] = p end
+        end
+      end
+    end
+  end
   local y = top + 40
   local card_h = 58
   -- the project list gets whatever room the examples leave (it scrolls)
+  -- (with a few projects of your own, the examples fold away to one line: click to see them)
+  if self.show_examples == nil then self.show_examples = #self.list < 3 end
   local ex_rows = math.ceil(#self.examples / 2)
-  local examples_h = 40 + ex_rows * 90 + 20
+  local examples_h = self.show_examples and (40 + ex_rows * 90 + 20) or 60
   local list_h = math.max(card_h, H - y - 20 - examples_h)
-  if #self.list > 0 then list_h = math.min(list_h, #self.list * (card_h + 10) - 10) end
-  if #self.list == 0 then
+  if #shown > 0 then list_h = math.min(list_h, #shown * (card_h + 10) - 10) end
+  if #shown == 0 and #self.list > 0 then
+    ui.text("No project has \"" .. self.search.text .. "\" in its name.", rx + 4, y + 10, "dim", theme.font("sans", 14))
+    y = y + 50
+  elseif #self.list == 0 then
     ui.rect("panel", rx, y, rw, 80, 10)
-    ui.text("No projects yet. Make a new one, or start from an example below!", rx + 20, y + 22, "dim",
-            theme.font("sans", 15), "left", rw - 40)
+    ui.text("No projects yet. Make a new one, start from an example below, or learn with the lessons!", rx + 20, y + 14,
+            "dim", theme.font("sans", 15), "left", rw - 220)
+    if ui.button("Start lesson 1", rx + rw - 180, y + 22, 160, 36, { style = "accent" }) then
+      self:open(lessons.start("hello"))
+      return
+    end
     y = y + 100
   else
     ui.scissor(rx, y, rw, list_h)
     if ui.inside(rx, y, rw, list_h) then
-      self.scroll = math.max(0, math.min(self.scroll - ui.wheel * 40, math.max(0, #self.list * (card_h + 10) - list_h)))
+      self.scroll = math.max(0, math.min(self.scroll - ui.wheel * 40, math.max(0, #shown * (card_h + 10) - list_h)))
     end
-    for i, p in ipairs(self.list) do
+    for i, p in ipairs(shown) do
       local cy = y + (i - 1) * (card_h + 10) - self.scroll
       if cy + card_h > y and cy < y + list_h then
         local hover = ui.inside(rx, cy, rw, card_h) and ui.inside(rx, y, rw, list_h)
@@ -250,11 +360,14 @@ function Home:draw()
           if ui.button("Keep it", rx + rw - 100, cy + 13, 88, 32, { style = "accent" }) then self.deleting = nil end
         else
           local f = theme.font("bold", 16)
-          local text_w = rw - 44 - (hover and 234 or 0)
-          ui.text(theme.fit(p.data.name or p.id, f, text_w), rx + 22, cy + 10, "text", f)
+          self:draw_thumb(p.dir .. "/thumb.png", p.data.name or p.id, rx + 16, cy + 6, 82, card_h - 12)
+          local tx = rx + 112
+          local text_w = rw - 124 - (hover and 234 or 0)
+          ui.text(theme.fit(p.data.name or p.id, f, text_w), tx, cy + 10, "text", f)
           local when = p.modtime > 0 and os.date("%b %d, %H:%M", p.modtime) or ""
-          ui.text(theme.fit(("%dx%d · edited %s"):format(p.data.width, p.data.height, when), theme.font("sans", 12), text_w),
-                  rx + 22, cy + 33, "dim", theme.font("sans", 12))
+          local what = p.data.lesson and "lesson" or (p.data.mode == "events" and "code-free" or nil)
+          ui.text(theme.fit(("%s%dx%d · edited %s"):format(what and (what .. " · ") or "", p.data.width, p.data.height, when),
+                  theme.font("sans", 12), text_w), tx, cy + 33, "dim", theme.font("sans", 12))
           if hover then
             local fs12 = theme.font("sans", 12)
             if ui.button("Copy", rx + rw - 230, cy + 15, 58, 28, { font = fs12, tip = "Make a copy of this project" }) then
@@ -277,21 +390,43 @@ function Home:draw()
     y = y + list_h + 20
   end
 
-  ui.text("Examples", rx, y, "text", theme.font("bold", 20))
+  local ef = theme.font("bold", 20)
+  local label = (self.show_examples and "▾ " or "▸ ") .. "Examples"
+  ui.text(label, rx, y, "text", ef)
+  if not self.show_examples then
+    ui.text(#self.examples .. " games to open, play and change", rx + ef:getWidth(label) + 14, y + 6, "faint", theme.font("sans", 13))
+  end
+  local ehover = ui.inside(rx, y - 4, rw, 32)
+  if ehover then ui.hand = true end
+  ui.tip(self.show_examples and "Fold the examples away" or "Show the examples", rx, y - 4, ef:getWidth(label) + 10, 32)
+  if ui.clicked(rx, y - 4, rw, 32) then self.show_examples = not self.show_examples end
+  if not self.show_examples then return end
   y = y + 40
   local ew = math.floor((rw - 20) / 2)
+  -- cards get a little shorter when the window is small, so they all fit
+  local rows = math.ceil(#self.examples / 2)
+  local pitch = math.max(62, math.min(90, math.floor((H - y - 16) / math.max(1, rows))))
+  local ch = pitch - 12
+  local two_lines = ch >= 70
   for i, ex in ipairs(self.examples) do
     local ex_x = rx + ((i - 1) % 2) * (ew + 20)
-    local ex_y = y + math.floor((i - 1) / 2) * 90
-    local hover = ui.inside(ex_x, ex_y, ew, 78)
+    local ex_y = y + math.floor((i - 1) / 2) * pitch
+    local hover = ui.inside(ex_x, ex_y, ew, ch)
     if hover then ui.hand = true end
-    ui.rect(hover and "hover" or "panel", ex_x, ex_y, ew, 78, 10)
-    ui.text(theme.fit(ex.name, theme.font("bold", 16), ew - 36), ex_x + 18, ex_y + 12, "accent2", theme.font("bold", 16))
+    ui.rect(hover and "hover" or "panel", ex_x, ex_y, ew, ch, 10)
+    local pic = ew > 330 and math.floor((ch - 16) * 16 / 9) or 0          -- (no picture when the cards are narrow)
+    if pic > 0 then self:draw_thumb("examples/" .. ex.id .. "/thumb.png", ex.name, ex_x + 10, ex_y + 8, math.floor((ch - 16) * 16 / 9), ch - 16) end
+    local tx, tw = ex_x + 18 + pic, ew - 36 - pic
+    ui.text(theme.fit(ex.name, theme.font("bold", 16), tw), tx, ex_y + (two_lines and 12 or 9), "accent2", theme.font("bold", 16))
     local fs12 = theme.font("sans", 12)
-    local _, wrapped = fs12:getWrap(ex.about, ew - 36)
-    if #wrapped > 2 then wrapped[2] = theme.fit(wrapped[2] .. "…", fs12, ew - 36); wrapped = { wrapped[1], wrapped[2] } end
-    ui.text(table.concat(wrapped, "\n"), ex_x + 18, ex_y + 36, "dim", fs12)
-    if ui.clicked(ex_x, ex_y, ew, 78) then
+    local _, wrapped = fs12:getWrap(ex.about, tw)
+    local keep = two_lines and 2 or 1
+    if #wrapped > keep then
+      wrapped[keep] = theme.fit(wrapped[keep] .. "…", fs12, tw)
+      for j = #wrapped, keep + 1, -1 do wrapped[j] = nil end
+    end
+    ui.text(table.concat(wrapped, "\n"), tx, ex_y + (two_lines and 36 or 34), "dim", fs12)
+    if ui.clicked(ex_x, ex_y, ew, ch) then
       local p = projects.from_example(ex.id)
       self:open(p)
       return
@@ -335,6 +470,20 @@ function Home:draw_size_picker(x, y)
     theme.set_ui_size(math.floor((theme.ui_size + 0.1) * 10 + 0.5) / 10)
   end
   ui.text(pct, x + 120, y + 7, "faint", fs)
+end
+
+-- readable text and keyboard shortcuts
+function Home:draw_comfort(x, y, w)
+  local fs = theme.font("sans", 12)
+  if ui.button(theme.readable and "Readable text: on" or "Readable text: off", x, y, 150, 26, { font = fs,
+      style = theme.readable and "accent" or "normal",
+      tip = "Atkinson Hyperlegible: letters made to be hard to mix up (l, I, 1, O, 0). Easier on tired eyes too." }) then
+    theme.set_readable(not theme.readable)
+  end
+  if ui.button("Keyboard shortcuts", x + 158, y, math.min(150, w - 158), 26, { font = fs,
+      tip = "See and change the keys for Play, Save, the guide…" }) then
+    shortcuts.show()
+  end
 end
 
 function Home:create()

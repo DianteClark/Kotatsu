@@ -24,6 +24,8 @@ local DOCS = require("app.api_docs")
 local history = require("app.history")
 local web_export = require("app.web_export")
 local GuidePanel = require("app.guide_panel")
+local keys = require("app.keys")
+local shortcuts = require("app.shortcuts_dialog")
 local scripts = require("app.scripts")
 
 local Workspace = {}
@@ -258,7 +260,7 @@ function Workspace:commands()
     add("Go to line...", ":", function(ws) ws:set_tab("code"); ws.palette:show(":") end)
     add("New script", "", function(ws) ws:set_tab("code"); ws.show_files = true; ws.files:start("file") end)
     add("New folder", "", function(ws) ws:set_tab("code"); ws.show_files = true; ws.files:start("folder") end)
-    add("Show / hide script list", "Ctrl+B", function(ws) ws:set_tab("code"); ws.show_files = not ws.show_files end)
+    add("Show / hide script list", keys.label_for("scripts"), function(ws) ws:set_tab("code"); ws.show_files = not ws.show_files end)
     for _, path in ipairs(scripts.paths(self.project.dir)) do
       add("Open " .. path, "script", function(ws) ws:open_script(path) end)
     end
@@ -318,11 +320,14 @@ function Workspace:commands()
     key("sfx", "Next sound", "]", "]")
     key("sfx", "Copy sound", "Ctrl+C", "c", { "lctrl" })
     key("sfx", "Paste sound", "Ctrl+V", "v", { "lctrl" })
+    add("Save this sound as a .wav file", "", function(ws) ws:save_wav("sfx") end)
   end
   per_tab.music = function()
     key("music", "Play / stop music", "Space", "space")
     key("music", "Copy pattern", "Ctrl+C", "c", { "lctrl" })
     key("music", "Paste pattern", "Ctrl+V", "v", { "lctrl" })
+    add("Save the song as a .wav file", "", function(ws) ws:save_wav("song") end)
+    add("Save this pattern as a .wav file", "", function(ws) ws:save_wav("pattern") end)
   end
   if per_tab[self.tab] then per_tab[self.tab]() end
   if self.tab ~= "events" then
@@ -330,19 +335,23 @@ function Workspace:commands()
     key(self.tab, "Redo", "Ctrl+Y", "y", { "lctrl" })
   end
   -- everywhere
-  add("Play game", "F5", function(ws) ws:play("full") end)
-  add("Play beside the editors", "Shift+F5", function(ws) ws:play("beside") end)
+  add("Play game", keys.label_for("play"), function(ws) ws:play("full") end)
+  add("Play beside the editors", keys.label_for("play_beside"), function(ws) ws:play("beside") end)
   add("Open captures folder (screenshots, GIFs)", "", function(ws)
     love.filesystem.createDirectory("recordings"); love.filesystem.createDirectory("screenshots")
     projects.open_in_os(love.filesystem.getSaveDirectory() .. "/" .. (ws.last_capture and ws.last_capture:match("^[^/]+") or "recordings"))
   end)
-  add("Save everything", "Ctrl+S", function(ws) ws:save_all() end)
+  add("Save everything", keys.label_for("save"), function(ws) ws:save_all() end)
+  add("Keyboard shortcuts (change them)", "", function() shortcuts.show() end)
+  add(theme.readable and "Readable text: turn off" or "Readable text: turn on (easier letters)", "", function()
+    theme.set_readable(not theme.readable)
+  end)
   for i, t in ipairs(TABS) do
     add("Go to " .. t.label, "Ctrl+" .. i, function(ws) ws:set_tab(t.id) end)
   end
   add("Open settings", "", function(ws) ws.settings = true; ws.budget_info = ws:budget() end)
   add("Time machine (go back to an earlier version)", "", function(ws) ws:open_time_machine() end)
-  add("Guide: read and search", "F1", function(ws) ws.show_guide = true; ws.guide.page = "read" end)
+  add("Guide: read and search", keys.label_for("guide"), function(ws) ws.show_guide = true; ws.guide.page = "read" end)
   add("Guide: lessons", "", function(ws) ws.show_guide = true; ws.guide.page = "lessons" end)
   add("Guide: a jam idea", "", function(ws) ws.show_guide = true; ws.guide.page = "jam" end)
   add("Export for the web (itch.io)", "", function(ws) ws:export_web() end)
@@ -457,7 +466,7 @@ end
 
 -- runs before text boxes see the key
 function Workspace:prekey(key)
-  if key == "p" and ui.ctrl() and ui.shift() then
+  if keys.is("palette", key) then
     if self.palette.open then self.palette:close() else self:stop(); self.settings = false; self.palette:show() end
     return true
   end
@@ -524,7 +533,7 @@ end
 function Workspace:start_recording()
   if not self.player then return end
   self.recording = { frames = {}, last = self.player.frame }
-  self:say("Recording a GIF... (F9 or the button again to stop)")
+  self:say("Recording a GIF... (" .. keys.label_for("record") .. " or the button again to stop)")
 end
 
 function Workspace:stop_recording()
@@ -650,7 +659,12 @@ end
 
 function Workspace:stop()
   if self.recording then self:stop_recording() end
-  if self.player then self.player:stop_audio() end
+  local p = self.player
+  if p then
+    p:stop_audio()
+    -- a little picture of the game for the home screen (when it ran for a moment without errors)
+    if not p.error and p.frame > 30 then pcall(p.screenshot, p, self.project.dir .. "/thumb.png", 1) end
+  end
   self.player = nil
 end
 
@@ -737,11 +751,11 @@ function Workspace:draw_topbar(W)
   end
 
   if ui.button("Guide", W - 328, 8, 66, 32, { style = self.show_guide and "accent" or "ghost",
-      tip = "The guide, lessons and jam ideas (F1)" }) then
+      tip = "The guide, lessons and jam ideas (" .. keys.label_for("guide") .. ")" }) then
     self.show_guide = not self.show_guide
   end
   if not self.player and ui.button("◧", W - 254, 8, 32, 32, { style = "ghost",
-      tip = "Play beside the editors (Shift+F5): change code, sprites and the map while the game runs" }) then
+      tip = "Play beside the editors (" .. keys.label_for("play_beside") .. "): change code, sprites and the map while the game runs" }) then
     self:play("beside")
   end
   if ui.button("Settings", W - 220, 8, 100, 32, { style = self.settings and "accent" or "ghost",
@@ -752,7 +766,7 @@ function Workspace:draw_topbar(W)
   if self.player then
     if ui.button("Stop", W - 110, 8, 100, 32) then self:stop() end
   else
-    if ui.button("Play", W - 110, 8, 100, 32, { style = "accent", tip = "Save and run your game (F5). Esc stops it." }) then self:play("full") end
+    if ui.button("Play", W - 110, 8, 100, 32, { style = "accent", tip = "Save and run your game (" .. keys.label_for("play") .. "). Esc stops it." }) then self:play("full") end
   end
 end
 
@@ -781,12 +795,14 @@ function Workspace:draw_play_toolbar(x, y, w)
     bx = bx + bw + 6
     return hit
   end
-  if btn(p.paused and "▶ Resume" or "❚❚ Pause", "Pause or resume the game (F7)", p.paused) then p:set_paused(not p.paused) end
-  if btn("Step", "Run exactly one frame, then pause again (F8)") then p:step() end
-  if btn("Screenshot", "Save a picture of the game (F6)") then self:screenshot() end
+  if btn(p.paused and "▶ Resume" or "❚❚ Pause", "Pause or resume the game (" .. keys.label_for("pause") .. ")", p.paused) then
+    p:set_paused(not p.paused)
+  end
+  if btn("Step", "Run exactly one frame, then pause again (" .. keys.label_for("step") .. ")") then p:step() end
+  if btn("Screenshot", "Save a picture of the game (" .. keys.label_for("screenshot") .. ")") then self:screenshot() end
   local rec_label = self.recording and ("● Stop (" .. math.floor(#self.recording.frames / 20) .. "s)") or
     (self.gif_job and ("Making GIF " .. math.floor(self.gif_job.progress * 100) .. "%") or "● Record GIF")
-  if btn(rec_label, "Record the game as an animated GIF, up to 15 seconds (F9)", self.recording ~= nil) and not self.gif_job then
+  if btn(rec_label, "Record the game as an animated GIF, up to 15 seconds (" .. keys.label_for("record") .. ")", self.recording ~= nil) and not self.gif_job then
     if self.recording then self:stop_recording() else self:start_recording() end
   end
   if btn("Variables", "Show your game's variables, changing live", self.show_vars) then self.show_vars = not self.show_vars end
@@ -839,12 +855,13 @@ function Workspace:draw_game(x, y, w, h)
   p:present(x + 12, y + 12, w - 24, h - 40)
   if beside then
     ui.border(p.focused and "accent" or "line", x + 4, y + 4, w - 8, h - 30, 6)
-    local hint = p.focused and "the game has the keyboard  ·  click the editors to take it back  ·  Ctrl+S reloads your code"
+    local hint = p.focused and "the game has the keyboard  ·  click the editors to take it back  ·  " .. keys.label_for("save") .. " reloads your code"
       or "click the game to play  ·  changes to sprites and the map show up live"
     ui.text(theme.fit(hint, theme.font("sans", 12), w - 24), x + 12, y + h - 22, p.focused and "accent2" or "faint", theme.font("sans", 12))
   else
-    ui.text("F5 restart  ·  Esc stop  ·  F7 pause  ·  F8 step  ·  F6 screenshot  ·  F9 record", x + 16, y + h - 22, "faint",
-            theme.font("sans", 12))
+    local hint = ("%s restart  ·  Esc stop  ·  %s pause  ·  %s step  ·  %s screenshot  ·  %s record"):format(
+      keys.label_for("play"), keys.label_for("pause"), keys.label_for("step"), keys.label_for("screenshot"), keys.label_for("record"))
+    ui.text(theme.fit(hint, theme.font("sans", 12), w - 32), x + 16, y + h - 22, "faint", theme.font("sans", 12))
   end
   if p.error then
     self.last_error = { file = p.error.file or "main.lua", line = p.error.line }
@@ -1019,6 +1036,29 @@ function Workspace:draw_settings(W, H)
   end
 end
 
+-- a sound or the song as a .wav file (in the captures folder), for videos or other tools
+function Workspace:save_wav(what)
+  local audio = require("runtime.audio")
+  local music = require("runtime.music")
+  local data, name
+  if what == "sfx" then
+    local def = self.sfx.bank[self.sfx.slot]
+    if not def or audio.length(def) == 0 then self:say("This sound is empty"); return end
+    data, name = audio.render(def), "sfx" .. self.sfx.slot
+  else
+    local m = self.music.m
+    local order = what == "pattern" and { self.music.pattern } or m.song
+    if #order == 0 then self:say("The song is empty: add patterns to it first"); return end
+    data, name = music.render(m, order), what == "pattern" and ("pattern" .. self.music.pattern) or "song"
+  end
+  love.filesystem.createDirectory("recordings")
+  local path = ("recordings/%s-%s.wav"):format(self.project.id, name)
+  love.filesystem.write(path, require("lib.wav").encode(data))
+  self.last_capture = path
+  self:say("Saved " .. path .. "  (palette: Open captures folder)")
+  return path
+end
+
 -- the web version: downloads love.js the first time (in the background), then builds
 function Workspace:export_web()
   self:save_all(true)
@@ -1120,7 +1160,7 @@ end
 
 function Workspace:draw()
   local W, H = ui.width(), ui.height()
-  ui.disabled = (self.settings or self.timemachine or self.palette.open) and true or false
+  ui.disabled = (self.settings or self.timemachine or self.palette.open or shortcuts.open) and true or false
   ui.rect("bg", 0, 0, W, H)
   local x, y, w, h = 0, TOP, W, H - TOP - STATUS
   if self.player and self.play_mode ~= "beside" then
@@ -1152,6 +1192,7 @@ function Workspace:draw()
   if self.settings then self:draw_settings(W, H) end
   if self.timemachine then self:draw_time_machine(W, H) end
   self.palette:draw(W, H, self)
+  shortcuts.draw(W, H)
 end
 
 function Workspace:draw_editors(x, y, w, h)
@@ -1160,14 +1201,14 @@ function Workspace:draw_editors(x, y, w, h)
     if self.show_files then
       local fw = self.files_w.w
       self.files:draw(x, y, fw, h, self.code.name)
-      if ui.collapse_button(false, x + fw - 28, y + 6, true, "Hide the script list (Ctrl+B)") then self.show_files = false end
+      if ui.collapse_button(false, x + fw - 28, y + 6, true, "Hide the script list (" .. keys.label_for("scripts") .. ")") then self.show_files = false end
       ui.resize_edge(self.files_w, x + fw, y, h, "right", 170, math.min(420, w * 0.4))
       x, w = x + fw, w - fw
     else
       -- folded away: a thin strip with a » to bring it back
       ui.rect("panel", x, y, 26, h)
       ui.rect("line", x + 25, y, 1, h)
-      if ui.collapse_button(true, x + 2, y + 6, true, "Show the script list (Ctrl+B)") then self.show_files = true end
+      if ui.collapse_button(true, x + 2, y + 6, true, "Show the script list (" .. keys.label_for("scripts") .. ")") then self.show_files = true end
       x, w = x + 26, w - 26
     end
     local err_line = self.last_error and self.last_error.file == self.code.name and self.last_error.line or nil
@@ -1210,14 +1251,14 @@ function Workspace:keypressed(key)
   local ctrl = ui.ctrl()
   local p = self.player
   local beside = p and self.play_mode == "beside"
-  if (key == "f5" or (ctrl and key == "r")) and ui.shift() then
+  if keys.is("play_beside", key) then
     self:play("beside")
-  elseif key == "f5" or (ctrl and key == "r") then
+  elseif keys.is("play", key) then
     self:play(beside and "beside" or "full")
-  elseif p and key == "f6" then self:screenshot()
-  elseif p and key == "f7" then p:set_paused(not p.paused)
-  elseif p and key == "f8" then p:step()
-  elseif p and key == "f9" then
+  elseif p and keys.is("screenshot", key) then self:screenshot()
+  elseif p and keys.is("pause", key) then p:set_paused(not p.paused)
+  elseif p and keys.is("step", key) then p:step()
+  elseif p and keys.is("record", key) then
     if self.recording then self:stop_recording() elseif not self.gif_job then self:start_recording() end
   elseif key == "escape" and beside and p.focused then
     p.focused = false
@@ -1227,11 +1268,11 @@ function Workspace:keypressed(key)
     self.timemachine = nil
   elseif key == "escape" and self.settings then
     self.settings = false
-  elseif key == "f1" then
+  elseif keys.is("guide", key) then
     self.show_guide = not self.show_guide
-  elseif ctrl and key == "s" then
+  elseif keys.is("save", key) then
     self:save_all()
-  elseif ctrl and key == "b" and self.tab == "code" then
+  elseif keys.is("scripts", key) and self.tab == "code" then
     self.show_files = not self.show_files
   elseif ctrl and tonumber(key) and TABS[tonumber(key)] then
     self:set_tab(TABS[tonumber(key)].id)

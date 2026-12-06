@@ -231,6 +231,9 @@ with `main.lua` and a starter. Everything is saved as plain files you can open w
 - **Lessons** (in the guide): short steps that build a real game, and **Check my work** tells you how
   you're doing. Each lesson is its own project.
 - **Jam ideas** (in the guide): a random idea when you don't know what to make, with an optional timer.
+- **Readable text** (home screen): easier-to-tell-apart letters everywhere in Kotatsu.
+- **Keyboard shortcuts** (home screen): see them all, and change Play, Save and friends to keys you like.
+- **Your games' pictures** on the home screen are taken when you stop playing.
 - **Updates:** when a new Kotatsu is out, the home screen says so. **Update now**, then **Restart now**.
 - **Oops, I broke it!** Settings → **Time machine** lists a copy from every save. **Go back to this**,
   and your newer version is kept too, so you can always come back.

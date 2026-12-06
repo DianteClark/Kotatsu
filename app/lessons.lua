@@ -750,6 +750,18 @@ function lessons.start(id)
   return p
 end
 
+-- "carry on learning": the lesson project you were last working on, or the next lesson as a new project
+function lessons.continue(list)
+  local done = lessons.done()
+  for _, p in ipairs(list or projects.list()) do      -- (most recent first)
+    if p.data.lesson and not done[p.data.lesson.id] then return p end
+  end
+  for _, l in ipairs(lessons.LIST) do
+    if not done[l.id] then return lessons.start(l.id) end
+  end
+  return lessons.start(lessons.LIST[1].id)
+end
+
 -- which lessons have been finished (kept in Kotatsu's settings, so it's the same for every project)
 function lessons.done()
   return projects.settings().lessons_done or {}
