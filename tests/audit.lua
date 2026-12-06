@@ -91,7 +91,8 @@ return function(app)
       app.screen = ws_for(meadow); app.screen:set_tab(tab); app.screen:play("beside") end,
       function() app.screen:stop() end }
   end
-  for _, page in ipairs({ "read", "lessons", "jam" }) do
+  love.filesystem.write(meadow.dir .. "/notes.json", '{"notes":[{"text":"make the second level harder, and add a boss at the end with three hit points","done":false},{"text":"fix the jump","done":true}]}')
+  for _, page in ipairs({ "read", "lessons", "jam", "notes" }) do
     SCENES[#SCENES + 1] = { "guide/" .. page, function()
       app.screen = ws_for(meadow); app.screen.show_guide = true; app.screen.guide.page = page end }
   end

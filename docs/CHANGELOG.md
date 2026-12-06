@@ -2,6 +2,10 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### Project notes
+- A **Notes** page beside the guide: jot down ideas, bugs and things to do for this project, and tick them
+  off. Kept in the project as `notes.json`.
+
 ### The Sound lab
 - The SFX tab's presets became the **Sound lab**: Jump, Coin, Laser, Explosion, Hit, Power up and Blip make a
   **new variation every click**, and **change it** gives Mutate, Higher, Lower (Shift: an octave), Reverse,

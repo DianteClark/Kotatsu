@@ -812,7 +812,7 @@ function Workspace:draw_topbar(W)
     if self.lib then self.lib = nil else LibraryWindow.open(self) end
   end
   if ui.button("Guide", W - 328, 8, 66, 32, { style = self.show_guide and "accent" or "ghost",
-      tip = "The guide, lessons and jam ideas (" .. keys.label_for("guide") .. ")" }) then
+      tip = "The guide, lessons, jam ideas and this project's notes (" .. keys.label_for("guide") .. ")" }) then
     self.show_guide = not self.show_guide
   end
   if not self.player and ui.button("◧", W - 254, 8, 32, 32, { style = "ghost",

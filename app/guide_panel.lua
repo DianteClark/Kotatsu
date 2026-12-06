@@ -1,6 +1,6 @@
 -- The Guide panel: sits on the right of the workspace (F1 or the Guide button).
--- Three pages: Read (the whole guide, searchable), Learn (courses of hands-on lessons, with "Check my work"),
--- and Jam (a random idea to make a game about, with an optional timer).
+-- Four pages: Read (the whole guide, searchable), Learn (courses of hands-on lessons, with "Check my work"),
+-- Jam (a random idea to make a game about, with an optional timer) and Notes (this project's notes and to-dos).
 
 local ui = require("ui.ui")
 local theme = require("ui.theme")
@@ -20,7 +20,7 @@ function Panel.new(ws)
   local self = setmetatable({ ws = ws }, Panel)
   self.page = ws.project.data.lesson and "lessons" or "read"
   self.search = { text = "" }
-  self.scroll = { read = 0, lessons = 0, jam = 0 }
+  self.scroll = { read = 0, lessons = 0, jam = 0, notes = 0 }
   self.chapter = nil         -- the chapter being read (nil = the list of chapters)
   self.layouts = {}
   self.idea = ws.project.data.jam or guide.jam_idea()
@@ -158,8 +158,8 @@ function Panel:draw(x, y, w, h)
   ui.rect("panel", x, y, w, h)
   ui.rect("line", x, y, 1, h)
   -- the three pages
-  local tabs = { { "read", "Read" }, { "lessons", "Learn" }, { "jam", "Jam ideas" } }
-  local tw = math.floor((w - 56) / 3)
+  local tabs = { { "read", "Read" }, { "lessons", "Learn" }, { "jam", "Jam" }, { "notes", "Notes" } }
+  local tw = math.floor((w - 56) / #tabs)
   for i, t in ipairs(tabs) do
     if ui.button(t[2], x + 8 + (i - 1) * tw, y + 6, tw - 4, 30, { style = self.page == t[1] and "accent" or "ghost",
         font = theme.font(self.page == t[1] and "bold" or "sans", 13) }) then
@@ -179,6 +179,7 @@ function Panel:draw(x, y, w, h)
   ui.clip(x + 1, cy, w - 1, ch)
   if self.page == "read" then self:draw_read(x, cy, w, ch)
   elseif self.page == "lessons" then self:draw_lessons(x, cy, w, ch)
+  elseif self.page == "notes" then self:draw_notes(x, cy, w, ch)
   else self:draw_jam(x, cy, w, ch) end
   ui.clip()
   love.graphics.setScissor(sx, sy, sw, sh)
@@ -635,6 +636,75 @@ function Panel:start_lesson(id)
   ws:save_all(true)
   local p = lessons.start(id)
   ws.app:open_project(p)
+end
+
+-- notes: this project's notes and to-dos (notes.json), each a line you can tick off ---------------------
+local json = require("lib.json")
+function Panel:notes()
+  if not self.notes_list then
+    local raw = love.filesystem.getInfo(self.ws.project.dir .. "/notes.json") and love.filesystem.read(self.ws.project.dir .. "/notes.json")
+    local ok, t = pcall(json.decode, raw or "")
+    self.notes_list = ok and type(t) == "table" and type(t.notes) == "table" and t.notes or {}
+  end
+  return self.notes_list
+end
+function Panel:save_notes()
+  love.filesystem.write(self.ws.project.dir .. "/notes.json", json.encode({ notes = self.notes_list }, true))
+end
+
+function Panel:draw_notes(x, y, w, h)
+  local f, f12 = theme.font("sans", 14), theme.font("sans", 12)
+  local list = self:notes()
+  local cw = w - PAD * 2
+  self.note_box = self.note_box or { text = "" }
+  local intro = "Ideas, bugs to fix, things to do next. Kept with this project."
+  ui.text(intro, x + PAD, y + 12, "dim", f12, "left", cw)
+  local _, il = f12:getWrap(intro, cw)
+  local by = y + 18 + #il * f12:getHeight()
+  ui.textbox(self.note_box, x + PAD, by, cw - 70, 32, "add a note, then Enter")
+  if ui.button("Add", x + PAD + cw - 62, by, 62, 32, { style = "accent" }) or self.note_box.committed then
+    self.note_box.committed = false
+    local t = self.note_box.text:gsub("^%s+", ""):gsub("%s+$", "")
+    if t ~= "" then
+      table.insert(list, 1, { text = t, done = false })
+      self:save_notes()
+      self.note_box.text = ""
+      ui.focus = self.note_box
+    end
+  end
+  -- to do first, then done (faded)
+  local order = {}
+  for i, n in ipairs(list) do if not n.done then order[#order + 1] = i end end
+  for i, n in ipairs(list) do if n.done then order[#order + 1] = i end end
+  local top = by + 44
+  local view = y + h - top
+  local s = self:scrolling("notes", x, top, w, view, self.notes_h or view)
+  local sx, sy, sw, sh = love.graphics.getScissor()
+  ui.intersect_scissor(x + 1, top, w - 1, view)
+  ui.clip(x + 1, top, w - 1, view)
+  local cy = top - s
+  if #list == 0 then ui.text("No notes yet.", x + PAD, cy + 6, "faint", f) end
+  for _, i in ipairs(order) do
+    local n = list[i]
+    local lines, lh = wrap(n.text, cw - 64, 14)
+    local rh = math.max(32, #lines * lh + 10)
+    local hover = ui.inside(x + PAD, cy, cw, rh)
+    if hover then ui.rect("hover", x + PAD - 4, cy, cw + 8, rh, 6) end
+    ui.rect(n.done and "good" or "bg", x + PAD, cy + 7, 18, 18, 4)
+    ui.border(n.done and "good" or "line", x + PAD, cy + 7, 18, 18, 4)
+    if n.done then ui.text("✓", x + PAD, cy + 7, "bg", theme.font("bold", 13), "center", 18) end
+    if ui.clicked(x + PAD, cy + 4, 24, 24) then n.done = not n.done; self:save_notes() end
+    draw_lines(lines, lh, x + PAD + 30, cy + 6, 14, n.done and "faint" or "text")
+    if hover and ui.icon_button("trash", x + PAD + cw - 28, cy + 4, 26, 24, { style = "ghost", tip = "Delete this note" }) then
+      table.remove(list, i)
+      self:save_notes()
+      break
+    end
+    cy = cy + rh + 4
+  end
+  self.notes_h = cy + s - top + 10
+  ui.clip(x + 1, y, w - 1, h)
+  love.graphics.setScissor(sx, sy, sw, sh)
 end
 
 -- jam ideas ----------------------------------------------------------------------------------------
