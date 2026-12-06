@@ -46,6 +46,8 @@ courses.RANKS = {
     courses = {
       { id = "ai", title = "Smart enemies", blurb = "Grids, neighbours, and pathfinding that walks around walls.",
         lessons = require("app.learn.ai") },
+      { id = "procedural", title = "Procedural worlds", blurb = "Seeds, caves that grow themselves, and endless hills.",
+        lessons = require("app.learn.procedural") },
     },
   },
 }

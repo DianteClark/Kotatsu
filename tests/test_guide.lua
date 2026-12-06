@@ -115,7 +115,7 @@ for _, rank in ipairs(lessons.RANKS) do
     end
   end
 end
-check("courses: every lesson once", all_found and #lessons.LIST >= 27)
+check("courses: every lesson once", all_found and #lessons.LIST >= 30)
 check("courses: five ranks, beginner to master", #lessons.RANKS == 5 and lessons.RANKS[5].id == "master")
 
 -- Run ▸ in the guide: examples run in a sandbox with your project's sprites

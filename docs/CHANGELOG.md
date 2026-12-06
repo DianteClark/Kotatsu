@@ -74,11 +74,13 @@
 - **Home:** with lots of projects, sort them by **Recent** or **A–Z** (remembered) next to the search box.
 
 ### Learn: from your first line of code to Master Game Dev
-- **The Lessons page is now Learn:** 24 hands-on lessons in courses, grouped into five ranks:
+- **The Lessons page is now Learn:** 30 hands-on lessons in courses, grouped into five ranks:
   **Seedling** (first steps), **Apprentice** (Lua basics: maths, decisions, loops, functions),
   **Crafter** (tables of every kind, words and text, game maths), **Expert** (classes with metatables,
   closures, coroutines for cutscenes) and **Master** (grids, pathfinding that walks round walls, enemy
   brains). Every step checks your work by running your game, and every step has an answer.
+- New in the Master rank: **Procedural worlds** (seeds, caves that grow themselves with cellular automata,
+  endless hills made of waves).
 - Courses fold open to show their lessons, with progress bars and a stamp when you finish a rank.
 - **Run examples in the guide:** examples that draw something have a **Run ▸** button. They play in a
   little screen at the bottom of the guide, using your project's sprites and map (your project isn't
