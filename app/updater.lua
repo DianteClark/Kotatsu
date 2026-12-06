@@ -297,7 +297,7 @@ end
 -- the new version made it to the home screen: it's safe to keep
 function updater.started_ok()
   love.filesystem.remove(updater.DIR .. "/booting")
-  -- running an update on Windows, but the .exe is older? (people who updated before 0.12.2) fetch a fresh one
+  -- running an update on Windows, but the .exe is older? (people who updated before 0.13.0) fetch a fresh one
   if KOTATSU_UPDATED == projects.VERSION then
     local cur = love.filesystem.read(updater.DIR .. "/current.txt")
     if cur then pcall(updater.refresh_exe, projects.VERSION, updater.DIR .. "/" .. cur:gsub("%s+", "")) end

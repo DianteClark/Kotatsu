@@ -15,10 +15,12 @@ Home.__index = Home
 
 -- shown once on the home screen after updating to this version (keep it short and friendly)
 local WHATS_NEW = {
-  ["0.12.2"] = {
-    "Tidier everywhere: foldable side panels, and nothing overlaps on small windows.",
-    "Sprites: a list of animations with previews, and frames right under the canvas.",
-    "Settings in pages, and Bring in a script… from your other projects.",
+  ["0.13.0"] = {
+    "Learn: 30 lessons from your first line to Master Game Dev, and Run ▸ for guide examples.",
+    "The Library (Ctrl+L): name sprites and sounds, see where they're used, packs and templates.",
+    "Paint collision in the Map, scenes with doors, big sprites, and screen and colour presets.",
+    "The game kit: say(), menu(), machine(), path(), save slots, t() translations and light().",
+    "Watch a crash again, a speed report, the Sound lab, notes, a tour, and tidier panels.",
   },
   ["0.12.1"] = {
     "Games use a cleaner, easier-to-read font (Monogram).",
@@ -294,8 +296,8 @@ function Home:draw_home(W, H)
   local top = 40 + self:draw_update_banner(rx, 24, rw)
   if top > 40 then top = top - 8 end
   ui.text("Your projects", rx, top, "text", theme.font("bold", 20))
-  if ui.button("Learn: lessons ▸", rx + rw - 150, top - 4, 150, 30, { style = "ghost", font = theme.font("sans", 13),
-      tip = "Short hands-on lessons that build a game step by step (carries on where you left off)" }) then
+  if ui.button("Learn ▸", rx + rw - 150, top - 4, 150, 30, { style = "ghost", font = theme.font("sans", 13),
+      tip = "Hands-on lessons from your first line of code to Master Game Dev (carries on where you left off)" }) then
     self:open(lessons.continue(self.list))
     return
   end

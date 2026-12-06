@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 (in progress): worlds, learning, library, game kit
+## 0.13.0: worlds, learning, library, game kit
 
 ### Comfort and accessibility
 - **Colour-blind friendly theme:** blue for "good" and orange for "oops" instead of green and red, with code
@@ -123,7 +123,7 @@
   list), where Kotatsu's recipes are too. Snippets are plain `.lua` files in Kotatsu's folder, so you can
   send one to a friend (**Open snippets folder**).
 
-## 0.12.2: clean and tidy
+## 0.12.2: clean and tidy (never released by itself: it ships inside 0.13.0)
 
 - **Windows: the Kotatsu icon stays on your pinned taskbar button.** In-app updates now refresh
   Kotatsu.exe too (it's swapped in when you close Kotatsu), so the icon inside it is up to date.
