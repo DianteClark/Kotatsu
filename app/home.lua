@@ -8,6 +8,7 @@ local updater = require("app.updater")
 local history = require("app.history")
 local lessons = require("app.lessons")
 local shortcuts = require("app.shortcuts_dialog")
+local library = require("app.library")
 
 local Home = {}
 Home.__index = Home
@@ -249,48 +250,11 @@ function Home:draw_home(W, H)
 
   local by = ty + (small and 82 or 110)
   if self.newbox then
-    ui.text("Name your game", lx, by, "dim", theme.font("sans", 14))
-    ui.textbox(self.newbox, lx, by + 22, lw, 42, "My Game")
-    -- how big are the sprites? (can't be changed later, so it's asked now)
-    local fs = theme.font("sans", 12)
-    ui.text("sprites", lx, by + 76, "dim", fs)
-    local sizes = { { 8, "8x8 tiny" }, { 16, "16x16" }, { 32, "32x32 big" } }
-    local bw = math.floor((lw - 60) / 3)
-    for i, sz in ipairs(sizes) do
-      if ui.button(sz[2], lx + 56 + (i - 1) * (bw + 2), by + 70, bw, 28,
-          { font = fs, style = (self.new_size or 16) == sz[1] and "accent" or "normal",
-            tip = ({ "Tiny sprites, like PICO-8: quick to draw", "The usual size: room for detail, still quick",
-                     "Big, detailed sprites" })[i] }) then
-        self.new_size = sz[1]
-      end
-    end
-    -- the screen size and the colours (both can be changed later in Settings)
-    local fl = ui.flow(lx + 56, by + 104, lw - 56, 26, 4)
-    ui.text("screen", lx, by + 110, "dim", fs)
-    for i, sc in ipairs(projects.SCREENS) do
-      local bwid = fs:getWidth(sc[3]) + 16
-      local bx, byy = fl:place(bwid)
-      if ui.button(sc[3], bx, byy, bwid, 26, { font = fs, style = (self.new_screen or 1) == i and "accent" or "normal", tip = sc[4] }) then
-        self.new_screen = i
-      end
-    end
-    local cy2 = fl:bottom() + 8
-    ui.text("colours", lx, cy2 + 6, "dim", fs)
-    fl = ui.flow(lx + 56, cy2, lw - 56, 26, 4)
-    for _, pr in ipairs(palette.PRESETS) do
-      local bwid = fs:getWidth(pr.name) + 16
-      local bx, byy = fl:place(bwid)
-      if ui.button(pr.name, bx, byy, bwid, 26, { font = fs, style = (self.new_colors or "kotatsu") == pr.id and "accent" or "normal",
-          tip = pr.about }) then
-        self.new_colors = pr.id
-      end
-    end
-    local cby = fl:bottom() + 12
-    if ui.button("Create", lx, cby, lw / 2 - 6, 40, { style = "accent" }) then self:create() end
-    if ui.button("Cancel", lx + lw / 2 + 6, cby, lw / 2 - 6, 40) then self.newbox = nil; ui.focus = nil end
+    self:draw_newbox(lx, by, lw)
   else
     if ui.button("+  New Project", lx, by, lw, 46, { style = "accent", font = theme.font("bold", 16) }) then
       self.newbox = { text = "" }
+      self.new_template, self.templates = nil, library.templates()
       ui.focus = self.newbox
     end
     if ui.button("Open Projects Folder", lx, by + 58, lw, 40) then
@@ -306,7 +270,7 @@ function Home:draw_home(W, H)
     self:draw_size_picker(lx, sy - 80)
     self:draw_comfort(lx, sy - 116, lw)
   end
-  if updater.can_update() then
+  if updater.can_update() and not self.newbox then
     local on = updater.enabled()
     if ui.button(on and "Check for updates: on" or "Check for updates: off", lx, sy, 190, 28, { font = fs }) then
       updater.set_enabled(not on)
@@ -320,7 +284,9 @@ function Home:draw_home(W, H)
     if updater.state.status == "checking" then ui.text("checking...", lx + 304, sy + 6, "faint", fs)
     elseif updater.state.status == "none" and updater.state.forced then ui.text("you're up to date", lx + 304, sy + 6, "good", fs) end
   end
-  ui.text("v" .. projects.VERSION .. " · free & open source", lx, H - 34, "faint", fs, "center", lw)
+  if not self.newbox then
+    ui.text("v" .. projects.VERSION .. " · free & open source", lx, H - 34, "faint", fs, "center", lw)
+  end
 
   -- right side: your projects + examples
   local rx = lx + lw + (small and 36 or 50)
@@ -333,20 +299,32 @@ function Home:draw_home(W, H)
     self:open(lessons.continue(self.list))
     return
   end
-  -- lots of projects? a search box to find one
+  -- lots of projects? a search box to find one, and a choice of order (most recent first, or A to Z)
   local shown = self.list
   if #self.list > 6 then
     self.search = self.search or { text = "" }
-    local sw = math.min(240, rw - 360)
+    if self.sort == nil then self.sort = projects.settings().home_sort or "recent" end
+    local by_name = self.sort == "name"
+    local sw = math.min(240, rw - 360 - 96)
     if sw > 100 then
       ui.textbox(self.search, rx + rw - 160 - sw, top - 4, sw, 30, "find a project…")
-      local q = self.search.text:lower()
-      if q ~= "" then
-        shown = {}
-        for _, p in ipairs(self.list) do
-          if (p.data.name or p.id):lower():find(q, 1, true) then shown[#shown + 1] = p end
-        end
+      if ui.button(by_name and "A–Z" or "Recent", rx + rw - 160 - sw - 92, top - 4, 84, 30,
+          { style = "ghost", font = theme.font("sans", 13), tip = by_name and "Sorted by name: click for most recent first"
+            or "Most recent first: click to sort by name" }) then
+        self.sort = by_name and "recent" or "name"
+        local settings = projects.settings()
+        settings.home_sort = self.sort
+        projects.save_settings(settings)
+        by_name = not by_name
       end
+    end
+    local q = self.search.text:lower()
+    shown = {}
+    for _, p in ipairs(self.list) do
+      if q == "" or (p.data.name or p.id):lower():find(q, 1, true) then shown[#shown + 1] = p end
+    end
+    if by_name then
+      table.sort(shown, function(a, b) return (a.data.name or a.id):lower() < (b.data.name or b.id):lower() end)
     end
   end
   local y = top + 40
@@ -480,6 +458,73 @@ function Home:draw_home(W, H)
   end
 end
 
+-- the New Project box: a name, then what to start from (blank, or one of your templates), then for a blank
+-- project the sprite size, screen and colours
+function Home:draw_newbox(lx, by, lw)
+  local fs = theme.font("sans", 12)
+  ui.text("Name your game", lx, by, "dim", theme.font("sans", 14))
+  ui.textbox(self.newbox, lx, by + 22, lw, 42, "My Game")
+  local y = by + 70
+  self.templates = self.templates or library.templates()
+  if #self.templates > 0 then
+    ui.text("start", lx, y + 6, "dim", fs)
+    local fl = ui.flow(lx + 56, y, lw - 56, 26, 4)
+    local choices = { { name = "Blank" } }
+    for _, t in ipairs(self.templates) do choices[#choices + 1] = t end
+    for _, t in ipairs(choices) do
+      local label = theme.fit(t.name, fs, lw - 80)
+      local bwid = fs:getWidth(label) + 16
+      local bx, byy = fl:place(bwid)
+      if ui.button(label, bx, byy, bwid, 26, { font = fs, style = self.new_template == t.id and "accent" or "normal",
+          tip = t.id and ("Start from your template \"" .. t.name .. "\"") or "A fresh project with a little starter" }) then
+        self.new_template = t.id
+      end
+    end
+    y = fl:bottom() + 8
+  end
+  if self.new_template then
+    ui.text("The template brings its own sprites, screen and colours.", lx, y + 4, "faint", fs, "left", lw)
+    y = y + 30
+  else
+    -- how big are the sprites? (can't be changed later, so it's asked now)
+    ui.text("sprites", lx, y + 6, "dim", fs)
+    local sizes = { { 8, "8x8 tiny" }, { 16, "16x16" }, { 32, "32x32 big" } }
+    local bw = math.floor((lw - 60) / 3)
+    for i, sz in ipairs(sizes) do
+      if ui.button(sz[2], lx + 56 + (i - 1) * (bw + 2), y, bw, 28,
+          { font = fs, style = (self.new_size or 16) == sz[1] and "accent" or "normal",
+            tip = ({ "Tiny sprites, like PICO-8: quick to draw", "The usual size: room for detail, still quick",
+                     "Big, detailed sprites" })[i] }) then
+        self.new_size = sz[1]
+      end
+    end
+    -- the screen size and the colours (both can be changed later in Settings)
+    local fl = ui.flow(lx + 56, y + 34, lw - 56, 26, 4)
+    ui.text("screen", lx, y + 40, "dim", fs)
+    for i, sc in ipairs(projects.SCREENS) do
+      local bwid = fs:getWidth(sc[3]) + 16
+      local bx, byy = fl:place(bwid)
+      if ui.button(sc[3], bx, byy, bwid, 26, { font = fs, style = (self.new_screen or 1) == i and "accent" or "normal", tip = sc[4] }) then
+        self.new_screen = i
+      end
+    end
+    local cy2 = fl:bottom() + 8
+    ui.text("colours", lx, cy2 + 6, "dim", fs)
+    fl = ui.flow(lx + 56, cy2, lw - 56, 26, 4)
+    for _, pr in ipairs(palette.PRESETS) do
+      local bwid = fs:getWidth(pr.name) + 16
+      local bx, byy = fl:place(bwid)
+      if ui.button(pr.name, bx, byy, bwid, 26, { font = fs, style = (self.new_colors or "kotatsu") == pr.id and "accent" or "normal",
+          tip = pr.about }) then
+        self.new_colors = pr.id
+      end
+    end
+    y = fl:bottom() + 12
+  end
+  if ui.button("Create", lx, y, lw / 2 - 6, 40, { style = "accent" }) then self:create() end
+  if ui.button("Cancel", lx + lw / 2 + 6, y, lw / 2 - 6, 40) then self.newbox = nil; ui.focus = nil end
+end
+
 -- one little swatch per theme: its background with a dot of its accent colour
 function Home:draw_theme_picker(x, y)
   local fs = theme.font("sans", 12)
@@ -533,9 +578,15 @@ function Home:draw_comfort(x, y, w)
 end
 
 function Home:create()
-  local sc = projects.SCREENS[self.new_screen or 1]
-  local p = projects.create(self.newbox.text ~= "" and self.newbox.text or "My Game", self.new_size or 16,
-    { width = sc[1], height = sc[2], colors = palette.preset(self.new_colors or "kotatsu") })
+  local name = self.newbox.text ~= "" and self.newbox.text or "My Game"
+  local p
+  if self.new_template then
+    p = library.from_template(self.new_template, name)
+  else
+    local sc = projects.SCREENS[self.new_screen or 1]
+    p = projects.create(name, self.new_size or 16,
+      { width = sc[1], height = sc[2], colors = palette.preset(self.new_colors or "kotatsu") })
+  end
   self.newbox = nil
   ui.focus = nil
   self:open(p)

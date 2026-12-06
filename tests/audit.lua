@@ -71,6 +71,16 @@ return function(app)
     { "home", function() app.screen = Home.new(app) end },
     { "home/new project", function() app.screen = Home.new(app); app.screen.newbox = { text = "" }
       app.screen.new_screen, app.screen.new_colors = 4, "gameboy" end, function() require("ui.ui").focus = nil end },
+    { "home/new from a template", function()
+      require("app.library").save_template(meadow, "Platformer base")
+      app.screen = Home.new(app); app.screen.newbox = { text = "" }; app.screen.new_template = "platformer-base" end,
+      function() require("ui.ui").focus = nil end },
+    { "home/new, templates listed", function()
+      require("app.library").save_template(meadow, "Platformer base")
+      app.screen = Home.new(app); app.screen.newbox = { text = "" } end, function() require("ui.ui").focus = nil end },
+    { "home/many projects", function()
+      for i = 1, 4 do projects.create("Extra project " .. i) end
+      app.screen = Home.new(app) end },
     { "home/shortcuts", function() app.screen = Home.new(app); shortcuts.show() end, function() shortcuts.open = false end },
   }
   for _, tab in ipairs({ "code", "sprites", "map", "sfx", "music", "events" }) do

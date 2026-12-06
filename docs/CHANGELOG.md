@@ -13,7 +13,9 @@
 - **Asset packs:** tick a few sprites, sounds and songs and save them as a `.kpack`. Add a pack to any
   project from **Library > Packs** (or drop the file on Kotatsu): each thing goes into a free spot, keeps its
   name, and big sprites stay whole (16-pixel art in an 8-pixel project becomes a 2×2 sprite).
-- **Templates:** save any project as a template, to start new projects from.
+- **Templates:** save any project as a template (**Library > Templates**). **New Project** then lets you
+  start from Blank or any of your templates.
+- **Home:** with lots of projects, sort them by **Recent** or **A–Z** (remembered) next to the search box.
 
 ### Learn: from your first line of code to Master Game Dev
 - **The Lessons page is now Learn:** 24 hands-on lessons in courses, grouped into five ranks:
