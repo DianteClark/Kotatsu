@@ -80,6 +80,7 @@ function Player.new(project)
   self.sheet:setFilter("nearest", "nearest")
   self.flags, self.anims = assets.load_sprite_info(project.dir)
   self.map = assets.load_map(project.dir)
+  self.scene, self.maps = "main", { main = self.map }      -- (other scenes load when the game goes there)
   self.sfx_bank = audio.load_bank(project.dir, json)
   self.sfx_cache = {}
   self.music_data = music.load(project.dir, json)

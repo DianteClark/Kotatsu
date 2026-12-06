@@ -47,6 +47,8 @@ check("top-down + shake compiles", (compiles(plain)))
 local projects = require("app.projects")
 local Player = require("runtime.player")
 local proj = projects.from_example("coin-meadow-codefree")
+local assets = require("runtime.assets")
+assets.save_map(proj.dir, assets.new_map(20, 12), "cave")     -- (for the "go to scene" block)
 events.save(proj.dir, e)
 local pl = Player.new(proj)
 for _ = 1, 600 do
@@ -55,6 +57,7 @@ for _ = 1, 600 do
   if pl.error then break end
 end
 check("every block runs without errors", pl.error == nil)
+if pl.error then print("  (" .. tostring(pl.error.message) .. " line " .. tostring(pl.error.line) .. ")") end
 if pl.error then print(pl.error.message, pl.error.line) end
 pl:stop_audio()
 -- shooting + every way of moving, in each movement style, compiles and runs

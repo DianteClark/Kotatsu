@@ -76,8 +76,29 @@ function assets.new_map(w, h)
            collision = coll }
 end
 
-function assets.load_map(dir)
-  local raw = assets.read(dir .. "/map.json")
+-- scenes: the first map is map.json ("main"); every other scene is scenes/<name>.json
+function assets.scene_path(dir, scene)
+  if scene == nil or scene == "main" then return dir .. "/map.json" end
+  return dir .. "/scenes/" .. scene .. ".json"
+end
+
+-- every scene in a project: "main" first, then the others in a-z order
+function assets.scenes(dir)
+  local out = { "main" }
+  if love.filesystem.getInfo(dir .. "/scenes") then
+    local more = {}
+    for _, f in ipairs(love.filesystem.getDirectoryItems(dir .. "/scenes")) do
+      local n = f:match("^(.+)%.json$")
+      if n and n ~= "main" then more[#more + 1] = n end
+    end
+    table.sort(more)
+    for _, n in ipairs(more) do out[#out + 1] = n end
+  end
+  return out
+end
+
+function assets.load_map(dir, scene)
+  local raw = assets.read(assets.scene_path(dir, scene))
   local m = raw and json.decode(raw)
   if not (m and m.width and m.layers and m.layers[1]) then return assets.new_map() end
   for _, layer in ipairs(m.layers) do
@@ -153,8 +174,9 @@ function assets.encode_map(m)
   return table.concat(out, "\n") .. "\n"
 end
 
-function assets.save_map(dir, m)
-  love.filesystem.write(dir .. "/map.json", assets.encode_map(m))
+function assets.save_map(dir, m, scene)
+  if scene and scene ~= "main" then love.filesystem.createDirectory(dir .. "/scenes") end
+  love.filesystem.write(assets.scene_path(dir, scene), assets.encode_map(m))
 end
 
 return assets

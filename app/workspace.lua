@@ -531,6 +531,7 @@ function Workspace:live_sync(dt)
   p.flags, p.anims = self.sprites.flags, self.sprites.anims
   -- map: a fresh copy whenever it changes (the game may change its own copy with mset)
   local m = self.map
+  if p.scene and p.scene ~= m.scene then return end     -- (the game is in another scene than the one being edited)
   if m.version ~= self.map_version or (self.tab == "map" and ui.down) then
     self.map_version = m.version
     local copy = { width = m.map.width, height = m.map.height, layers = {}, objects = m.map.objects, terrains = m.map.terrains,
@@ -542,6 +543,7 @@ function Workspace:live_sync(dt)
       copy.layers[i] = { name = l.name, tiles = t }
     end
     p.map = copy
+    if p.maps then p.maps[p.scene or "main"] = copy end
   end
 end
 

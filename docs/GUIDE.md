@@ -321,6 +321,11 @@ Pick tiles on the sheet (drag for a multi-tile stamp) and paint. **B** brush, **
 - **Layers:** **+** adds one (e.g. "deco" for flowers behind everything).
 - **Terrain:** draw 16 tiles in a row (see Chapter 25), pick the first, **Make terrain**, then paint.
 - **Objects:** type a kind (`player`, `coin`, `door`) and click. Your code reads them with `objects("coin")`.
+- **Scenes:** more than one map in a game (a cave, a house, level 2). **New scene** in the panel's
+  **Scenes** section; click a scene to edit it. In code, `scene("cave")` goes there.
+- **Doors:** pick the **Object** tool, set **goes to** to a scene, and place it. `use_door(p)` in your
+  `_update` takes the player through, arriving at the door that leads back. Code-free games use doors by
+  themselves, and there's a **go to scene** block too.
 - **Collision:** press **Collision** (next to the layers) and paint where things are **Solid**, one-way
   **Platforms**, **Ladders** and **Hazards**, separately from the art (so a pretty tile can be a wall or
   not). In your code, `move(p, dx, dy)` moves and stops at walls, and `touching(p, "hazard")` checks spikes.

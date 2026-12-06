@@ -326,10 +326,58 @@ function api.new(player)
     local out = {}
     for _, o in ipairs(player.map.objects or {}) do
       if kind == nil or o.type == kind then
-        out[#out + 1] = { x = o.x, y = o.y, type = o.type }
+        local c = {}
+        for k, v in pairs(o) do c[k] = v end      -- (a copy: x, y, type, and "to" for doors)
+        out[#out + 1] = c
       end
     end
     return out
+  end
+
+  -- scenes: other maps in the same project (made in the Map tab). scene() says which one you're in.
+  function env.scene(name)
+    if name == nil then return player.scene end
+    if not player.maps[name] then
+      local assets = require("runtime.assets")
+      if not love.filesystem.getInfo(assets.scene_path(player.project.dir, name)) then
+        error(("there's no scene called %q (scenes: %s)"):format(name, table.concat(assets.scenes(player.project.dir), ", ")), 2)
+      end
+      player.maps[name] = assets.load_map(player.project.dir, name)
+    end
+    player.scene, player.map = name, player.maps[name]
+    env.map_width, env.map_height = player.map.width, player.map.height
+    return name
+  end
+
+  -- doors: objects with "goes to" set in the Map tab. If t touches one, go to that scene and arrive at the
+  -- door there that leads back (or the scene's "player" object). Returns true when it went through a door.
+  function env.use_door(t)
+    local on_door = false
+    for _, o in ipairs(player.map.objects or {}) do
+      if o.to and env.overlap(t, o) then on_door = true end
+    end
+    -- (just arrived through a door: it works again once you've stepped off it)
+    if t.door_lock then
+      if not on_door then t.door_lock = nil end
+      return false
+    end
+    for _, o in ipairs(player.map.objects or {}) do
+      if o.to and env.overlap(t, o) then
+        local from = player.scene
+        env.scene(o.to)
+        local arrive
+        for _, d in ipairs(player.map.objects or {}) do
+          if d.to == from then arrive = d; break end
+        end
+        arrive = arrive or env.objects("player")[1]
+        if arrive then
+          t.x, t.y = arrive.x, arrive.y
+          t.door_lock = true
+        end
+        return true
+      end
+    end
+    return false
   end
 
   -- input ---------------------------------------------------------------------

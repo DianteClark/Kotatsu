@@ -36,6 +36,7 @@ events.DO = {
   { id = "spawn", label = "make a", arg = "text", default = "alien" },
   { id = "addvar", label = "add to variable", arg = "text", default = "keys", arg2 = "number", default2 = 1, min2 = -99, max2 = 99 },
   { id = "teleport", label = "move player to", arg = "text", default = "door" },
+  { id = "scene", label = "go to scene", arg = "text", default = "cave" },
 }
 
 -- how things in the map can move (the Events tab's "moves" button)
@@ -84,7 +85,8 @@ end
 
 function events.save(dir, e)
   love.filesystem.write(dir .. "/events.json", json.encode(e, true))
-  love.filesystem.write(dir .. "/main.lua", events.generate(e, sprite_size(dir)))
+  local scenes = #require("runtime.assets").scenes(dir) > 1
+  love.filesystem.write(dir .. "/main.lua", events.generate(e, sprite_size(dir), scenes))
 end
 
 -- how to draw a look: an animation name or a sprite number
@@ -120,6 +122,9 @@ local function action_lines(actions, indent, where)
       out[#out + 1] = ("vars[%q] = (vars[%q] or 0) + %d"):format(tostring(arg or "keys"), tostring(arg or "keys"), a.arg2 or 1)
     elseif d == "teleport" then
       out[#out + 1] = ("teleport(%q)"):format(tostring(arg or "door"))
+    elseif d == "scene" then
+      out[#out + 1] = ("go_scene(%q)"):format(tostring(arg or "cave"))
+      if in_touch then out[#out + 1] = "break   -- (the old scene's things are gone now)" end
     end
   end
   if #out == 0 then out[1] = "-- (no actions yet)" end
@@ -135,7 +140,8 @@ local function uses(e, what)
   return false
 end
 
-function events.generate(e, size)
+-- scenes: true when the project has more than one scene (then doors and "go to scene" are written in)
+function events.generate(e, size, scenes)
   local p = e.player
   -- numbers for the player's box, worked out from the sprite size (shown here for 16x16 sprites)
   local S = size or 16
@@ -176,11 +182,7 @@ function events.generate(e, size)
   add("  -- the player starts where you put the \"player\" object in the map")
   add("  start = objects(\"player\")[1] or { x = 32, y = 32 }")
   add("  p = { x = start.x, y = start.y, dx = 0, dy = 0, face = 1, ground = false }")
-  add("  -- every other object from the map")
-  add("  things = {}")
-  add("  for o in all(objects()) do")
-  add("    if o.type != \"player\" then o.y0 = o.y; add(things, o) end")
-  add("  end")
+  add("  load_things()")
   for _, r in ipairs(e.rules) do
     if r.when == "start" then
       add("  -- WHEN game starts")
@@ -189,6 +191,30 @@ function events.generate(e, size)
   end
   add("end")
   add("")
+  add("-- every object in the map (except the player) becomes a \"thing\" the rules can use")
+  add("function load_things()")
+  add("  things = {}")
+  add("  for o in all(objects()) do")
+  add("    if o.type != \"player\" then o.y0 = o.y; add(things, o) end")
+  add("  end")
+  add("end")
+  add("")
+  if scenes or uses(e, "scene") then
+    add("-- going to another scene (a map made in the Map tab): you arrive at the door that leads back,")
+    add("-- or where that scene's player object is")
+    add("function go_scene(name)")
+    add("  local from = scene()")
+    add("  scene(name)")
+    add("  load_things()")
+    add("  local arrive")
+    add("  for o in all(objects()) do if o.to == from then arrive = o end end")
+    add("  arrive = arrive or objects(\"player\")[1]")
+    add("  if arrive then p.x, p.y = arrive.x, arrive.y end")
+    add("  p.dx, p.dy, p.door_lock = 0, 0, true")
+    add("  start = { x = p.x, y = p.y }")
+    add("end")
+    add("")
+  end
   add("-- walls: painted with Collision in the Map tab (or, if none is painted, sprites with flag 0)")
   add("function solid(x, y)")
   add("  return is_solid(x, y)")
@@ -284,6 +310,15 @@ function events.generate(e, size)
     add("    p.ground = true")
     add("  end")
     add(("  if p.dy < 0 and (solid(p.x + %d, p.y) or solid(p.x + %d, p.y)) then p.dy = 0 end"):format(F1, F2))
+  end
+  if scenes then
+    add("")
+    add("  -- doors (objects with \"goes to\" in the Map tab) take you to another scene")
+    add("  if use_door(p) then")
+    add("    load_things()")
+    add("    start = { x = p.x, y = p.y }")
+    add("    p.dx, p.dy = 0, 0")
+    add("  end")
   end
   -- things that move by themselves
   local moving_types = {}

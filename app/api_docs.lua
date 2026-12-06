@@ -67,6 +67,8 @@ return {
   overlap = { "overlap(a, b)", "True when two things touch. Each needs x and y (and w, h: tile_size if left out)." },
   tile_at = { "tile_at(x, y)", "Which sprite is on the map at this pixel." },
   flag_at = { "flag_at(x, y, [flag])", "Is that flag on for the map tile at this pixel? flag_at(x, y) checks flag 0 (walls)." },
+  scene = { "scene([name])", "Go to another scene (a map made in the Map tab). scene() says which one you're in." },
+  use_door = { "use_door(t)", "If t touches a door (\"goes to\" set in the Map tab), go through it. Returns true when it did." },
   move = { "move(t, dx, dy)", "Move t (x, y, w, h), stopping at walls. Returns what it hit {left, right, up, down}; sets t.on_ground." },
   is_solid = { "is_solid(x, y)", "Is there a wall at this pixel? (painted Collision, or flag 0 if none is painted)" },
   collision = { "collision(x, y)", "\"solid\", \"platform\", \"ladder\", \"hazard\" or nil at this pixel." },

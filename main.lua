@@ -50,6 +50,7 @@ local TESTS = {
   "tests/test_guide.lua",
   "tests/test_comfort.lua",
   "tests/test_collision.lua",
+  "tests/test_scenes.lua",
 }
 
 local function run_tests()

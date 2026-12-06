@@ -136,6 +136,18 @@ Make sound effects in the **SFX** tab (64 slots, 32 notes each, built-in synth, 
 | `tile_at(x, y)` | which sprite is on the map at this **pixel** (like `mget`, but in pixels) |
 | `flag_at(x, y, [f])` | is flag `f` (0 if left out) on for the tile at this pixel? `if flag_at(p.x, p.y + 16) then` → standing on something solid |
 
+### Scenes and doors (made in the Map tab)
+
+A game can have several maps ("scenes"): the first is `main`, the others have names you pick (`cave`,
+`house`). `map()`, `mget`, `objects()` and collision always use the scene you're in.
+
+| Function | What it does |
+|---|---|
+| `scene([name])` | go to another scene; `scene()` says which one you're in. A scene remembers `mset` changes while the game runs |
+| `use_door(t)` | if `t` touches a door (an object with **goes to** set), go to that scene and put `t` at the door there that leads back (or at that scene's `player` object). Returns `true` when it went through. Works again once `t` steps off the door |
+
+Objects keep everything set in the Map tab: a door's `o.to` is the scene it goes to.
+
 ### Collision (painted with **Collision** in the Map tab)
 
 Four kinds: `"solid"` (walls and floors), `"platform"` (one-way: land on top, jump up through), `"ladder"`

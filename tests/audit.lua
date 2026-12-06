@@ -88,6 +88,12 @@ return function(app)
   SCENES[#SCENES + 1] = { "map/collision", function()
     app.screen = ws_for(meadow); app.screen:set_tab("map"); app.screen.map.layer = "coll"
     app.screen.map.coll_note = "12 cells made solid" end }
+  SCENES[#SCENES + 1] = { "map/scenes and doors", function()
+    require("runtime.assets").save_map(meadow.dir, require("runtime.assets").new_map(20, 12), "secret_cave")
+    app.screen = ws_for(meadow); app.screen:set_tab("map")
+    local m = app.screen.map
+    m.tool, m.object_to = "object", "secret_cave"
+    m.object_kind.text = "door" end }
   SCENES[#SCENES + 1] = { "codefree/events", function() app.screen = ws_for(codefree); app.screen:set_tab("events") end }
   for _, page in ipairs({ "game", "budget", "share", "safety" }) do
     SCENES[#SCENES + 1] = { "settings/" .. page, function() app.screen = ws_for(meadow); app.screen.settings = true

@@ -30,6 +30,7 @@ function Map.new(project)
   local self = setmetatable({ project = project }, Map)
   self.size = project.data.sprite_size or 16
   self.screen_w, self.screen_h = project.data.width or 480, project.data.height or 270
+  self.scene = "main"
   self.map = assets.load_map(project.dir)
   self:reload_sheet()
   self.tool = "brush"
@@ -95,8 +96,66 @@ end
 
 function Map:save()
   if not self.dirty then return false end
-  assets.save_map(self.project.dir, self.map)
+  assets.save_map(self.project.dir, self.map, self.scene)
   self.dirty = false
+  return true
+end
+
+-- scenes: other maps in the same project ("main" is map.json) ---------------------------------------
+function Map:scenes() return assets.scenes(self.project.dir) end
+
+function Map:switch_scene(name)
+  if name == self.scene then return end
+  self:save()
+  self.scene = name
+  self.map = assets.load_map(self.project.dir, name)
+  self.undo, self.redo = {}, {}
+  if self.layer ~= "coll" then self.layer = 1 end
+  self.hidden = {}
+  self.version = (self.version or 0) + 1
+  self.fitted = false          -- (the next draw shows the whole new map)
+end
+
+function Map:new_scene(name)
+  name = (name or ""):gsub("[^%w_%-]", "_")
+  if name == "" or name == "main" then return nil, "Pick another name" end
+  for _, n in ipairs(self:scenes()) do if n == name then return nil, name .. " already exists" end end
+  local m = assets.new_map(self.map.width, self.map.height)
+  assets.save_map(self.project.dir, m, name)
+  self:switch_scene(name)
+  return name
+end
+
+-- renaming a scene also fixes every door that goes to it
+function Map:rename_scene(old, new)
+  new = (new or ""):gsub("[^%w_%-]", "_")
+  if old == "main" then return nil, "The first scene is always called main" end
+  if new == "" or new == "main" then return nil, "Pick another name" end
+  for _, n in ipairs(self:scenes()) do if n == new then return nil, new .. " already exists" end end
+  self:save()
+  local dir = self.project.dir
+  love.filesystem.write(assets.scene_path(dir, new), love.filesystem.read(assets.scene_path(dir, old)))
+  love.filesystem.remove(assets.scene_path(dir, old))
+  for _, n in ipairs(self:scenes()) do
+    local m = assets.load_map(dir, n)
+    local changed = false
+    for _, o in ipairs(m.objects) do if o.to == old then o.to = new; changed = true end end
+    if changed then assets.save_map(dir, m, n) end
+  end
+  if self.scene == old then self.scene = new end
+  self.map = assets.load_map(dir, self.scene)
+  self.version = (self.version or 0) + 1
+  return new
+end
+
+function Map:delete_scene(name)
+  if name == "main" then return false end
+  love.filesystem.remove(assets.scene_path(self.project.dir, name))
+  if self.scene == name then
+    self.dirty = false
+    self.scene = nil
+    self:switch_scene("main")
+  end
   return true
 end
 
@@ -108,7 +167,10 @@ end
 
 local function copy_objects(list)
   local c = {}
-  for i, o in ipairs(list) do c[i] = { x = o.x, y = o.y, type = o.type } end
+  for i, o in ipairs(list) do
+    c[i] = {}
+    for k, v in pairs(o) do c[i][k] = v end
+  end
   return c
 end
 
@@ -437,6 +499,68 @@ function Map:draw_overlays(L, x, y, vw, h)
   end
 end
 
+-- the scenes list: click one to edit it; + makes a new one; the picked one can be renamed or deleted
+function Map:draw_scenes(x, y, w, list)
+  local font, f12 = theme.font("sans", 13), theme.font("sans", 12)
+  for _, name in ipairs(list) do
+    local on = name == self.scene
+    if on or ui.inside(x, y, w, 28) then ui.rect(on and "panel2" or "hover", x, y, w, 28, 6) end
+    if on then ui.rect("accent", x, y + 5, 3, 18, 2) end
+    ui.text(theme.fit(name, font, w - 90), x + 10, y + 6, on and "text" or "dim", font)
+    if name == "main" then ui.text("map.json", x, y + 7, "faint", f12, "right", w - 8) end
+    if ui.clicked(x, y, w, 28) then self:switch_scene(name) end
+    y = y + 30
+  end
+  self.scene_box = self.scene_box or { text = "" }
+  if self.scene_ask then
+    ui.textbox(self.scene_box, x, y, w - 70, 28, self.scene_ask == "new" and "name, e.g. cave" or "new name")
+    if ui.button("OK", x + w - 64, y, 64, 28, { font = f12 }) or self.scene_box.committed then
+      self.scene_box.committed = false
+      local ok, why
+      if self.scene_ask == "new" then ok, why = self:new_scene(self.scene_box.text)
+      else ok, why = self:rename_scene(self.scene, self.scene_box.text) end
+      self.scene_note = ok and nil or why
+      if ok then self.scene_ask = nil end
+    elseif ui.focus ~= self.scene_box and not ui.inside(x, y, w, 28) and ui.pressed then
+      self.scene_ask = nil
+    end
+    y = y + 34
+  else
+    local fl = ui.flow(x, y, w, 28, 6)
+    local nw = font:getWidth("New scene") + 48
+    local bx, by = fl:place(nw)
+    if ui.icon_button("plus", bx, by, nw, 28, { label = "New scene", style = "normal",
+        tip = "Another map in this game: a cave, a house, level 2..." }) then
+      self.scene_ask, self.scene_box.text, self.scene_note = "new", "", nil
+      ui.focus = self.scene_box
+    end
+    if self.scene ~= "main" then
+      bx, by = fl:place(74)
+      if ui.button("Rename", bx, by, 74, 28, { font = f12, tip = "Doors that go here are updated too" }) then
+        self.scene_ask, self.scene_box.text, self.scene_note = "rename", self.scene, nil
+        ui.focus = self.scene_box
+      end
+      bx, by = fl:place(28)
+      if self.scene_confirm == self.scene then
+        fl:newline()
+        bx, by = fl:place(w)
+        if ui.button("Delete \"" .. self.scene .. "\" for good?", bx, by, w, 28, { font = f12, style = "accent" }) then
+          self:delete_scene(self.scene)
+          self.scene_confirm = nil
+        end
+      elseif ui.icon_button("trash", bx, by, 28, 28, { style = "normal", tip = "Delete this scene" }) then
+        self.scene_confirm = self.scene
+      end
+    end
+    y = fl:bottom() + 6
+  end
+  if self.scene_note then
+    ui.text(self.scene_note, x, y, "bad", f12, "left", w)
+    y = y + 20
+  end
+  return y
+end
+
 -- how each collision kind looks on the map
 Map.COLL = {
   { name = "Solid", tip = "Walls and floors: nothing goes through", colour = "bad" },
@@ -560,8 +684,9 @@ function Map:draw(x, y, w, h)
     local sz = self.size * self.zoom
     ui.rect(theme.a("fn", 0.25), px, py, sz, sz, 4)
     ui.border("fn", px, py, sz, sz, 4)
-    if at[(o.x - self.size) .. "," .. o.y] ~= o.type and ofont:getWidth(o.type) < sz * 6 then
-      ui.text(o.type, px + 2, py - 14, "fn", ofont)
+    local label = o.to and (o.type .. " → " .. o.to) or o.type
+    if (o.to or at[(o.x - self.size) .. "," .. o.y] ~= o.type) and ofont:getWidth(label) < sz * 8 then
+      ui.text(label, px + 2, py - 14, o.to and "accent" or "fn", ofont)
     end
   end
   -- collision (while painting it)
@@ -602,7 +727,7 @@ function Map:draw(x, y, w, h)
       if self.tool == "fill" then self:flood(mtx, mty, self:paint_value()) end
       if self.tool == "object" and self:get(mtx, mty) then
         local kind = self.object_kind.text ~= "" and self.object_kind.text or "thing"
-        table.insert(self.map.objects, { x = mtx * self.size, y = mty * self.size, type = kind })
+        table.insert(self.map.objects, { x = mtx * self.size, y = mty * self.size, type = kind, to = self.object_to })
         self.dirty = true
       end
     end
@@ -684,7 +809,10 @@ function Map:draw_panel(bx, y, pw, mtx, mty)
   local f12 = theme.font("sans", 12)
   local panel = self.panel
   local open
-  open, y = panel:section("tools", "Tools", bx, y, panel.first_row_w)
+  local list = self:scenes()
+  open, y = panel:section("scenes", "Scenes", bx, y, panel.first_row_w, { right = #list > 1 and tostring(#list) or nil })
+  if open then y = self:draw_scenes(bx, y, pw, list) + 10 end
+  open, y = panel:section("tools", "Tools", bx, y, pw)
   if open then
     local bw = math.floor((pw - 2 * 6) / 3)
     for i, t in ipairs(TOOLS) do
@@ -704,6 +832,23 @@ function Map:draw_panel(bx, y, pw, mtx, mty)
       local tbx, tby = fl:place(150)
       ui.textbox(self.object_kind, tbx, tby, 150, 28, "player")
       fl:text(#self.map.objects .. " objects", f12, "faint")
+      -- a door: an object that goes to another scene
+      fl:newline()
+      fl:text("goes to", font, "dim")
+      local to_label = self.object_to or "nowhere"
+      local gw = math.max(110, font:getWidth(to_label) + 30)
+      tbx, tby = fl:place(gw)
+      if ui.button(to_label, tbx, tby, gw, 28, { font = font, style = self.object_to and "accent" or "normal",
+          tip = "Click to pick a scene: the object becomes a door. In code, use_door(p) takes p through it." }) then
+        -- (cycle through the other scenes, then back to nowhere)
+        local others = {}
+        for _, n in ipairs(list) do if n ~= self.scene then others[#others + 1] = n end end
+        local nxt
+        if not self.object_to then nxt = others[1]
+        else for i, n in ipairs(others) do if n == self.object_to then nxt = others[i + 1] end end end
+        self.object_to = nxt
+        if nxt and (self.object_kind.text == "" or self.object_kind.text == "player") then self.object_kind.text = "door" end
+      end
     elseif self.tool == "terrain" then
       fl:text(self.terrain and ("terrain from tile " .. self.map.terrains[self.terrain].base) or "no terrain yet", font, "dim")
       local tbx, tby = fl:place(210)

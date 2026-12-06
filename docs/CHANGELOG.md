@@ -2,6 +2,13 @@
 
 ## 0.13.0 (in progress): worlds, learning, library, game kit
 
+### Scenes and doors
+- **Scenes:** several maps in one game (a cave, a house, level 2), listed in the Map tab's new **Scenes**
+  section. New, rename (doors that lead there follow along) and delete.
+- **Doors:** any object can **go to** another scene. In code, `use_door(p)` takes the player through and
+  puts them at the door that leads back; `scene("cave")` switches by hand.
+- **Code-free games** walk through doors by themselves, and there's a new **go to scene** block.
+
 ### Collision you paint
 - **Collision in the Map tab:** paint **Solid**, one-way **Platform**, **Ladder** and **Hazard** cells on
   their own layer, separately from the art (like GB Studio). **Walls from flag 0** converts older maps.
