@@ -77,10 +77,12 @@ function tour.draw(ws, W, H)
     ui.rect(i == t.step and "accent" or "line", bx + 20 + (i - 1) * 14, fy + 12, 8, 8, 4)
   end
   local last = t.step == #STEPS
-  if ui.button(last and "Start making" or "Next", bx + bw - 130, fy, 110, 32, { style = "accent" }) then
+  local label = last and "Start making" or "Next"
+  local nw = math.max(110, theme.font("bold", 14):getWidth(label) + 32)
+  if ui.button(label, bx + bw - 20 - nw, fy, nw, 32, { style = "accent" }) then
     tour.keypressed(ws, "return")
   end
-  if not last and ui.button("Skip tour", bx + bw - 236, fy, 98, 32, { style = "ghost" }) then finish(ws) end
+  if not last and ui.button("Skip tour", bx + bw - 20 - nw - 106, fy, 98, 32, { style = "ghost" }) then finish(ws) end
 end
 
 return tour
