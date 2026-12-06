@@ -1,6 +1,6 @@
 -- Kotatsu's game fonts.
 --
---   "default": Spleen 5x8 (readable, real lowercase), 5px wide, 9px per line
+--   "default": Monogram (clean and readable, real lowercase), 6px per letter, 11px per line
 --   "small"  : Kotatsu's original 3x5 font (tiny, PICO-8-like), 4px wide, 6px per line
 --
 -- Games switch with font("small") / font("default").
@@ -35,7 +35,7 @@ local G = {
 local font = {}
 
 font.info = {
-  default = { w = 5, h = 9 },
+  default = { w = 6, h = 11 },
   small = { w = 4, h = 6 },
 }
 
@@ -75,12 +75,12 @@ function font.build_small()
 end
 
 function font.build_default()
-  local spleen = require("runtime.fonts.spleen5x8")
-  local f = make(chars(), 5, 8, 0, function(ch, row, col)
-    local bits = spleen[ch:byte()][row + 1]
-    return math.floor(bits / 2 ^ (7 - col)) % 2 == 1
+  local mono = require("runtime.fonts.monogram")
+  local f = make(chars(), 5, 9, 1, function(ch, row, col)
+    local bits = (mono[ch:byte()] or mono[63])[row + 1]
+    return math.floor(bits / 2 ^ col) % 2 == 1
   end)
-  f:setLineHeight(9 / 8)
+  f:setLineHeight(11 / 9)
   return f
 end
 

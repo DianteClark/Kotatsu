@@ -1,0 +1,12 @@
+Monogram, a pixel font by datagoblin
+https://datagoblin.itch.io/monogram
+
+Released under Creative Commons Zero v1.0 Universal (CC0 1.0):
+the author has dedicated the font to the public domain. You can copy, change and use it
+for anything, including commercial work, without asking and without credit.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The byte-encoded copy used here comes from https://github.com/luizbills/font-monogram
+(public domain, "The Unlicense").
+
+Kotatsu thanks datagoblin and Luiz Bills.

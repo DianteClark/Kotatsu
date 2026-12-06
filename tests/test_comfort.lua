@@ -110,5 +110,13 @@ local found = lessons.continue(projects.list())
 check("continue finds the lesson in progress", found.id == l.id)
 projects.delete(l.id)
 
+-- "what's new" collects every version you skipped
+local Home = require("app.home")
+local from11 = Home.news_since("0.11.0")
+check("0.11 -> now shows the 0.12 notes too", from11 and #from11 >= 5 and from11[1]:find("font", 1, true))
+local from120 = Home.news_since("0.12.0")
+check("0.12.0 -> 0.12.1 shows just the new one", from120 and #from120 == 1)
+check("nothing new when up to date", Home.news_since(projects.VERSION) == nil)
+
 press()
 return passed, failed

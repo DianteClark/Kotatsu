@@ -199,7 +199,7 @@ function api.new(player)
     return x + #s * fi.w
   end
 
-  -- switch the text font: "default" (5x8, readable) or "small" (3x5, tiny)
+  -- switch the text font: "default" (Monogram: clean, 6px per letter) or "small" (3x5, tiny)
   function env.font(name)
     name = name or "default"
     if not fontinfo[name] then error("unknown font '" .. tostring(name) .. "' (use \"default\" or \"small\")", 2) end

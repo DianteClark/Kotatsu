@@ -18,7 +18,7 @@ window, offline, lightweight, and 100% free (MIT).
 | API style | PICO-8 / Picotron-like names (`btn`, `spr`, `print(s, x, y, c)`, angles in turns) so existing knowledge transfers |
 | Default screen | 480×270, per-project setting |
 | Default palette | 32 colours: 0–15 = PICO-8, 16–31 = PICO-8's extra shades |
-| Game fonts | Default: Spleen 5×8 (BSD 2-Clause, readable, real lowercase). `font("small")`: original 3×5 |
+| Game fonts | Default: Monogram by datagoblin (CC0; 5×7 letters + 2 rows for tails, 6px advance, 11px lines; replaced Spleen 5×8 in 0.12.1 for a cleaner look). `font("small")`: original 3×5 |
 | Editor fonts | DejaVu Sans / Sans Mono (bundled, Bitstream Vera license) |
 | Project format | Plain folders of readable files: `project.json`, `main.lua`, `sprites.png`… (Git-friendly) |
 | Limits | Optional and per-area (e.g. PICO-8 token limit on code only). Budget meter always visible |
@@ -77,7 +77,7 @@ runtime/api.lua         every function games can call (sandboxed env per run)
 runtime/player.lua      runs a project: fixed 60 fps, canvas, error capture
 runtime/input.lua       btn/btnp (keyboard + gamepad)
 runtime/palette.lua     colours
-runtime/font.lua        game fonts (Spleen 5x8 default, 3x5 small)
+runtime/font.lua        game fonts (Monogram default, 3x5 small)
 runtime/assets.lua      load/save sprites.png, sprites.json, map.json (shared by games and editors)
 runtime/audio.lua       sound effect synth
 runtime/music.lua       music renderer and instruments

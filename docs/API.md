@@ -29,7 +29,7 @@ Plain Lua (LuaJIT / Lua 5.1) plus:
 | `rect(x0, y0, x1, y1, [c])` / `rectfill(...)` | corners are inclusive, like PICO-8 |
 | `circ(x, y, r, [c])` / `circfill(...)` | |
 | `print(text, [x, y], [c])` | returns the x after the text. `print(text)` uses a text cursor |
-| `font([name])` | `"default"`: readable 5×8 font (Spleen) · `"small"`: tiny 3×5 font |
+| `font([name])` | `"default"`: the clean Monogram font (6px per letter, 11px per line) · `"small"`: tiny 3×5 font (4px per letter) |
 | `text_width(text)` | width in pixels with the current font (5 px per letter by default, 4 with `"small"`) |
 | `spr(n, x, y, [w, h], [flip_x], [flip_y])` | sprite `n` from `sprites.png` (cells are `sprite_size`, default 16) |
 | `sspr(sx, sy, sw, sh, dx, dy, [dw, dh], [flip_x], [flip_y])` | any part of the sheet, stretched |

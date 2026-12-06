@@ -14,6 +14,9 @@ Home.__index = Home
 
 -- shown once on the home screen after updating to this version (keep it short and friendly)
 local WHATS_NEW = {
+  ["0.12.1"] = {
+    "Games use a cleaner, easier-to-read font (Monogram).",
+  },
   ["0.12.0"] = {
     "Press F1 in a project: the whole guide, right beside your work.",
     "Lessons that check your work, and jam ideas when you're stuck.",
@@ -41,7 +44,7 @@ function Home.new(app)
   -- first time on this version? (only people coming from an older one get the "what's new" note)
   local s = projects.settings()
   if s.seen_version ~= projects.VERSION then
-    if WHATS_NEW[projects.VERSION] and (s.seen_version or #self.list > 0) then self.whats_new = WHATS_NEW[projects.VERSION] end
+    if s.seen_version or #self.list > 0 then self.whats_new = Home.news_since(s.seen_version) end
     s.seen_version = projects.VERSION
     projects.save_settings(s)
   end
@@ -84,6 +87,22 @@ function Home:draw_update_banner(x, y, w)
   end
   if self.notice and ui.button("OK", x + w - 72, y + 10, 60, 32) then self.notice = nil end
   return h + 16
+end
+
+-- the notes for every version newer than the one you last saw, newest first (at most 6 lines)
+function Home.news_since(seen)
+  local versions = {}
+  for v in pairs(WHATS_NEW) do
+    if (not seen or updater.newer(v, seen)) and not updater.newer(v, projects.VERSION) then versions[#versions + 1] = v end
+  end
+  table.sort(versions, function(a, b) return updater.newer(a, b) end)
+  local lines = {}
+  for _, v in ipairs(versions) do
+    for _, l in ipairs(WHATS_NEW[v]) do
+      if #lines < 6 then lines[#lines + 1] = l end
+    end
+  end
+  return #lines > 0 and lines or nil
 end
 
 function Home:draw_whats_new(x, y, w)

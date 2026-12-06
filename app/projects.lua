@@ -11,7 +11,7 @@ local projects = {}
 
 local ROOT = "projects"
 local SETTINGS = "settings.json"
-projects.VERSION = "0.12.0"
+projects.VERSION = "0.12.1"
 
 local TEMPLATE = [[
 -- welcome to kotatsu!
@@ -46,8 +46,8 @@ function _draw()
   for s in all(steam) do
     circfill(s.x, s.y, s.life / 20, 6)
   end
-  print("hello, kotatsu!", 203, 100 + sin(t / 120) * 3, 7)
-  print("edit main.lua and press f5", 175, 230, 13)
+  print("hello, kotatsu!", 195, 100 + sin(t / 120) * 3, 7)
+  print("edit main.lua and press f5", 162, 230, 13)
 end
 ]]
 

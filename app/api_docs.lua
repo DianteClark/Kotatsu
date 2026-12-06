@@ -13,7 +13,7 @@ return {
   circ = { "circ(x, y, r, [colour])", "Circle outline." },
   circfill = { "circfill(x, y, r, [colour])", "Filled circle." },
   print = { "print(text, [x, y], [colour])", "Write text. Returns the x just after it." },
-  font = { "font([\"default\" | \"small\"])", "Switch the text font: readable 5x8 or tiny 3x5." },
+  font = { "font([\"default\" | \"small\"])", "Switch the text font: the clean default (6px per letter) or tiny 3x5." },
   text_width = { "text_width(text)", "How many pixels wide text is with the current font." },
   color = { "color(colour)", "Set the default colour for drawing." },
   pal = { "pal([a, b])", "Draw colour a as colour b (shapes, text and sprites). pal() resets." },

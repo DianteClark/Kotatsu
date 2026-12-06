@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.1: a cleaner game font
+
+- **New default font in games: Monogram** by datagoblin, a clean, easy-to-read pixel font (free for
+  anything, CC0). Letters are 6 pixels apart (were 5) and lines are 11 pixels tall (were 9), so text
+  is a little wider: if you centred text by hand, use `text_width(s)` to centre it exactly.
+  The tiny `font("small")` is unchanged.
+- The examples and the new-project starter are re-centred for the new font.
+- Fixed: a quick click on the map's minimap now jumps there (before, only dragging worked).
+- Fixed: the Animations box in the Sprites tab no longer piles up when the game plays beside it.
+- A row of the same object on the map (like coins) shows its name once, so names don't overlap.
+- The GitHub page (README) is new, with screenshots and more about the app itself.
+
 ## 0.12.0: the big upgrade (the guide inside, lessons, time machine, web export and comfort)
 
 ### Comfort (step 1)
@@ -121,10 +133,6 @@
 - **What's new** note on the home screen the first time you open a new version.
 - **Learn: lessons** on the home screen carries on with the lesson you were doing.
 - Example cards shrink to fit small windows instead of running off the bottom.
-- Fixed: a quick click on the map's minimap now jumps there (before, only dragging worked).
-- Fixed: the Animations box in the Sprites tab no longer piles up when the game plays beside it.
-- A row of the same object on the map (like coins) shows its name once, so names don't overlap.
-- The GitHub page (README) is new, with screenshots and more about the app itself.
 
 ## 0.11.0: in-house updates, scripts and folders, themes, polish
 

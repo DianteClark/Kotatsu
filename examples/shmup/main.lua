@@ -191,7 +191,7 @@ end
 
 -- ===== draw =====
 function ctext(s, y, c)
-	print(s, W/2 - #s*2.5, y, c)
+	print(s, W/2 - text_width(s)/2, y, c)
 end
 
 function _draw()

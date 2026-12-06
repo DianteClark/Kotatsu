@@ -10,7 +10,7 @@ local export = {}
 local RUNTIME = {
   "runtime/api.lua", "runtime/assets.lua", "runtime/audio.lua", "runtime/font.lua", "runtime/input.lua",
   "runtime/lexer.lua", "runtime/music.lua", "runtime/palette.lua", "runtime/player.lua",
-  "runtime/preprocess.lua", "runtime/helpers.lua", "runtime/fonts/spleen5x8.lua", "runtime/fonts/LICENSE-Spleen.txt",
+  "runtime/preprocess.lua", "runtime/helpers.lua", "runtime/fonts/monogram.lua", "runtime/fonts/LICENSE-Monogram.txt",
   "lib/json.lua", "LICENSE",
 }
 

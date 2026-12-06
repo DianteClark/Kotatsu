@@ -12,6 +12,6 @@ function _draw()
   cls(12)
   map(0, 0, 0, 0)
   spr(1, x, 208)
-  print("hello! this is the new font :)", 165, 30, 7)
-  print("arrows to walk", 205, 44, 1)
+  print("hello! this is the new font :)", 150, 30, 7)
+  print("arrows to walk", 198, 44, 1)
 end

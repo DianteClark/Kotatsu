@@ -52,6 +52,6 @@ function _draw()
   if p.dx != 0 then frame = anim("walk") end
   spr(frame, p.x, p.y, 1, 1, p.face < 0)
   print("coins: " .. score .. " / 11", 8, 8, 7)
-  print("arrows to walk, z to jump", 8, 18, 1)
-  if score == 11 then print("you got them all!", 198, 120, 10) end
+  print("arrows to walk, z to jump", 8, 20, 1)
+  if score == 11 then print("you got them all!", 189, 120, 10) end
 end
